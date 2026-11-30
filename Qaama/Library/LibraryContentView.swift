@@ -54,12 +54,19 @@ struct LibraryContentView: View {
     @Environment(\.undoManager) private var undoManager
     /// The way to the albums named in the Info panels, and back.
     @Environment(\.libraryVisits) private var visits
+    @Environment(\.listingIsCurrent) private var listingIsCurrent
 
     var body: some View {
         content
             .environment(\.albumNavigation, albumNavigation)
             .environment(\.locationEditRequest, locationRequest)
             .onAppear(perform: arrive)
+            // A folder's view stays for its subdirectories: the grid goes where it was in the one
+            // come to once its photos are listed, and the place in the one left is noted first.
+            .onChange(of: listingIsCurrent) { arrive() }
+            .onChange(of: visits?.location) { before, _ in leave(before) }
+            // The library this view was last drawn for: by the time it goes, the window is on another.
+            .onDisappear { [location = visits?.location] in leave(location) }
             // Where the grid is scrolled is kept for the next launch when the app is left: on
             // quitting, and each time it goes to the background, should it never quit properly.
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in keepPlace() }
@@ -462,19 +469,44 @@ struct LibraryContentView: View {
 
     /// Keeps where the grid is scrolled for the app to open on it again (`LastLibrary`).
     private func keepPlace() {
-        // Not before the grid went where it was left: it is still at the top.
-        guard let location = visits?.location, gridPlace.pending == nil else { return }
-        // A group of the map is no place to open on: the map shows first.
-        if !isShowingMapGroup, let place = currentPlace.grid {
+        guard let location = visits?.location else { return }
+        if let place = gridPlaceToKeep {
             LastLibrary().keep(place.kept(for: location))
         } else {
             LastLibrary().forgetPlace(in: location)
         }
     }
 
-    /// Puts this library back as it was left, when Back led to it or when the app opens on it.
+    /// Where the grid is, for the next time this library shows; nil when it shows none (the map,
+    /// a group opened from it).
+    private var gridPlaceToKeep: GridPlace? {
+        if editorSession != nil {
+            return gridPlace.left
+        }
+        if showsMap || isShowingMapGroup {
+            return nil
+        }
+        // Left before the grid went where it was asked to: that is still where it belongs.
+        return gridPlace.pending ?? gridPlace.read() ?? gridPlace.last
+    }
+
+    /// Notes where the grid is as this library is left for another one of the sidebar.
+    private func leave(_ location: LibrarySelection?) {
+        guard let location else { return }
+        visits?.arrival.leave(gridPlaceToKeep, at: location)
+        gridPlace.last = nil
+    }
+
+    /// Puts this library back as it was left, when Back led to it or when the app opens on it; its
+    /// grid alone when it is come back to from the sidebar.
     private func arrive() {
-        guard let place = visits?.arrival.take() else { return }
+        guard listingIsCurrent else { return }
+        guard let place = visits?.arrival.take() else {
+            if let location = visits?.location, let grid = visits?.arrival.placeLeft(at: location) {
+                gridPlace.pending = grid
+            }
+            return
+        }
         selection = place.selection
         if let id = place.editedAssetID, source.asset(id: id) != nil {
             gridPlace.open(id, leavingGridAt: place.grid)

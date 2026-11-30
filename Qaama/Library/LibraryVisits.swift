@@ -46,6 +46,19 @@ final class LibraryArrival {
         defer { expected = nil }
         return expected?.place
     }
+
+    /// Where the grid of each library shown in the window was scrolled when it was left for
+    /// another, so that coming back to it finds the same photos. For as long as the window lives.
+    private var left: [LibrarySelection: GridPlace] = [:]
+
+    /// Notes where the grid of a library is as it is left; nil when it shows no grid (its map).
+    func leave(_ place: GridPlace?, at location: LibrarySelection) {
+        left[location] = place
+    }
+
+    func placeLeft(at location: LibrarySelection) -> GridPlace? {
+        left[location]
+    }
 }
 
 /// What the window gives the view of a library to leave it for an album and to come back.
@@ -66,6 +79,10 @@ struct LibraryVisits {
 extension EnvironmentValues {
     /// Nil where there is no window to navigate (previews).
     @Entry var libraryVisits: LibraryVisits?
+    /// False while the source still lists the photos of the library just left: a folder's source
+    /// is the one of its subdirectories too, and answers a moment after one is chosen. A place in
+    /// the grid is only worth going to in the listing it was noted in.
+    @Entry var listingIsCurrent = true
 }
 
 struct FocusedBackKey: FocusedValueKey {

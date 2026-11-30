@@ -295,7 +295,13 @@ struct AssetGridView: View {
         if source.timeline == nil {
             viewport.headerHeight = 0
         }
-        viewport.onVisibleRowsChange = { rows in reportVisible(rows: rows, in: timeline) }
+        viewport.onVisibleRowsChange = { rows in
+            reportVisible(rows: rows, in: timeline)
+            // Kept for when the grid is gone; none while no row shows, as when it goes.
+            if rows != nil, let place, let read = place.read() {
+                place.last = read
+            }
+        }
     }
 
     /// Tells the navigator the month at the top of the grid and the dates of the photos on screen,

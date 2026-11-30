@@ -37,6 +37,9 @@ extension GridPlace {
 final class GridPlaceKeeper {
     /// Where the grid on screen is scrolled now; nil when it shows no photo.
     @ObservationIgnored var read: () -> GridPlace? = { nil }
+    /// Where the grid was when the rows it shows last changed: what is left to tell once the grid
+    /// is gone and `read` finds no thumbnail any more. Within a row of where it really was.
+    @ObservationIgnored var last: GridPlace?
     /// Where the next grid opens, or the one on screen goes; the grid empties it when it has.
     var pending: GridPlace?
     /// Where the grid was when the editor took its place. Kept apart from `pending`, which the grid

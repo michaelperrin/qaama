@@ -17,6 +17,8 @@ can feed a website one day. Dates are when the feature landed.
   the grid shows the photos taken around its date. When that album or folder is gone by then,
   the app opens on the Photos library; a card or a camera, and Recently Deleted, are not come
   back to (2026-11-30).
+- Each library keeps its place while the window is open: going from an album to a folder and
+  back, or between subfolders, finds the grid scrolled where it was left (2026-11-30).
 - Map, at the top of the sidebar: the photos of the Photos library and of every folder on one
   map, whichever library holds them. A double click on a group lists its photos in a grid,
   woven by date whatever library they come from, where they can be rated, tagged, re-dated and

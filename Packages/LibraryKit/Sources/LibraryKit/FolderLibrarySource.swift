@@ -140,6 +140,10 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
         }
     }
 
+    /// The subdirectory the photos listed are those of. Behind `query.folderPath` for a moment
+    /// after it changes: the listing of the subdirectory left stays until the catalog answers.
+    public private(set) var listedFolderPath: String?
+
     // MARK: - Loading
 
     /// Starts following the catalog, then scans the folder. Returns once the catalog delivered its items.
@@ -161,11 +165,15 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
     private func startObservation() {
         observation?.cancel()
         let stream = store.observeItems(inFolder: id, query: query.catalogQuery)
+        let path = query.folderPath
         observation = Task { [weak self] in
             do {
                 for try await items in stream {
                     guard let self else { return }
                     apply(items)
+                    if listedFolderPath != path {
+                        listedFolderPath = path
+                    }
                     isLoaded = true
                 }
             } catch {

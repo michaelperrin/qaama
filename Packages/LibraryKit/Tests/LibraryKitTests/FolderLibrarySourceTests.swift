@@ -77,8 +77,15 @@ struct FolderLibrarySourceTests {
         let asset = try #require(source.assets.first)
         #expect(source.assets.count == 1)
         #expect(await source.resourceInfo(for: asset).originalFileName == "b.png")
+        #expect(source.listedFolderPath == "Trip")
         await wait { !source.subfolders.isEmpty }
         #expect(source.subfolders.map(\.path) == ["Trip"])
+
+        // Back to the whole folder: the listing says whose it is once it changed.
+        source.query.folderPath = nil
+        #expect(source.listedFolderPath == "Trip" && source.assets.count == 1, "the listing left stays until the catalog answers")
+        await wait { source.listedFolderPath == nil }
+        #expect(source.listedFolderPath == nil && source.assets.count == 2)
     }
 
     @Test func givesTheFileOfEachPhotoForTheFinder() async throws {

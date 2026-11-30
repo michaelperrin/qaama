@@ -3008,6 +3008,30 @@ Interface
       - À vérifier à l'usage, non vu à l'écran par l'agent : la reprise dans la photothèque
         Photos quand ses dates sont encore en cours de lecture (chronologie incomplète,
         dont les sections changent sous la grille).
+- [x] **Chaque bibliothèque garde sa place dans la fenêtre** (30/11/2026). Idée de Michaël :
+      « se rappeler dans quel album on était quand on passe d'Apple Photos à un dossier
+      physique », et l'inverse. Réponse : pas sous cette forme (chaque ligne de la barre
+      latérale est une destination, « Photos » ne doit pas mener au dernier album), mais deux
+      choses répondent au besoin : la place de chaque bibliothèque, puis Précédent / Suivant.
+      Son arbitrage : « Très bien pour les 2. Pars sur le 1 pour commencer ».
+      - La vue d'une bibliothèque note où est sa grille quand elle disparaît, ou quand son
+        entrée change sous elle (la vue d'un dossier sert à ses sous-dossiers) ; la fenêtre
+        garde ces places par entrée de la barre latérale (`LibraryArrival.leave`), le temps
+        de la fenêtre, et la grille la reprend à l'arrivée. Seule la dernière passe d'un
+        lancement à l'autre.
+      - Une grille déjà partie ne sait plus lire sa place (ses cellules ont pu disparaître
+        avant elle) : `GridPlaceKeeper.last` garde celle du dernier changement de rangées, à
+        une rangée près.
+      - La source d'un dossier liste encore le sous-dossier quitté un instant après le clic :
+        `FolderLibrarySource.listedFolderPath` dit de qui est le listing, et la grille
+        n'est replacée qu'une fois le bon arrivé (`listingIsCurrent`). Vaut aussi à
+        l'ouverture de l'appli sur un sous-dossier.
+      - Non vu à l'écran par l'agent. Un sous-dossier jamais visité garde le comportement
+        d'avant (la grille reste où elle était dans le listing précédent).
+- [ ] **Précédent / Suivant dans la fenêtre** (⌘[ et ⌘]), comme le Finder, pour les clics
+      dans la barre latérale : accepté par Michaël le 30/11/2026, après la place par
+      bibliothèque. Le bouton Back actuel (`VisitTrail`) oublie volontairement son chemin
+      dès qu'on clique dans la barre latérale : à repenser avec.
 - [ ] Extension d'édition pour Photos (`PHEditingExtension`) et extension de partage.
 - [ ] HDR (gain map, EDR sur écran compatible), vidéo courte peut‑être.
 - [ ] iCloud (si compte développeur), puis déclinaison iPad si le cœur reste portable.

@@ -24,6 +24,8 @@ struct FolderLibraryView: View {
                 LibraryContentView(source: source, maps: maps)
             }
         }
+        // Between two subdirectories the grid still lists the one left for a moment.
+        .environment(\.listingIsCurrent, source.listedFolderPath == path)
         .task { await source.load() }
         .onChange(of: path, initial: true) { _, new in source.query.folderPath = new }
     }
