@@ -25,9 +25,12 @@ struct SidebarView: View {
     @State private var importName = ""
     /// The album row photos are being dragged over.
     @State private var dropTargetID: String?
+    /// The rows of the outlines that are open, by identifier.
+    @State private var expanded: Set<SidebarItem.ID> = []
     @Environment(\.undoManager) private var undoManager
 
     var body: some View {
+        let photosItems = photosItems, folderItems = folderItems
         List(selection: $selection) {
             // Above the sections: it shows what both of them list.
             Label("Map", systemImage: "map")
@@ -64,13 +67,13 @@ struct SidebarView: View {
                 }
             }
             Section("Apple Photos") {
-                OutlineGroup(photosItems, children: \.children) { item in
+                SidebarOutline(items: photosItems, expanded: $expanded) { item in
                     row(item)
                         .contextMenu { albumMenu(for: item) }
                 }
             }
             Section("Folders") {
-                OutlineGroup(folderItems, children: \.children) { item in
+                SidebarOutline(items: folderItems, expanded: $expanded) { item in
                     row(item)
                         .contextMenu {
                             if let folder = item.folder {
@@ -100,6 +103,13 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
+        // The rows above the selected one open when it is selected from elsewhere (the library the
+        // app opens on, an album named in an Info panel), and once it is listed: the subfolders
+        // come with the folder's scan, the albums with access to the library. Not again after
+        // that, so a row closed over its selection stays closed.
+        .onChange(of: selection.flatMap { SidebarItem.ancestors(of: $0, in: photosItems + folderItems) }, initial: true) { _, ancestors in
+            expanded.formUnion(ancestors ?? [])
+        }
         // Our own toggle instead of the system's: it shows whether the sidebar is there, as the
         // inspector's does at the other end of the toolbar.
         .toolbar(removing: .sidebarToggle)
@@ -279,6 +289,35 @@ private extension CameraDeviceKind {
     }
 }
 
+/// An outline of the sidebar, as `OutlineGroup` draws one, but with the rows that are open kept by
+/// the sidebar: `OutlineGroup` keeps them to itself, and a row selected from elsewhere stayed
+/// hidden in its closed parent.
+private struct SidebarOutline<Row: View>: View {
+    let items: [SidebarItem]
+    @Binding var expanded: Set<SidebarItem.ID>
+    @ViewBuilder let row: (SidebarItem) -> Row
+
+    var body: some View {
+        ForEach(items) { item in
+            if let children = item.children {
+                DisclosureGroup(isExpanded: Binding(get: { expanded.contains(item.id) }, set: { isOpen in
+                    if isOpen {
+                        expanded.insert(item.id)
+                    } else {
+                        expanded.remove(item.id)
+                    }
+                })) {
+                    SidebarOutline(items: children, expanded: $expanded, row: row)
+                } label: {
+                    row(item)
+                }
+            } else {
+                row(item)
+            }
+        }
+    }
+}
+
 /// One row of the sidebar outline.
 private struct SidebarItem: Identifiable {
     /// What the row stands for in the album hierarchy, which decides its context menu and whether
@@ -315,6 +354,20 @@ private struct SidebarItem: Identifiable {
         self.folder = folder
         self.role = role
         self.children = children
+    }
+
+    /// The rows to open for the row of `selection` to show, the outermost first; nil when no row
+    /// stands for it (yet).
+    static func ancestors(of selection: LibrarySelection, in items: [SidebarItem]) -> [ID]? {
+        for item in items {
+            if item.selection == selection {
+                return []
+            }
+            if let children = item.children, let below = ancestors(of: selection, in: children) {
+                return [item.id] + below
+            }
+        }
+        return nil
     }
 
     init(_ node: PhotosAlbumNode) {

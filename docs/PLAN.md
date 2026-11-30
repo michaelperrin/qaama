@@ -2951,6 +2951,46 @@ Interface
         enfant (envelopper le composant dans un élément de la page) ; `pkill -f "astro
         preview"` ne trouve pas le processus, lancé comme `astro.mjs preview` : un aperçu
         est resté ouvert toute une séance.
+- [x] **Rouvrir là où on était** (30/11/2026). Question de Michaël : « Tu penses que ça
+      vaudrait le coup de faire en sorte que quand on quitte / rouvre l'appli on se retrouve
+      au même endroit (même album ou même dossier) ? » Trois niveaux proposés, son arbitrage :
+      « Entièrement d'accord avec tes 3 choix. »
+      - Fait : l'entrée de la barre latérale (album, dossier, sous-dossier, filtre
+        enregistré, import, carte) est retenue à chaque changement (`LastLibrary`, dans les
+        préférences) et la fenêtre s'ouvre dessus. Un appareil branché ou Recently Deleted
+        ne sont pas retenus : l'entrée d'avant reste. Une cible disparue (album supprimé
+        dans Photos, dossier retiré) cède la place à Photos, une fois que le catalogue ou
+        la liste des albums peut le dire (`LibraryCatalog.holds`, nil tant qu'on ne sait
+        pas : la colonne reste vide, ou « Loading albums… », au lieu d'afficher « Folder
+        Removed » le temps du chargement).
+      - Préférences plutôt que restauration d'état du système (`@SceneStorage`) : celle-ci
+        dépend du réglage « Fermer les fenêtres à la fermeture d'une app », activé par
+        défaut. Michaël : « ok pour les préférences si c'est mieux ».
+      - `LibrarySelection` est passé de l'appli à LibraryKit pour être testé.
+      - Leçon : les albums n'étaient listés que par une vue de la photothèque
+        (`PhotosLibraryView`) ; une fenêtre qui s'ouvre sur un album n'en a pas.
+        `PhotosAlbumList.request()` demande l'accès puis liste, et sert aussi aux filtres
+        enregistrés sur un album (`AlbumsWaitingView`).
+      - Retour de Michaël au premier essai : « Je me suis mis dans un sous-dossier d'un
+        dossier physique […] au restart, je suis tombé sur le dossier parent, et non le
+        sous dossier ». Le sous-dossier était bien retenu et relu (préférence vérifiée, et
+        test `openedOnASubdirectoryItListsOnlyIt` : la source ne liste que lui), mais la
+        barre latérale laissait son dossier replié, et le titre de la fenêtre est celui du
+        dossier. `OutlineGroup` garde ses dépliages pour lui : remplacé par
+        `SidebarOutline` (des `DisclosureGroup` dont la barre latérale tient l'état), qui
+        ouvre les lignes au-dessus de la sélection quand elle vient d'ailleurs, et quand
+        elle finit par être listée (les sous-dossiers arrivent avec le scan). Vaut aussi
+        pour un album ouvert depuis le panneau Info. Confirmé par Michaël à l'essai suivant
+        (« désormais ça marche ») ; pourquoi un sous-dossier sans enfant s'ouvrait bien
+        avant la correction reste inexpliqué.
+      - Limites : un sous-dossier disparu n'est pas détecté (il faudrait scanner le
+        dossier), sa vue s'ouvre vide ; la barre latérale ne défile pas jusqu'à la ligne
+        sélectionnée ; les dépliages eux-mêmes ne sont pas retenus d'un lancement à l'autre.
+- [ ] **Retrouver sa position dans la grille au relancement** : retenir la date de la photo
+      en haut de l'écran plutôt qu'un rang (le listing peut changer entre deux lancements)
+      et y défiler une fois le listing arrivé. La photo ouverte dans l'éditeur n'est
+      volontairement pas restaurée (surprenant au lancement, et l'original d'une photo de
+      Photos peut devoir redescendre d'iCloud).
 - [ ] Extension d'édition pour Photos (`PHEditingExtension`) et extension de partage.
 - [ ] HDR (gain map, EDR sur écran compatible), vidéo courte peut‑être.
 - [ ] iCloud (si compte développeur), puis déclinaison iPad si le cœur reste portable.

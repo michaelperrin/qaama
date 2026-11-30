@@ -2,34 +2,6 @@ import LibraryKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Which library the sidebar shows in the detail column.
-enum LibrarySelection: Hashable {
-    /// The map of the Photos library and every folder together.
-    case map
-    case photos
-    case photosAlbum(PhotosAlbum.ID)
-    /// The photos of the Photos library deleted in Qaama.
-    case recentlyDeleted
-    case folder(FolderLibrarySource.ID)
-    /// A subdirectory of a folder, by relative path.
-    case subfolder(FolderLibrarySource.ID, String)
-    /// A library filtered as a preset says.
-    case filterPreset(FilterPreset.ID)
-    /// A card or a camera plugged in, to import from.
-    case device(CameraLibrarySource.ID)
-    /// The photos one of the last imports brought, in the library they went to.
-    case importRecord(ImportRecord.ID)
-
-    /// The sidebar's entry of the library a preset filters.
-    init(_ library: FilterPreset.Library) {
-        switch library {
-        case .photos: self = .photos
-        case let .photosAlbum(id): self = .photosAlbum(id)
-        case let .folder(id, path): self = path.map { .subfolder(id, $0) } ?? .folder(id)
-        }
-    }
-}
-
 extension LibraryCatalog {
     /// The name the sidebar shows for a library.
     func title(of location: LibrarySelection) -> String {
@@ -50,7 +22,11 @@ extension LibraryCatalog {
 /// Sidebar of libraries on the left, the selected library's grid on the right.
 struct MainWindowView: View {
     let catalog: LibraryCatalog
-    @State private var selection: LibrarySelection? = .photos
+    /// The library the app was left on, or Photos.
+    @State private var selection: LibrarySelection? = LastLibrary().selection ?? .photos
+    /// Whether the window still shows the library it opened on: one that turns out to be gone
+    /// (an album deleted in Photos, a folder removed) gives way to Photos.
+    @State private var isOpening = true
     @State private var isPickingFolder = false
     @State private var folderError: String?
     /// The map of each library shown on one, kept while the sidebar goes elsewhere.
@@ -94,6 +70,13 @@ struct MainWindowView: View {
                 trail = VisitTrail()
             }
             arrival.moved(to: location)
+            isOpening = false
+            LastLibrary().selection = location
+        }
+        .onChange(of: selection.flatMap(catalog.holds), initial: true) { _, held in
+            if isOpening, held == false {
+                selection = .photos
+            }
         }
         .task { await catalog.load() }
         // A card or a camera just plugged in is what one came for; a phone is plugged in for
@@ -162,8 +145,23 @@ struct MainWindowView: View {
         }
     }
 
+    /// Nothing but a wait while the library the app opens on can't be told to be there yet: its
+    /// folder or its album is listed a moment later.
     @ViewBuilder
     private var detail: some View {
+        if let selection, catalog.holds(selection) == nil {
+            if case .photosAlbum = selection {
+                AlbumsWaitingView(albums: catalog.photosAlbums)
+            } else {
+                Color.clear
+            }
+        } else {
+            shownLibrary
+        }
+    }
+
+    @ViewBuilder
+    private var shownLibrary: some View {
         switch selection {
         case .map:
             MapLibraryView(source: catalog.everywhere, maps: maps)

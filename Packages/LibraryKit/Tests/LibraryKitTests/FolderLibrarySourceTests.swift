@@ -55,6 +55,32 @@ struct FolderLibrarySourceTests {
         #expect(names.allSatisfy { $0?.hasSuffix(".jpg") == true || $0?.hasSuffix(".png") == true || $0?.hasSuffix(".JPG") == true })
     }
 
+    /// As when the app opens on a subdirectory: the scope is set before the first listing, or
+    /// right after it was asked for.
+    @Test(arguments: [true, false]) func openedOnASubdirectoryItListsOnlyIt(scopedFirst: Bool) async throws {
+        let root = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let trip = root.appendingPathComponent("Trip")
+        try FileManager.default.createDirectory(at: trip, withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: root.appendingPathComponent("b.png"), to: trip.appendingPathComponent("b.png"))
+        let source = try makeSource(root: root)
+
+        if scopedFirst {
+            source.query.folderPath = "Trip"
+            await source.load()
+        } else {
+            async let loading: Void = source.load()
+            source.query.folderPath = "Trip"
+            await loading
+        }
+        await wait { source.assets.count == 1 && !source.isScanning }
+        let asset = try #require(source.assets.first)
+        #expect(source.assets.count == 1)
+        #expect(await source.resourceInfo(for: asset).originalFileName == "b.png")
+        await wait { !source.subfolders.isEmpty }
+        #expect(source.subfolders.map(\.path) == ["Trip"])
+    }
+
     @Test func givesTheFileOfEachPhotoForTheFinder() async throws {
         let root = try makeFolder()
         defer { try? FileManager.default.removeItem(at: root) }

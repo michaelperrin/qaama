@@ -12,6 +12,9 @@ can feed a website one day. Dates are when the feature landed.
   appear as a tree in the sidebar (2026-10-29, subfolders 2026-10-30).
 - Live folder watching: changes made in the Finder or by an import show up within seconds
   (2026-10-30).
+- The app opens where it was left: on the same album, folder, subfolder, saved filter, import or
+  map. When that album or folder is gone by then, it opens on the Photos library; a card or a
+  camera, and Recently Deleted, are not come back to (2026-11-30).
 - Map, at the top of the sidebar: the photos of the Photos library and of every folder on one
   map, whichever library holds them. A double click on a group lists its photos in a grid,
   woven by date whatever library they come from, where they can be rated, tagged, re-dated and

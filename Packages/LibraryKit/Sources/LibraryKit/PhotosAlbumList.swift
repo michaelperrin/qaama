@@ -63,6 +63,14 @@ public final class PhotosAlbumList {
     public private(set) var tree: [PhotosAlbumNode] = []
     public private(set) var favorites: PhotosAlbum?
     public private(set) var isLoaded = false
+    /// Whether access to the library was refused when the albums were asked for (`request()`).
+    public private(set) var isRefused = false
+    /// Whether the albums are still to come: until then, an album that isn't listed can't be
+    /// told from one that is gone.
+    public var isPending: Bool {
+        !isLoaded && !isRefused
+    }
+
     /// Bumped when the albums, or the photos they hold, may have changed: what was read about the
     /// albums of a photo is then worth reading again.
     public private(set) var contentVersion = 0
@@ -88,6 +96,17 @@ public final class PhotosAlbumList {
         rebuild()
         changeRelay = PhotoLibraryChangeRelay { [weak self] change in
             self?.handle(change)
+        }
+    }
+
+    /// Lists the albums, asking for access to the library first when the user has not decided:
+    /// for a view that shows an album before any view of the Photos library did.
+    public func request() async {
+        let access = await PhotoLibraryAccess.request()
+        if access == .authorized || access == .limited {
+            load()
+        } else {
+            isRefused = true
         }
     }
 

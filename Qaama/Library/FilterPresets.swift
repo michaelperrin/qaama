@@ -103,13 +103,7 @@ struct FilterPresetView: View {
                     .task { await scannedBy.load() }
             case nil:
                 if isWaitingForAlbums {
-                    ProgressView("Loading albums…")
-                        .task {
-                            let access = await PhotoLibraryAccess.request()
-                            if access == .authorized || access == .limited {
-                                catalog.photosAlbums.load()
-                            }
-                        }
+                    AlbumsWaitingView(albums: catalog.photosAlbums)
                 } else {
                     ContentUnavailableView("Library Unavailable", systemImage: "line.3.horizontal.decrease.circle",
                                            description: Text("The album or folder “\(preset.name)” was saved for is no longer there."))
@@ -128,7 +122,7 @@ struct FilterPresetView: View {
     /// An album's preset can't tell whether its album is still there until the albums are listed.
     private var isWaitingForAlbums: Bool {
         if case .photosAlbum = preset.library {
-            return !catalog.photosAlbums.isLoaded && PhotoLibraryAccess.current != .denied
+            return catalog.photosAlbums.isPending
         }
         return false
     }

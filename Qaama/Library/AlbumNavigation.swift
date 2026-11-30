@@ -16,3 +16,15 @@ extension EnvironmentValues {
     /// Nil where there is no window to navigate (previews): the panels then leave the albums out.
     @Entry var albumNavigation: AlbumNavigation?
 }
+
+/// Stands in for an album's photos until the albums of the Photos library are listed, and has them
+/// listed: nothing else does when the window shows no view of the Photos library, as when the app
+/// opens on an album or on a preset saved for one.
+struct AlbumsWaitingView: View {
+    let albums: PhotosAlbumList
+
+    var body: some View {
+        ProgressView("Loading albums…")
+            .task { await albums.request() }
+    }
+}
