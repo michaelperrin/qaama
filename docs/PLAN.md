@@ -3042,8 +3042,9 @@ Interface
         le panneau Info. Menu View : Back (⌘[) et Forward (⌘]).
       - Précédent reste hiérarchique : il ferme d'abord l'éditeur, ou quitte un groupe de
         la carte, avant de changer de bibliothèque ; Suivant est désactivé dans ces deux cas.
-      - Limites : sur un appareil branché, seuls le menu et les raccourcis (pas de boutons
-        dans sa barre d'outils) ; rien sur les écrans « Album Removed » et semblables ;
+      - Sur un appareil branché, les deux boutons sont aussi dans la barre d'outils (ajoutés
+        ensuite, à la demande de Michaël), sauf par-dessus une photo affichée en grand.
+      - Limites : rien sur les écrans « Album Removed » et semblables ;
         l'historique ne passe pas d'un lancement à l'autre. Non vu à l'écran par l'agent.
 - [ ] Extension d'édition pour Photos (`PHEditingExtension`) et extension de partage.
 - [ ] HDR (gain map, EDR sur écran compatible), vidéo courte peut‑être.

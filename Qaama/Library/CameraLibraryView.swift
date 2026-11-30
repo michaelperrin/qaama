@@ -82,6 +82,15 @@ struct CameraLibraryView: View {
         }
         .task { await source.load() }
         .onChange(of: hidesImported, initial: true) { source.hidesImported = hidesImported }
+        // Back and Forward as next to a library's grid, whatever the device shows (its photos, its
+        // reading, that it left); not over a photo shown large, which has its own way back.
+        .toolbar {
+            if viewedID == nil, let visits {
+                ToolbarItem(placement: .navigation) {
+                    HistoryButtons(back: visits.back, forward: visits.forward)
+                }
+            }
+        }
         // View › Back and Forward leave the device for the libraries shown before and after it.
         .focusedSceneValue(\.backAction, viewedID == nil ? visits?.back : nil)
         .focusedSceneValue(\.forwardAction, viewedID == nil ? visits?.forward : nil)
