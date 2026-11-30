@@ -2766,6 +2766,41 @@ Interface
         ce qui permet de vérifier le document sans ouvrir l'appli ; les dégradés des SVG sont
         conservés ; les lames sont dessinées en retrait plutôt qu'avec un trait blanc, pour
         que le verre suive leur vrai contour ; xcodegen 2.46 reconnaît le `.icon` sans réglage.
+- [x] Page d'accueil du site (30/11/2026) : `site/`, un projet Astro autonome (son propre
+      `package.json`), en site statique, une page, textes en anglais tirés de
+      `docs/FEATURES.md` (`site/src/data/content.ts`). Le logo et le favicon sont composés à
+      la compilation depuis les calques de `AppIcon.icon`, sans copie. Pas encore de lien de
+      téléchargement, de prix ni de captures d'écran.
+      - Demande de Michaël : « quelque chose de lumineux : dominante blanche, jaune pâle,
+        rosé. La clarté de l'aube sur la banquise plutôt que la nuit ; le bleu nuit seulement
+        en touche », « sobre et calme », « pas d'effets de verre, de reflets ni d'ombres
+        marquées », pas de photo du Groenland pour l'instant.
+      - Trois directions rendues avant de construire (le ciel d'aube centré, l'icône en très
+        grand et ses six lames, une page blanche avec un curseur de l'aube à la nuit).
+        Retenue : la première. Remarque de Michaël sur l'ensemble : « ça manque un peu
+        d'originalité mais il ne faut pas trop en faire ».
+      - Slogan retenu parmi cinq propositions : « Develop every light, from polar night to
+        midnight sun. », pour le lien voulu par Michaël entre la lumière, la photo et le nom
+        (lumière éternelle l'été, lumière cherchée dans la nuit de l'hiver).
+      - Écartés par Michaël : la banquise dessinée sous l'horizon (fissures entre les
+        plaques : « une impression de toile d'araignée », idée abandonnée) ; les titres en
+        serif (« un peu trop vu et revu ») ; le sans très fin puis l'extra-gras (« un peu
+        lourd ») : titres en demi-gras, une seule famille (Hanken Grotesk).
+      - Tableau comparatif avec Photomator et Photos, demandé par Michaël, « pour être
+        honnête » aussi sur ce qui manque (vidéos, iPhone et iPad, redressement automatique).
+        Ses corrections : pas de colonne Qaama en surbrillance, tableau centré aux colonnes
+        étroites, coches blanches sur un disque pastel (« même si ça casse un peu
+        l'accessibilité »), en couleur pour Qaama et à saturation 0 pour les autres ; Frame
+        existe dans Photomator.
+      - À vérifier avant publication : trois cases remplies d'après les libellés en clair
+        des deux applis, où l'absence d'un libellé n'est qu'un indice (import depuis un
+        appareil et préréglages d'export chez Photomator, albums d'une photo dans Photos),
+        la mention des marques, et les réponses de la section Questions sur la
+        confidentialité et les formats RAW.
+      - Leçons : un style d'une page Astro ne s'applique pas à la racine d'un composant
+        enfant (envelopper le composant dans un élément de la page) ; `pkill -f "astro
+        preview"` ne trouve pas le processus, lancé comme `astro.mjs preview` : un aperçu
+        est resté ouvert toute une séance.
 - [ ] Extension d'édition pour Photos (`PHEditingExtension`) et extension de partage.
 - [ ] HDR (gain map, EDR sur écran compatible), vidéo courte peut‑être.
 - [ ] iCloud (si compte développeur), puis déclinaison iPad si le cœur reste portable.

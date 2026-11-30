@@ -1,0 +1,25 @@
+---
+// The app icon, drawn from the layers of the Icon Composer document itself:
+// one source for the app and the site.
+import disc from '../../../Qaama/Resources/AppIcon.icon/Assets/Disc.svg?raw';
+import blades from '../../../Qaama/Resources/AppIcon.icon/Assets/Blades.svg?raw';
+import light from '../../../Qaama/Resources/AppIcon.icon/Assets/Light.svg?raw';
+
+interface Props {
+  size?: number | string;
+  /** Decorative logos are hidden from assistive technology. */
+  decorative?: boolean;
+}
+const { size = 96, decorative = false } = Astro.props;
+---
+
+<svg
+  viewBox="98 98 828 828"
+  width={size}
+  height={size}
+  role={decorative ? undefined : 'img'}
+  aria-label={decorative ? undefined : 'Qaama'}
+  aria-hidden={decorative ? 'true' : undefined}
+>
+  <Fragment set:html={disc + blades + light} />
+</svg>

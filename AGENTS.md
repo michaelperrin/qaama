@@ -37,6 +37,7 @@ Packages/
                   always optimized), and the LUT library
   LibraryKit/     Sources of photos (Photos library, folders), SQLite catalog (GRDB), sidecars, caches
 Experiments/      Throwaway feasibility prototypes, never linked into the app
+site/             The website: a standalone Astro project (its own package.json), static, in English
 ```
 
 - Dependency direction: app → everything; EditorKit → LibraryKit + RenderEngine + EditModel;
@@ -228,6 +229,9 @@ open -n build/DerivedData/Build/Products/Debug/Qaama.app
 ```
 
 - Use `/usr/bin/log`: in zsh, `log` is shadowed by a builtin and prints nothing.
+- The website builds on its own: `cd site && npm install && npm run dev` (or `npm run build`).
+  Its copy and the comparison table are in `site/src/data/content.ts`, fed from
+  `docs/FEATURES.md`; its logo is drawn from the layers of `AppIcon.icon`, never a copy.
 - Ad hoc signing with a free developer account; the app is sandboxed with the Photos and
   user-selected-files entitlements. Folder access persists through security-scoped bookmarks.
 - Large downloads (Core ML models) stay out of the repository; document where to get them.
