@@ -2986,11 +2986,28 @@ Interface
       - Limites : un sous-dossier disparu n'est pas détecté (il faudrait scanner le
         dossier), sa vue s'ouvre vide ; la barre latérale ne défile pas jusqu'à la ligne
         sélectionnée ; les dépliages eux-mêmes ne sont pas retenus d'un lancement à l'autre.
-- [ ] **Retrouver sa position dans la grille au relancement** : retenir la date de la photo
-      en haut de l'écran plutôt qu'un rang (le listing peut changer entre deux lancements)
-      et y défiler une fois le listing arrivé. La photo ouverte dans l'éditeur n'est
-      volontairement pas restaurée (surprenant au lancement, et l'original d'une photo de
-      Photos peut devoir redescendre d'iCloud).
+- [x] **Retrouver sa position dans la grille au relancement** (30/11/2026). Demande de
+      Michaël, une fois l'entrée de la barre latérale retenue : « et peut-être garder la
+      position (avec la date) ? »
+      - S'appuie sur ce qui ramenait déjà la grille à sa place au retour d'un album
+        (`GridPlace`, `LibraryArrival`) : la place est celle de la première vignette entière
+        (photo, rang, décalage), à laquelle s'ajoute la date de la photo.
+      - Enregistrée dans les préférences (`LastLibrary.Place`, avec la bibliothèque qu'elle
+        concerne) quand l'appli quitte et chaque fois qu'elle passe à l'arrière-plan, au
+        cas où elle ne quitterait pas proprement (arrêt depuis Xcode). Pas à chaque
+        défilement.
+      - À l'ouverture : la photo est cherchée par son identifiant ; si elle n'est plus
+        listée, la grille va aux photos de la date la plus proche
+        (`DateTimeline.row(nearest:)`, dans son mois ou le mois listé le plus proche), et
+        sinon à son ancien rang.
+      - Pas retenu : la carte, un groupe ouvert depuis la carte, la photo ouverte dans
+        l'éditeur (volontairement : surprenant au lancement, et l'original d'une photo de
+        Photos peut devoir redescendre d'iCloud ; la grille revient à la place qu'elle
+        avait sous l'éditeur). Les filtres et le tri ne sont pas retenus non plus : la
+        grille rouvre non filtrée, sur la même photo.
+      - À vérifier à l'usage, non vu à l'écran par l'agent : la reprise dans la photothèque
+        Photos quand ses dates sont encore en cours de lecture (chronologie incomplète,
+        dont les sections changent sous la grille).
 - [ ] Extension d'édition pour Photos (`PHEditingExtension`) et extension de partage.
 - [ ] HDR (gain map, EDR sur écran compatible), vidéo courte peut‑être.
 - [ ] iCloud (si compte développeur), puis déclinaison iPad si le cœur reste portable.

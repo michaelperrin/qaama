@@ -22,6 +22,15 @@ struct BackAction {
 final class LibraryArrival {
     private var expected: (location: LibrarySelection, place: LibraryPlace)?
 
+    init() {}
+
+    /// For a window that opens on the library the app was left on: its grid goes where it was.
+    init(opening last: LastLibrary) {
+        if let location = last.selection, let place = last.place(in: location) {
+            expected = (location, LibraryPlace(grid: GridPlace(place)))
+        }
+    }
+
     func expect(_ place: LibraryPlace, at location: LibrarySelection) {
         expected = (location, place)
     }
@@ -43,6 +52,8 @@ final class LibraryArrival {
 struct LibraryVisits {
     /// The album hierarchy of the Photos library, as the sidebar shows it.
     let albums: PhotosAlbumList
+    /// The sidebar's entry on screen, which the place the app is left at is kept for.
+    let location: LibrarySelection?
     /// The album on screen; nil elsewhere.
     let currentAlbumID: PhotosAlbum.ID?
     let arrival: LibraryArrival

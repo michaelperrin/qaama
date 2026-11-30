@@ -60,6 +60,10 @@ struct LibraryContentView: View {
             .environment(\.albumNavigation, albumNavigation)
             .environment(\.locationEditRequest, locationRequest)
             .onAppear(perform: arrive)
+            // Where the grid is scrolled is kept for the next launch when the app is left: on
+            // quitting, and each time it goes to the background, should it never quit properly.
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in keepPlace() }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in keepPlace() }
             .focusedSceneValue(\.backAction, backAction)
             // View › Show Inspector acts on this window, grid or editor.
             .focusedSceneValue(\.hasInspector, true)
@@ -456,7 +460,19 @@ struct LibraryContentView: View {
         return LibraryPlace(selection: selection, grid: showsMap ? nil : gridPlace.read())
     }
 
-    /// Puts this library back as it was left, when Back led to it.
+    /// Keeps where the grid is scrolled for the app to open on it again (`LastLibrary`).
+    private func keepPlace() {
+        // Not before the grid went where it was left: it is still at the top.
+        guard let location = visits?.location, gridPlace.pending == nil else { return }
+        // A group of the map is no place to open on: the map shows first.
+        if !isShowingMapGroup, let place = currentPlace.grid {
+            LastLibrary().keep(place.kept(for: location))
+        } else {
+            LastLibrary().forgetPlace(in: location)
+        }
+    }
+
+    /// Puts this library back as it was left, when Back led to it or when the app opens on it.
     private func arrive() {
         guard let place = visits?.arrival.take() else { return }
         selection = place.selection

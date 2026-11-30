@@ -178,4 +178,23 @@ struct GridRowsTests {
         // Row 2 was August's and is September's now.
         #expect(before.rowID(2) != after.rowID(2))
     }
+
+    @Test func aPhotoThatIsGoneIsStoodInForByTheOneOfTheClosestDate() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+        func day(_ year: Int, _ month: Int, _ day: Int) -> Date {
+            calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 12))!
+        }
+        // Newest first, as the grid lists them; one photo without a date at the end.
+        let dates: [Date?] = [day(2026, 11, 20), day(2026, 11, 4), day(2026, 11, 2), day(2026, 8, 15), day(2025, 1, 1), nil]
+        let timeline = DateTimeline(dates: dates, calendar: calendar)
+        func row(_ date: Date) -> Int? {
+            timeline.row(nearest: date, calendar: calendar) { dates[$0] }
+        }
+        #expect(row(day(2026, 11, 5)) == 1, "the closest date of its month")
+        #expect(row(day(2026, 11, 30)) == 0)
+        #expect(row(day(2026, 9, 1)) == 3, "no photo of September left: the closest month")
+        #expect(row(day(2019, 6, 1)) == 4)
+        #expect(DateTimeline.undated(count: 5).row(nearest: day(2026, 11, 5)) { _ in nil } == nil, "no months to look in")
+    }
 }

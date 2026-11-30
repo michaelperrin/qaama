@@ -319,7 +319,8 @@ struct AssetGridView: View {
         let viewport = viewport
         place.read = {
             guard let cell = viewport.topCell, source.assets.indices.contains(cell.row) else { return nil }
-            return GridPlace(assetID: source.assets[cell.row].id, row: cell.row, top: cell.top)
+            let asset = source.assets[cell.row]
+            return GridPlace(assetID: asset.id, row: cell.row, top: cell.top, date: asset.creationDate)
         }
     }
 
@@ -342,10 +343,18 @@ struct AssetGridView: View {
 
     private func scroll(to wanted: GridPlace) {
         guard !source.assets.isEmpty else { return }
-        // The listing may have changed since: the photo is looked for, then its old row is settled for.
+        // The listing may have changed since: the photo is looked for, then the photos of its date
+        // when it is gone (a place kept from another launch), then its old row is settled for.
         let stillThere = source.assets.indices.contains(wanted.row) && source.assets[wanted.row].id == wanted.assetID
-        let row = stillThere ? wanted.row : source.index(of: wanted.assetID) ?? min(wanted.row, source.assets.count - 1)
+        let row = stillThere ? wanted.row : source.index(of: wanted.assetID) ?? rowByDate(of: wanted) ?? min(wanted.row, source.assets.count - 1)
         scrollTo(row: row, anchor: wanted.top.map { viewport.anchor(forCellTop: $0, side: thumbnailSide) } ?? .center)
+    }
+
+    /// The row of the photos taken around the one a place names, when the listing is by date.
+    private func rowByDate(of wanted: GridPlace) -> Int? {
+        guard let date = wanted.date, let timeline = source.timeline else { return nil }
+        let assets = source.assets
+        return timeline.fitted(to: assets.count).row(nearest: date) { assets[$0].creationDate }
     }
 
     /// Points the cells' actions at this version of the grid. Not a state change: a plain object.

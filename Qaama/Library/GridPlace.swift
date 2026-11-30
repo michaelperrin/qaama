@@ -11,6 +11,21 @@ struct GridPlace: Equatable {
     /// How far the top of its thumbnail is under the top of the grid's visible area; nil to show
     /// the photo in the middle of it.
     var top: CGFloat?
+    /// The photo's date, which finds the photos around it when it is no longer listed: for a place
+    /// kept from one launch to the next.
+    var date: Date?
+}
+
+extension GridPlace {
+    /// The place the app was left at.
+    init(_ last: LastLibrary.Place) {
+        self.init(assetID: last.assetID, row: last.row, top: last.top.map { CGFloat($0) }, date: last.date)
+    }
+
+    /// The place to open `library` on next time.
+    func kept(for library: LibrarySelection) -> LastLibrary.Place {
+        LastLibrary.Place(library: library, assetID: assetID, row: row, top: top.map { Double($0) }, date: date)
+    }
 }
 
 /// Keeps where a grid was for the grid that takes its place. A grid doesn't outlive what replaces

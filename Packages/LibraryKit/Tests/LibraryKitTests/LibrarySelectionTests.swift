@@ -38,6 +38,31 @@ struct LibrarySelectionTests {
         }
     }
 
+    @Test func thePlaceInTheGridIsKeptForTheLibraryToOpenOn() throws {
+        try withDefaults { defaults in
+            let last = LastLibrary(defaults: defaults)
+            let album = LibrarySelection.photosAlbum("album")
+            last.selection = album
+            let place = LastLibrary.Place(library: album, assetID: "photo", row: 420, top: 12.5, date: Date(timeIntervalSince1970: 1_700_000_000))
+            last.keep(place)
+            #expect(LastLibrary(defaults: defaults).place(in: album) == place)
+            #expect(last.place(in: .photos) == nil, "another library opens at the top")
+
+            // Recently Deleted is not opened on: where its grid is leaves the album's place alone.
+            last.selection = .recentlyDeleted
+            last.keep(LastLibrary.Place(library: .recentlyDeleted, assetID: "deleted", row: 3, top: nil, date: nil))
+            #expect(last.place(in: album) == place && last.place(in: .recentlyDeleted) == nil)
+
+            // Left on another library without a grid read since: the album's place is not its own.
+            last.selection = .photos
+            #expect(last.place(in: .photos) == nil)
+            last.forgetPlace(in: .photos)
+            #expect(last.place(in: album) == place, "only the library's own place is forgotten")
+            last.forgetPlace(in: album)
+            #expect(last.place(in: album) == nil)
+        }
+    }
+
     @Test func whatCanNoLongerBeReadIsNoLibrary() throws {
         try withDefaults { defaults in
             defaults.set(Data("{\"gallery\":{}}".utf8), forKey: LastLibrary.key)

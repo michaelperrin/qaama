@@ -109,6 +109,28 @@ public nonisolated struct DateTimeline: Hashable, Sendable {
         sections.first { $0.month == month }
     }
 
+    /// The row to show in place of a photo that is no longer listed, by its date: the one of the
+    /// closest date in its month, or in the closest month listed. `date` gives the date of a row.
+    /// Nil for a listing without months.
+    public func row(nearest date: Date, calendar: Calendar = .current, date dateOfRow: (Int) -> Date?) -> Int? {
+        let month = YearMonth(date, calendar: calendar)
+        func distance(_ other: YearMonth) -> Int {
+            abs((other.year - month.year) * 12 + other.month - month.month)
+        }
+        var closest: (section: Section, distance: Int)?
+        for section in sections where !section.range.isEmpty {
+            guard let found = section.month.map(distance), found < closest?.distance ?? .max else { continue }
+            closest = (section, found)
+        }
+        guard let section = closest?.section else { return nil }
+        var best: (row: Int, gap: TimeInterval)?
+        for row in section.range {
+            guard let gap = dateOfRow(row).map({ abs($0.timeIntervalSince(date)) }), gap < best?.gap ?? .infinity else { continue }
+            best = (row, gap)
+        }
+        return best?.row ?? section.range.lowerBound
+    }
+
     /// How many photos each month has.
     public var counts: [YearMonth: Int] {
         var counts: [YearMonth: Int] = [:]

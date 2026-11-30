@@ -36,7 +36,7 @@ struct MainWindowView: View {
     /// The albums opened from an Info panel, one from the other, and how each library was left.
     @State private var trail = VisitTrail<LibrarySelection, LibraryPlace>()
     /// The place to put a library back in, between Back and the library's view showing.
-    @State private var arrival = LibraryArrival()
+    @State private var arrival = LibraryArrival(opening: LastLibrary())
     /// The filter preset being named: one saved from the Filter panel, or one renamed in the sidebar.
     @State private var presetDialog: FilterPresetDialog?
     @Environment(\.undoManager) private var undoManager
@@ -50,7 +50,7 @@ struct MainWindowView: View {
         } detail: {
             detail
                 // Albums named in an Info panel open through the sidebar's selection, with a way back.
-                .environment(\.libraryVisits, LibraryVisits(albums: catalog.photosAlbums, currentAlbumID: currentAlbumID, arrival: arrival,
+                .environment(\.libraryVisits, LibraryVisits(albums: catalog.photosAlbums, location: selection, currentAlbumID: currentAlbumID, arrival: arrival,
                                                             back: backAction, open: openAlbum))
                 .environment(\.filterPresetSaving, presetLibrary.map { library in
                     let shown = shownPreset

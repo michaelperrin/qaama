@@ -44,6 +44,26 @@ public nonisolated enum LibrarySelection: Hashable, Codable, Sendable {
 /// "Close windows when quitting an application" is on, as it is by default.
 public nonisolated struct LastLibrary {
     static let key = "lastLibrary"
+    static let placeKey = "lastLibraryPlace"
+
+    /// Where the grid of a library was scrolled: the first photo showing, the row it had, how far
+    /// its top was under the top of the grid, and its date, which finds the photos around it once
+    /// it is gone.
+    public struct Place: Codable, Equatable, Sendable {
+        public var library: LibrarySelection
+        public var assetID: LibraryAsset.ID
+        public var row: Int
+        public var top: Double?
+        public var date: Date?
+
+        public init(library: LibrarySelection, assetID: LibraryAsset.ID, row: Int, top: Double?, date: Date?) {
+            self.library = library
+            self.assetID = assetID
+            self.row = row
+            self.top = top
+            self.date = date
+        }
+    }
 
     private let defaults: UserDefaults
 
@@ -60,6 +80,27 @@ public nonisolated struct LastLibrary {
         nonmutating set {
             guard let newValue, newValue.isRemembered, let data = try? JSONEncoder().encode(newValue) else { return }
             defaults.set(data, forKey: Self.key)
+        }
+    }
+
+    /// Where the grid of `library` was scrolled when the app was left on it; nil when it was left
+    /// on another one, or on no grid.
+    public func place(in library: LibrarySelection) -> Place? {
+        let place = defaults.data(forKey: Self.placeKey).flatMap { try? JSONDecoder().decode(Place.self, from: $0) }
+        return place?.library == library ? place : nil
+    }
+
+    /// Keeps where the grid of a library is scrolled. Only for the library to open on: the place
+    /// of another one (Recently Deleted) leaves what is kept alone.
+    public func keep(_ place: Place) {
+        guard place.library == selection, let data = try? JSONEncoder().encode(place) else { return }
+        defaults.set(data, forKey: Self.placeKey)
+    }
+
+    /// Forgets the place kept for `library`, which shows no grid any more (its map).
+    public func forgetPlace(in library: LibrarySelection) {
+        if place(in: library) != nil {
+            defaults.removeObject(forKey: Self.placeKey)
         }
     }
 }
