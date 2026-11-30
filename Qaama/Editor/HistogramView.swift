@@ -3,10 +3,11 @@ import SwiftUI
 
 /// Three translucent channel histograms drawn as bars with Canvas; cheap enough to redraw on every change.
 ///
-/// A triangle shows in a top corner when the photo holds pure blacks (left) or pure whites (right).
-/// Where `clippingHighlight` is given, the editor, pointing at one tints those pixels on the canvas
-/// and a click keeps them tinted while the photo is edited; the triangle of a zone kept tinted
-/// stays, framed, when nothing is clipped any more, to switch it off.
+/// Where `clippingHighlight` is given, the editor, a triangle shows in a top corner when the photo
+/// holds pure blacks (left) or pure whites (right): pointing at one tints those pixels on the
+/// canvas and a click keeps them tinted while the photo is edited; the triangle of a zone kept
+/// tinted stays, framed, when nothing is clipped any more, to switch it off. Without it (the
+/// grid's inspector, where there is no canvas to tint) the histogram shows no triangle.
 struct HistogramView: View {
     let histogram: Histogram?
     var clippingHighlight: Binding<ClippingHighlight>?
@@ -46,21 +47,23 @@ struct HistogramView: View {
     }
 
     @ViewBuilder private func indicator(for zone: ClippingZones) -> some View {
-        let isClipped = histogram?.clipping.contains(zone) == true
-        let isPinned = clippingHighlight?.wrappedValue.pinned.contains(zone) == true
-        if isClipped || isPinned {
-            ClippingIndicator(
-                isShadows: zone == .shadows, isClipped: isClipped, isPinned: isPinned,
-                isHighlighting: clippingHighlight?.wrappedValue.zones.contains(zone) == true,
-                onHover: clippingHighlight.map { highlight in { isOver in
-                    if isOver {
-                        highlight.wrappedValue.hovered.insert(zone)
-                    } else {
-                        highlight.wrappedValue.hovered.remove(zone)
-                    }
-                } },
-                onToggle: clippingHighlight.map { highlight in { highlight.wrappedValue.pinned.formSymmetricDifference(zone) } }
-            )
+        if let clippingHighlight {
+            let isClipped = histogram?.clipping.contains(zone) == true
+            let isPinned = clippingHighlight.wrappedValue.pinned.contains(zone)
+            if isClipped || isPinned {
+                ClippingIndicator(
+                    isShadows: zone == .shadows, isClipped: isClipped, isPinned: isPinned,
+                    isHighlighting: clippingHighlight.wrappedValue.zones.contains(zone),
+                    onHover: { isOver in
+                        if isOver {
+                            clippingHighlight.wrappedValue.hovered.insert(zone)
+                        } else {
+                            clippingHighlight.wrappedValue.hovered.remove(zone)
+                        }
+                    },
+                    onToggle: { clippingHighlight.wrappedValue.pinned.formSymmetricDifference(zone) }
+                )
+            }
         }
     }
 
@@ -77,8 +80,8 @@ struct HistogramView: View {
     }
 }
 
-/// The triangle of one clipped zone, in a corner of the histogram. With actions, the editor, it is
-/// a button: pointing at it shows the zone on the canvas, a click keeps it shown.
+/// The triangle of one clipped zone, in a corner of the editor's histogram, as a button: pointing
+/// at it shows the zone on the canvas, a click keeps it shown.
 private struct ClippingIndicator: View {
     let isShadows: Bool
     /// False when the triangle only stays to switch the zone off: dimmed.
@@ -86,20 +89,16 @@ private struct ClippingIndicator: View {
     let isPinned: Bool
     /// True while its zone is tinted on the canvas.
     let isHighlighting: Bool
-    let onHover: ((Bool) -> Void)?
-    let onToggle: (() -> Void)?
+    let onHover: (Bool) -> Void
+    let onToggle: () -> Void
 
     var body: some View {
-        if let onToggle {
-            Button(action: onToggle) { triangle }
-                .buttonStyle(.plain)
-                .onHover { onHover?($0) }
-                .help(help)
-                .accessibilityLabel(label)
-                .accessibilityAddTraits(isPinned ? .isSelected : [])
-        } else {
-            triangle.accessibilityLabel(label)
-        }
+        Button(action: onToggle) { triangle }
+            .buttonStyle(.plain)
+            .onHover(perform: onHover)
+            .help(help)
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(isPinned ? .isSelected : [])
     }
 
     private var triangle: some View {

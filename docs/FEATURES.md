@@ -439,10 +439,10 @@ can feed a website one day. Dates are when the feature landed.
 
 ### Information
 - Histogram of the current edit with clipping indicators (2026-10-30).
-- Clipping triangles in the histogram's top corners, shown only when the photo holds pure black
-  (left) or pure white (right); in the editor, pointing at one tints those areas on the photo,
+- Clipping triangles in the editor's histogram's top corners, shown only when the photo holds
+  pure black (left) or pure white (right); pointing at one tints those areas on the photo,
   blue for blacks and red for whites, and a click keeps them tinted while editing and from
-  photo to photo; View › Show Clipping (J) switches both at once (2026-11-30).
+  photo to photo; View › Show Clipping (J), in the editor only, switches both at once (2026-11-30).
 - Camera, lens, exposure settings, size and capture date from the file's EXIF (2026-10-30).
 
 ## Export
