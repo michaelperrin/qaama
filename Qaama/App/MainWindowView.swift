@@ -33,8 +33,9 @@ struct MainWindowView: View {
     @State private var maps = PhotoMapModels()
     /// Whether the sidebar is shown, for its toggle to tell.
     @State private var columnVisibility = NavigationSplitViewVisibility.all
-    /// The albums opened from an Info panel, one from the other, and how each library was left.
-    @State private var trail = VisitTrail<LibrarySelection, LibraryPlace>()
+    /// The libraries the window showed one after the other, for Back and Forward, and how each one
+    /// left for an album named in an Info panel was left.
+    @State private var history = VisitHistory<LibrarySelection, LibraryPlace>()
     /// The place to put a library back in, between Back and the library's view showing.
     @State private var arrival = LibraryArrival(opening: LastLibrary())
     /// The filter preset being named: one saved from the Filter panel, or one renamed in the sidebar.
@@ -51,7 +52,7 @@ struct MainWindowView: View {
             detail
                 // Albums named in an Info panel open through the sidebar's selection, with a way back.
                 .environment(\.libraryVisits, LibraryVisits(albums: catalog.photosAlbums, location: selection, currentAlbumID: currentAlbumID, arrival: arrival,
-                                                            back: backAction, open: openAlbum))
+                                                            back: backAction, forward: forwardAction, open: openAlbum))
                 .environment(\.filterPresetSaving, presetLibrary.map { library in
                     let shown = shownPreset
                     return FilterPresetSaving(shown: shown, saveAsNew: { settings in presetDialog = .new(library, settings) }, update: { settings in
@@ -62,12 +63,10 @@ struct MainWindowView: View {
                 })
         }
         .filterPresetDialog($presetDialog, store: catalog.filterPresets)
-        .onChange(of: selection) { _, location in
-            // The sidebar was used: there is nothing to go back to any more.
-            if let location {
-                trail.moved(to: location)
-            } else {
-                trail = VisitTrail()
+        .onChange(of: selection) { before, location in
+            // One more step back, unless Back or Forward led here, or the library left is gone.
+            if let before, let location, isThere(before) {
+                history.moved(from: before, to: location)
             }
             arrival.moved(to: location)
             isOpening = false
@@ -109,19 +108,39 @@ struct MainWindowView: View {
     /// Shows an album named in an Info panel, keeping the way back to what is on screen.
     private func openAlbum(_ id: PhotosAlbum.ID, leaving place: LibraryPlace) {
         guard let origin = selection else { return }
-        trail.visit(.photosAlbum(id), from: origin, leaving: place)
+        history.visit(.photosAlbum(id), from: origin, leaving: place)
         selection = .photosAlbum(id)
     }
 
-    /// Back to where the album on screen was opened from, as it was left; nil when it was chosen
-    /// in the sidebar.
+    /// Whether a library can still be gone back to: not an album deleted since, nor a card unplugged.
+    private func isThere(_ location: LibrarySelection) -> Bool {
+        catalog.holds(location) != false
+    }
+
+    /// Back to the library shown before the one on screen, as it was left; nil when there is none.
     private var backAction: BackAction? {
-        guard let selection, let origin = trail.origin(of: selection) else { return nil }
+        guard let selection, let origin = history.previous(from: selection, where: isThere) else { return nil }
         return BackAction(help: "Back to “\(catalog.title(of: origin))”") {
-            guard let back = trail.goBack(from: selection) else { return }
-            arrival.expect(back.place, at: back.origin)
-            self.selection = back.origin
+            go(to: history.goBack(from: selection, where: isThere))
         }
+    }
+
+    /// Forward again to the library Back was used from; nil when there is none.
+    private var forwardAction: BackAction? {
+        guard let selection, let next = history.next(from: selection, where: isThere) else { return nil }
+        return BackAction(help: "Forward to “\(catalog.title(of: next))”") {
+            go(to: history.goForward(from: selection, where: isThere))
+        }
+    }
+
+    /// Shows the library a step of the history leads to. One left through a link is put back as it
+    /// was (selection, editor); the others find their grid where it was by themselves.
+    private func go(to step: (location: LibrarySelection, place: LibraryPlace?)?) {
+        guard let step else { return }
+        if let place = step.place {
+            arrival.expect(place, at: step.location)
+        }
+        selection = step.location
     }
 
     /// The preset on screen, when the sidebar is on one.

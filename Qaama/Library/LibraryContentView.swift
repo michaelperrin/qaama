@@ -72,6 +72,7 @@ struct LibraryContentView: View {
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in keepPlace() }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in keepPlace() }
             .focusedSceneValue(\.backAction, backAction)
+            .focusedSceneValue(\.forwardAction, forwardAction)
             // View › Show Inspector acts on this window, grid or editor.
             .focusedSceneValue(\.hasInspector, true)
             .focusedSceneValue(\.adjustDateAction, adjustDateAction)
@@ -204,16 +205,10 @@ struct LibraryContentView: View {
             }
         }
         .toolbar {
-            if isShowingMapGroup {
+            // Back leaves a group of the map for the map first, then goes to the library shown before.
+            if visits != nil || isShowingMapGroup {
                 ToolbarItem(placement: .navigation) {
-                    Button("Back to the Map", systemImage: "chevron.left") { source.query.onlyAssetIDs = nil }
-                        .help("Back to the map")
-                }
-            } else if let back = visits?.back {
-                // An album opened from the Info panel: back to where it was opened from.
-                ToolbarItem(placement: .navigation) {
-                    Button("Back", systemImage: "chevron.left", action: back.go)
-                        .help(back.help)
+                    HistoryButtons(back: backAction, forward: forwardAction)
                 }
             }
             if source.hasPlaces, !showsOnlyMap {
@@ -516,9 +511,15 @@ struct LibraryContentView: View {
         }
     }
 
+    /// View › Forward and the toolbar's button: only among libraries, so not from the editor nor
+    /// from a group of the map, which Back leaves first.
+    private var forwardAction: BackAction? {
+        editorSession == nil && !isShowingMapGroup ? visits?.forward : nil
+    }
+
     /// View › Back: what the Back button on screen does. The editor's closes it, the one of a group
-    /// of the map shows the map again, the one of an album opened from the Info panel goes back to
-    /// where it was opened from.
+    /// of the map shows the map again, and from a library's own view it goes to the library shown
+    /// before.
     private var backAction: BackAction? {
         if let editorSession {
             return BackAction(help: "Back to the photos") { closeEditor(editorSession) }

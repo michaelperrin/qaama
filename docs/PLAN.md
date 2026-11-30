@@ -3028,10 +3028,23 @@ Interface
         l'ouverture de l'appli sur un sous-dossier.
       - Non vu à l'écran par l'agent. Un sous-dossier jamais visité garde le comportement
         d'avant (la grille reste où elle était dans le listing précédent).
-- [ ] **Précédent / Suivant dans la fenêtre** (⌘[ et ⌘]), comme le Finder, pour les clics
-      dans la barre latérale : accepté par Michaël le 30/11/2026, après la place par
-      bibliothèque. Le bouton Back actuel (`VisitTrail`) oublie volontairement son chemin
-      dès qu'on clique dans la barre latérale : à repenser avec.
+- [x] **Précédent / Suivant dans la fenêtre** (30/11/2026), comme le Finder : accepté par
+      Michaël après la place par bibliothèque (« Pars sur le 2 maintenant »).
+      - `VisitHistory` (LibraryKit, testé) remplace `VisitTrail` : chaque changement de
+        bibliothèque fait autrement que par Précédent ou Suivant est un pas en arrière de
+        plus et efface ce qui était devant ; 50 pas gardés ; une bibliothèque disparue
+        entre-temps (album supprimé, carte débranchée) est enjambée.
+      - Un album ouvert depuis le panneau Info garde en plus l'état de ce qu'il a quitté
+        (sélection, éditeur ouvert), comme avant ; les autres pas retrouvent leur grille
+        par la place gardée par bibliothèque.
+      - Barre d'outils : deux boutons ‹ › toujours là, grisés quand ils ne mènent nulle
+        part, à la place du bouton Back qui n'apparaissait que pour un album ouvert depuis
+        le panneau Info. Menu View : Back (⌘[) et Forward (⌘]).
+      - Précédent reste hiérarchique : il ferme d'abord l'éditeur, ou quitte un groupe de
+        la carte, avant de changer de bibliothèque ; Suivant est désactivé dans ces deux cas.
+      - Limites : sur un appareil branché, seuls le menu et les raccourcis (pas de boutons
+        dans sa barre d'outils) ; rien sur les écrans « Album Removed » et semblables ;
+        l'historique ne passe pas d'un lancement à l'autre. Non vu à l'écran par l'agent.
 - [ ] Extension d'édition pour Photos (`PHEditingExtension`) et extension de partage.
 - [ ] HDR (gain map, EDR sur écran compatible), vidéo courte peut‑être.
 - [ ] iCloud (si compte développeur), puis déclinaison iPad si le cœur reste portable.

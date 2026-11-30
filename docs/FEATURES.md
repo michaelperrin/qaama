@@ -19,6 +19,10 @@ can feed a website one day. Dates are when the feature landed.
   back to (2026-11-30).
 - Each library keeps its place while the window is open: going from an album to a folder and
   back, or between subfolders, finds the grid scrolled where it was left (2026-11-30).
+- Back and Forward, as in the Finder: two buttons at the leading edge of the toolbar, and View ›
+  Back (⌘[) and Forward (⌘]), go through the libraries the window showed one after the other,
+  each with its grid where it was left. An album deleted or a card unplugged since is stepped
+  over (2026-11-30).
 - Map, at the top of the sidebar: the photos of the Photos library and of every folder on one
   map, whichever library holds them. A double click on a group lists its photos in a grid,
   woven by date whatever library they come from, where they can be rated, tagged, re-dated and

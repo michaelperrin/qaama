@@ -16,6 +16,8 @@ struct CameraLibraryView: View {
     @State private var selection: Set<LibraryAsset.ID> = []
     /// The photo shown large in place of the grid, if any.
     @State private var viewedID: LibraryAsset.ID?
+    /// The way to the libraries shown before and after this device.
+    @Environment(\.libraryVisits) private var visits
     /// Where the grid is scrolled, for the grid that comes back after the viewer.
     @State private var gridPlace = GridPlaceKeeper()
     @State private var isChoosingDestination = false
@@ -80,6 +82,9 @@ struct CameraLibraryView: View {
         }
         .task { await source.load() }
         .onChange(of: hidesImported, initial: true) { source.hidesImported = hidesImported }
+        // View › Back and Forward leave the device for the libraries shown before and after it.
+        .focusedSceneValue(\.backAction, viewedID == nil ? visits?.back : nil)
+        .focusedSceneValue(\.forwardAction, viewedID == nil ? visits?.forward : nil)
         // View › Hide Already Imported, while a device is on screen.
         .focusedSceneValue(\.hasImportedPhotosFilter, canHideImported ? true : nil)
         .task(id: isChoosingDestination) {

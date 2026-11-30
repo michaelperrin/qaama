@@ -10,7 +10,8 @@ struct LibraryPlace {
     var editedAssetID: LibraryAsset.ID?
 }
 
-/// The way back from a library reached through a link, for the toolbar's Back button and View › Back.
+/// A step back or forward among what the window showed, for the toolbar's buttons and the View
+/// menu's Back and Forward.
 struct BackAction {
     /// What going back leads to, as a sentence for the button's help.
     let help: String
@@ -70,8 +71,10 @@ struct LibraryVisits {
     /// The album on screen; nil elsewhere.
     let currentAlbumID: PhotosAlbum.ID?
     let arrival: LibraryArrival
-    /// Nil unless this library was reached through a link.
+    /// To the library shown before this one; nil when it is the first.
     let back: BackAction?
+    /// To the library Back was used from; nil when there is none.
+    let forward: BackAction?
     /// Shows an album in place of this library, which is left as the place describes.
     let open: (PhotosAlbum.ID, LibraryPlace) -> Void
 }
@@ -89,11 +92,40 @@ struct FocusedBackKey: FocusedValueKey {
     typealias Value = BackAction
 }
 
+struct FocusedForwardKey: FocusedValueKey {
+    typealias Value = BackAction
+}
+
 extension FocusedValues {
     /// What View › Back does in the key window: close the editor, leave a group of the map, or go
-    /// back from an album reached through a link. Nil when there is nothing to go back to.
+    /// back to the library shown before. Nil when there is nothing to go back to.
     var backAction: BackAction? {
         get { self[FocusedBackKey.self] }
         set { self[FocusedBackKey.self] = newValue }
+    }
+
+    /// What View › Forward does in the key window: go again to the library Back was used from. Nil
+    /// when there is none, and in the editor or a group of the map, which Back leaves first.
+    var forwardAction: BackAction? {
+        get { self[FocusedForwardKey.self] }
+        set { self[FocusedForwardKey.self] = newValue }
+    }
+}
+
+/// The toolbar's Back and Forward, side by side as in the Finder; each is dimmed when it leads
+/// nowhere.
+struct HistoryButtons: View {
+    let back: BackAction?
+    let forward: BackAction?
+
+    var body: some View {
+        ControlGroup {
+            Button("Back", systemImage: "chevron.left") { back?.go() }
+                .help(back?.help ?? "Back")
+                .disabled(back == nil)
+            Button("Forward", systemImage: "chevron.right") { forward?.go() }
+                .help(forward?.help ?? "Forward")
+                .disabled(forward == nil)
+        }
     }
 }

@@ -288,6 +288,7 @@ struct EditorCommands: Commands {
     @FocusedValue(\.libraryDisplayAction) private var libraryDisplayAction
     @FocusedValue(\.mapZoomAction) private var mapZoomAction
     @FocusedValue(\.backAction) private var backAction
+    @FocusedValue(\.forwardAction) private var forwardAction
     @AppStorage(InspectorControls.visibilityKey) private var isInspectorVisible = true
     @AppStorage(GridDisplay.thumbnailSideKey) private var thumbnailSide = GridDisplay.defaultSide
     @AppStorage(GridDisplay.thumbnailFitKey) private var thumbnailFit = ThumbnailFit.fill
@@ -375,10 +376,13 @@ struct EditorCommands: Commands {
             Toggle("Hide Already Imported", isOn: $hidesImported)
                 .disabled(hasImportedPhotosFilter != true)
             Divider()
-            // The toolbar's Back button, as the Finder's Go › Back.
+            // The toolbar's Back and Forward buttons, as the Finder's Go › Back and Forward.
             Button("Back") { backAction?.go() }
                 .keyboardShortcut("[")
                 .disabled(backAction == nil)
+            Button("Forward") { forwardAction?.go() }
+                .keyboardShortcut("]")
+                .disabled(forwardAction == nil)
             // As Calendar's Go to Date…; the toolbar's month button opens the same picker.
             Button("Go to Month…") { goToMonthAction?.run() }
                 .keyboardShortcut("t", modifiers: [.command, .shift])
