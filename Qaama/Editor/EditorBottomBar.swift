@@ -23,15 +23,6 @@ struct EditorBottomBar: View {
                             .background(.tint.opacity(0.2), in: .capsule)
                     }
                 }
-                if let duration = model.renderer?.lastRenderDuration {
-                    // Fixed width: this text changes on every frame, and a changing width would make the
-                    // window columns shift while a slider is dragged.
-                    Text("render \(duration.formatted(.units(allowed: [.milliseconds], fractionalPart: .show(length: 1))))")
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .frame(width: 110, alignment: .leading)
-                }
                 Spacer()
                 if model.source.capabilities.contains(.keywords) {
                     KeywordsField(keywords: model.keywords) { new in Task { await model.setKeywords(new) } }

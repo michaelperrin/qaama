@@ -2083,6 +2083,12 @@ Export
 - [x] Plus de bouton Export… dans la barre du bas de l'éditeur, demandé par Michaël le
       30/11/2026 (« je pense qu'il n'a pas vraiment sa place là ») : l'export de la photo
       ouverte passe par File › Export… (⇧⌘E), comme depuis la grille.
+- [x] Plus de mesures de temps à l'écran, demandé par Michaël le 30/11/2026 (« on peut
+      supprimer le debug à l'écran des temps de render ») : ni « render … ms » dans la barre du
+      bas de l'éditeur, ni « listed in … » dans le sous-titre de la fenêtre. Les propriétés qui
+      ne servaient qu'à elles partent avec (`LibrarySource.lastLoadDuration`,
+      `CanvasRenderer.lastRenderDuration`, qui changeait à chaque image) ; les durées restent dans
+      le journal OSLog, le scan d'un dossier y compris (« Scanned … in … »).
 
 Qualité
 

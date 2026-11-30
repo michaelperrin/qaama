@@ -10,7 +10,6 @@ public final class SampleLibrarySource: LibrarySource {
     public let displayName: String
     public private(set) var assets: AssetCollection = .empty
     public private(set) var timeline: DateTimeline?
-    public private(set) var lastLoadDuration: Duration?
     public var capabilities: Set<LibraryCapability> = [.rating, .flag, .keywords, .captureDate, .location, .originalLocation, .deletion, .duplication, .editing]
     public var queryCapabilities: Set<QueryCapability> {
         [.sortByRating, .sortByFileName, .rating, .flag, .edited, .favorite, .captureDates, .place, .search]
@@ -81,7 +80,6 @@ public final class SampleLibrarySource: LibrarySource {
             images[id] = Self.makeImage(width: size.width, height: size.height, hue: Double(index) / Double(max(count, 1)))
         }
         refresh()
-        lastLoadDuration = .milliseconds(3)
     }
 
     public func asset(id: LibraryAsset.ID) -> LibraryAsset? {

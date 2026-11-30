@@ -52,7 +52,6 @@ private final class OriginalFileSource: LibrarySource {
         stub.assets
     }
 
-    let lastLoadDuration: Duration? = nil
     let capabilities: Set<LibraryCapability> = [.editing]
     let queryCapabilities: Set<QueryCapability> = []
     var query = LibraryQuery.default

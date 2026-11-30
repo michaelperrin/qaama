@@ -78,7 +78,6 @@ struct CameraLibrarySourceTests {
         #expect(source.state == .listed)
         #expect(source.listingProgress == nil)
         #expect(source.foundPhotos.isEmpty)
-        #expect(source.lastLoadDuration != nil)
         #expect(source.timeline?.count == 4)
         #expect(source.timeline?.sections.count == 2)
 

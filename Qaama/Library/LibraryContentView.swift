@@ -642,9 +642,6 @@ struct LibraryContentView: View {
         if !selection.isEmpty {
             text += " · \(selection.count) selected"
         }
-        if let duration = source.lastLoadDuration {
-            text += " · listed in \(duration.formatted(.units(allowed: [.seconds, .milliseconds], width: .narrow)))"
-        }
         if let progress = source.indexingProgress {
             text += " · indexing \(progress.fraction.formatted(.percent.precision(.fractionLength(0))))"
         }

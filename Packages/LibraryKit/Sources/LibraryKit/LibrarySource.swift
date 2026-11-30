@@ -15,8 +15,6 @@ public protocol LibrarySource: AnyObject, Observable {
     func asset(id: LibraryAsset.ID) -> LibraryAsset?
     /// Position of a photo in `assets`, or nil when the current query doesn't list it.
     func index(of id: LibraryAsset.ID) -> Int?
-    /// Duration of the last listing, for performance tracking.
-    var lastLoadDuration: Duration? { get }
     /// What this source can store about a photo.
     var capabilities: Set<LibraryCapability> { get }
     /// Sorting and filtering of `assets`. Setting it refreshes the collection.

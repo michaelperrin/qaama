@@ -26,7 +26,6 @@ public final class CombinedLibrarySource: LibrarySource {
     public private(set) var assets: AssetCollection = .empty
     public private(set) var timeline: DateTimeline?
     /// Duration of the last weaving, reading the members' dates included.
-    public private(set) var lastLoadDuration: Duration?
     /// True once the members are listed.
     public private(set) var isLoaded = false
 
@@ -185,9 +184,8 @@ public final class CombinedLibrarySource: LibrarySource {
         if months != timeline {
             timeline = months
         }
-        lastLoadDuration = clock.now - start
         isLoaded = true
-        logger.notice("Wove \(entries.count) photos of \(members.count) sources in \(self.lastLoadDuration!.formatted(.units(allowed: [.milliseconds])), privacy: .public)")
+        logger.notice("Wove \(entries.count) photos of \(members.count) sources in \((clock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
     }
 
     // MARK: - Finding a photo's member

@@ -21,7 +21,6 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
     /// (or isn't read yet) are listed last, as the section without a date.
     public private(set) var timeline: DateTimeline?
     /// Duration of the listing phase of the last scan.
-    public private(set) var lastLoadDuration: Duration?
     /// True once the catalog has delivered the items (even if a scan is still running).
     public private(set) var isLoaded = false
     public private(set) var isScanning = false
@@ -201,7 +200,7 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
         do {
             _ = try await FolderIndexer(store: store).index(folder: folder, at: folderURL)
             loadError = nil
-            lastLoadDuration = clock.now - start
+            logger.notice("Scanned \(self.displayName, privacy: .public) in \((clock.now - start).formatted(.units(allowed: [.seconds, .milliseconds])), privacy: .public)")
             subfolders = try await FolderNode.tree(fromFilePaths: store.relativePaths(inFolder: id))
             try await MetadataIndexer(store: store).run(folder: folder, at: folderURL) { [weak self] in
                 await self?.currentPrioritized() ?? []

@@ -13,7 +13,6 @@ import UniformTypeIdentifiers
 final class StubSource: LibrarySource {
     let displayName = "Stub"
     var assets: AssetCollection
-    let lastLoadDuration: Duration? = nil
     let capabilities: Set<LibraryCapability> = [.rating, .flag, .keywords]
     let queryCapabilities: Set<QueryCapability> = []
     var query = LibraryQuery.default

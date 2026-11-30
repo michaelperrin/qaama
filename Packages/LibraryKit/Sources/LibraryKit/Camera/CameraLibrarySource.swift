@@ -32,7 +32,6 @@ public final class CameraLibrarySource: LibrarySource, Identifiable {
     public let kind: CameraDeviceKind
     public private(set) var assets: AssetCollection = .empty
     public private(set) var timeline: DateTimeline?
-    public private(set) var lastLoadDuration: Duration?
     public private(set) var state = State.idle
     /// While the device is being read: the photos found so far and how many to expect in all. Nil
     /// before the device has said enough to tell, and once the photos are listed.
@@ -159,7 +158,6 @@ public final class CameraLibrarySource: LibrarySource, Identifiable {
             endListing()
             state = .listed
             let duration = ContinuousClock.now - listingStart
-            lastLoadDuration = duration
             logger.notice("Listed \(self.displayName, privacy: .public): \(self.assets.count) photos, \(self.movieCount) videos, in \(duration.formatted(.units(allowed: [.seconds, .milliseconds])), privacy: .public)")
         case let .failed(message):
             logger.error("Couldn't read \(self.displayName, privacy: .public): \(message, privacy: .public)")

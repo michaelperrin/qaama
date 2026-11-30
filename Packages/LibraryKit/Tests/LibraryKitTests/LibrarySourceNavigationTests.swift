@@ -66,7 +66,6 @@ struct LibrarySourceNavigationTests {
         final class Bare: LibrarySource {
             let displayName = "Bare"
             let assets = AssetCollection.empty
-            let lastLoadDuration: Duration? = nil
             let capabilities: Set<LibraryCapability> = []
             var query = LibraryQuery.default
             let queryCapabilities: Set<QueryCapability> = []

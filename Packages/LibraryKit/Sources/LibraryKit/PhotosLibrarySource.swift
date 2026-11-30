@@ -24,8 +24,7 @@ public final class PhotosLibrarySource: LibrarySource {
     /// Bumped on every library change, so views reading a single asset refresh with the library.
     public private(set) var libraryVersion = 0
     public private(set) var access: PhotoLibraryAccess = .current
-    /// Duration of the last full listing, for performance tracking.
-    public private(set) var lastLoadDuration: Duration?
+    // Duration of the last full listing, for performance tracking.
 
     public var displayName: String {
         listsTrash ? "Recently Deleted" : album?.title ?? "Photos"
@@ -256,8 +255,7 @@ public final class PhotosLibrarySource: LibrarySource {
         let start = clock.now
         let listing = listing(indexMatches: found?.matches)
         apply(listing.fetch(), for: listing)
-        lastLoadDuration = clock.now - start
-        logger.notice("Fetched \(self.assets.count) photos in \(self.lastLoadDuration!.formatted(.units(allowed: [.milliseconds])), privacy: .public)")
+        logger.notice("Fetched \(self.assets.count) photos in \((clock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
 
         if changeRelay == nil {
             changeRelay = PhotoLibraryChangeRelay { [weak self] change in

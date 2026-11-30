@@ -47,7 +47,7 @@ struct FolderLibrarySourceTests {
         #expect(source.assets.allSatisfy { UUID(uuidString: $0.id) != nil })
         await wait { source.assets.allSatisfy { $0.pixelWidth == 12 } }
         #expect(source.assets.allSatisfy { $0.pixelWidth == 12 && $0.pixelHeight == 6 })
-        #expect(source.lastLoadDuration != nil && source.loadError == nil)
+        #expect(source.loadError == nil)
         var names: [String?] = []
         for asset in source.assets {
             await names.append(source.resourceInfo(for: asset).originalFileName)

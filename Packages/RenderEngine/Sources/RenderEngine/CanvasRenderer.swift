@@ -153,9 +153,6 @@ public final class CanvasRenderer: NSObject, MTKViewDelegate {
         }
     }
 
-    /// GPU time of the last frame, for the latency measurements of the proof of concept.
-    public private(set) var lastRenderDuration: Duration?
-
     /// Frames drawn since the last reset, with the main-thread time spent encoding them and the
     /// time until the GPU finished. The editor sums them over a gesture to say where a slow
     /// brush stroke spends its time.
@@ -288,7 +285,6 @@ public final class CanvasRenderer: NSObject, MTKViewDelegate {
         commandBuffer.addCompletedHandler { [weak self] _ in
             let duration = clock.now - start
             Task { @MainActor in
-                self?.lastRenderDuration = duration
                 self?.drawStats.completion += duration
                 self?.presentedImage = drawn
             }
