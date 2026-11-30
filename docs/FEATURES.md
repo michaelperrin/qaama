@@ -439,8 +439,8 @@ can feed a website one day. Dates are when the feature landed.
 ## Export
 
 ### Single photo
-- Export the open photo with its current edit, saved or not, from the editor (Export…, ⇧⌘E)
-  (2026-10-30).
+- Export the open photo with its current edit from the editor, through File › Export… (⇧⌘E)
+  (2026-10-30; the editor's own Export button gave way to the menu on 2026-11-30).
 - Formats: JPEG and HEIC and AVIF with a quality slider, PNG lossless (2026-10-30).
 - Size: original, or a pixel width, height or long edge (the photo fits in a square); the output
   dimensions are shown, enlargements flagged (2026-10-30).

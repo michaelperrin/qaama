@@ -74,7 +74,7 @@ struct EditorView: View {
                     .inspectorColumnWidth(EditorInspector.width)
                 }
             Divider()
-            EditorBottomBar(model: model, onExport: openExport)
+            EditorBottomBar(model: model)
         }
         .toolbar {
             if let renderer = model.renderer {

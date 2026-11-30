@@ -2074,6 +2074,9 @@ Export
       - Limite : quitter l'appli moins d'une seconde après un changement, ou pendant
         l'écriture d'une photo de Photos, peut perdre ce dernier changement (rien ne retarde
         encore la fin de l'appli).
+- [x] Plus de bouton Export… dans la barre du bas de l'éditeur, demandé par Michaël le
+      30/11/2026 (« je pense qu'il n'a pas vraiment sa place là ») : l'export de la photo
+      ouverte passe par File › Export… (⇧⌘E), comme depuis la grille.
 
 Qualité
 

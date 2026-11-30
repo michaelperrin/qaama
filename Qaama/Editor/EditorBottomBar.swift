@@ -3,11 +3,10 @@ import LibraryKit
 import RenderEngine
 import SwiftUI
 
-/// Photo facts, decisions (keywords, flag, rating), status, and the compare and export buttons.
-/// Nothing to save: the model writes each change through the source by itself.
+/// Photo facts, decisions (keywords, flag, rating), status, and the compare button. Nothing to
+/// save: the model writes each change through the source by itself. Export is in the File menu.
 struct EditorBottomBar: View {
     let model: EditorModel
-    let onExport: () -> Void
 
     var body: some View {
         HStack(spacing: 16) {
@@ -56,8 +55,6 @@ struct EditorBottomBar: View {
             .disabled(!model.isOpen)
             .help("Hold to see the original")
             .onLongPressGesture(minimumDuration: 0, pressing: { pressing in model.isShowingOriginal = pressing }, perform: {})
-            Button("Export…", action: onExport)
-                .disabled(!model.canExport)
         }
         .font(.callout)
         .padding(12)
@@ -65,6 +62,6 @@ struct EditorBottomBar: View {
 }
 
 #Preview {
-    EditorBottomBar(model: EditorModel(assetID: "sample-1", source: SampleLibrarySource(), renderer: nil), onExport: {})
+    EditorBottomBar(model: EditorModel(assetID: "sample-1", source: SampleLibrarySource(), renderer: nil))
         .frame(width: 1000)
 }
