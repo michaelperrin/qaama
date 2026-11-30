@@ -17,7 +17,11 @@ import OSLog
 public final class CanvasRenderer: NSObject, MTKViewDelegate {
     /// Image to display, already filtered. Setting it schedules a redraw.
     public var image: CIImage? {
-        didSet { view?.setNeedsDisplay(view?.bounds ?? .zero) }
+        didSet {
+            // A crop changes the photo's shape, and so where its edges are.
+            reclampPan()
+            view?.setNeedsDisplay(view?.bounds ?? .zero)
+        }
     }
 
     /// Pixels of `image` per pixel of the photo it shows: 1 unless it is a reduced copy
@@ -30,6 +34,7 @@ public final class CanvasRenderer: NSObject, MTKViewDelegate {
         didSet {
             view?.setNeedsDisplay(view?.bounds ?? .zero)
             if zoom != oldValue {
+                reclampPan()
                 viewportChanged?()
             }
         }
@@ -53,6 +58,7 @@ public final class CanvasRenderer: NSObject, MTKViewDelegate {
     public private(set) var drawableSize: CGSize = .zero {
         didSet {
             if drawableSize != oldValue {
+                reclampPan()
                 viewportChanged?()
             }
         }
@@ -101,9 +107,50 @@ public final class CanvasRenderer: NSObject, MTKViewDelegate {
         }
     }
 
-    /// Offset of the image center from the view center, in view points.
+    /// Moves the zoomed photo by `delta` view points, as a two-finger scroll on a trackpad does.
+    /// Nothing at Fit or below, where the whole photo is in view.
+    public func pan(by delta: CGSize) {
+        guard zoom > 1, delta != .zero else { return }
+        panOffset = CGPoint(x: panOffset.x + delta.width, y: panOffset.y + delta.height)
+    }
+
+    /// Offset of the image center from the view center, in view points. Kept within the photo's
+    /// edges (`clampedPan`) whoever sets it: a drag, a scroll, the brush's Option-drag.
     public var panOffset: CGPoint = .zero {
-        didSet { view?.setNeedsDisplay(view?.bounds ?? .zero) }
+        didSet {
+            let clamped = clampedPan(panOffset)
+            if clamped != panOffset {
+                // Converges: the clamped value is its own clamp.
+                panOffset = clamped
+                return
+            }
+            view?.setNeedsDisplay(view?.bounds ?? .zero)
+        }
+    }
+
+    /// `offset` limited so that the photo's edges never come inside the view's along an axis where
+    /// the photo is larger than the view, and centered along one where it is smaller: past an edge
+    /// there is only black. Unchanged without an image or a view.
+    private func clampedPan(_ offset: CGPoint) -> CGPoint {
+        guard let extent = image?.extent, !extent.isInfinite, let viewSize = view?.bounds.size else { return offset }
+        return Self.clampedPan(offset, imageSize: extent.size, viewSize: viewSize, zoom: zoom)
+    }
+
+    /// The pure rule of `clampedPan(_:)`, in view points.
+    public nonisolated static func clampedPan(_ offset: CGPoint, imageSize: CGSize, viewSize: CGSize, zoom: CGFloat) -> CGPoint {
+        let scale = fitScale(imageSize: imageSize, in: viewSize) * zoom
+        guard scale > 0 else { return offset }
+        let slackX = max(0, (imageSize.width * scale - viewSize.width) / 2)
+        let slackY = max(0, (imageSize.height * scale - viewSize.height) / 2)
+        return CGPoint(x: min(max(offset.x, -slackX), slackX), y: min(max(offset.y, -slackY), slackY))
+    }
+
+    /// Brings the pan back within the photo's edges after the zoom, the image or the view changed.
+    private func reclampPan() {
+        let clamped = clampedPan(panOffset)
+        if clamped != panOffset {
+            panOffset = clamped
+        }
     }
 
     /// GPU time of the last frame, for the latency measurements of the proof of concept.

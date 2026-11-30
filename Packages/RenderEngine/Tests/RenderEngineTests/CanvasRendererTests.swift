@@ -225,3 +225,30 @@ struct CanvasRendererSnapshotTests {
         #expect(snapshot.width == 40 && snapshot.height == 60)
     }
 }
+
+@MainActor
+struct CanvasRendererPanTests {
+    /// A scroll moves the photo once it is zoomed in, never while it fits.
+    @Test func scrollingPansOnlyAZoomedPhoto() throws {
+        let renderer = try #require(CanvasRenderer())
+        renderer.pan(by: CGSize(width: 10, height: -5))
+        #expect(renderer.panOffset == .zero)
+        renderer.zoom = 2
+        renderer.pan(by: CGSize(width: 10, height: -5))
+        renderer.pan(by: CGSize(width: 3, height: 1))
+        #expect(renderer.panOffset == CGPoint(x: 13, y: -4))
+    }
+}
+
+struct CanvasPanLimitTests {
+    /// A 2:1 photo in a square view at zoom 2: twice the view's width, as tall as the view.
+    @Test func thePhotoStopsAtItsEdges() {
+        let image = CGSize(width: 2000, height: 1000)
+        let view = CGSize(width: 100, height: 100)
+        // Fitted: 100 × 50; zoomed twice: 200 × 100. Fifty points to pan either way across, none up or down.
+        #expect(CanvasRenderer.clampedPan(CGPoint(x: 500, y: 30), imageSize: image, viewSize: view, zoom: 2) == CGPoint(x: 50, y: 0))
+        #expect(CanvasRenderer.clampedPan(CGPoint(x: -20, y: -30), imageSize: image, viewSize: view, zoom: 2) == CGPoint(x: -20, y: 0))
+        // At Fit the photo stays centered.
+        #expect(CanvasRenderer.clampedPan(CGPoint(x: 10, y: 10), imageSize: image, viewSize: view, zoom: 1) == .zero)
+    }
+}

@@ -2028,6 +2028,20 @@ Export
       maintenant toujours là et ne reçoit les clics qu'en Fit (`allowsHitTesting`) ; le départ
       d'un glisser est journalisé avec le zoom. Image du glisser : ce que montre le canevas réduit à 256 pt
       (`CanvasRenderer.snapshot`), rendu au départ du glisser.
+- [x] Déplacer la photo zoomée à deux doigts sur le trackpad, demandé par Michaël le 30/11/2026
+      (« lorsque l'image est zoomée, activer le déplacement de la photo avec les deux doigts sur
+      le trackpad ») : SwiftUI n'a pas de geste pour la molette, donc la vue Metal est posée dans
+      une `NSView` de l'appli (`CanvasScrollView`) qui reçoit `scrollWheel` par la chaîne des
+      répondeurs et appelle `CanvasRenderer.pan(by:)`, sans effet en Fit. Les écarts suivent déjà
+      le sens de défilement choisi par l'utilisateur ; une molette de souris compte en lignes
+      (10 points par ligne). Pas encore sous les calques de recadrage, retouche et masque, des
+      vues SwiftUI qui prennent les événements avant elle.
+      Puis, vu par Michaël : « on peut aller trop loin en dehors du cadre, au point que la photo
+      soit complètement en dehors […] il faudra peut-être limiter ça au bord de la photo ». Le
+      décalage est maintenant borné dans `CanvasRenderer.panOffset` lui-même, quel que soit qui le
+      règle (glisser, défilement, Option-glisser du pinceau) : un bord de la photo ne rentre jamais
+      dans la vue sur un axe où elle la dépasse, et elle reste centrée sur un axe où elle est plus
+      petite. Recalculé quand le zoom, l'image (un recadrage change sa forme) ou la vue changent.
 - [x] Export Unmodified Original (⌥⇧⌘E, comme Photos), le 30/11/2026. Michaël a relevé que
       Photomator glisse le RAW d'une photo non modifiée et le JPEG d'une modifiée ; arbitrage :
       le glisser et le partage restent comme Photos (un RAW part toujours en JPEG, ce qu'on voit

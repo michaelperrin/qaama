@@ -30,7 +30,7 @@ struct MetalCanvasView: View {
             // Off while the photo fits: the surface's drag takes the photo instead.
             .simultaneousGesture(drag, including: dragsPhoto ? .subviews : .all)
             .onTapGesture(count: 2) { resetViewport() }
-            .help(dragsPhoto ? "Pinch to zoom, drag the photo out of Qaama" : "Pinch to zoom, drag to pan, double-click to fit")
+            .help(dragsPhoto ? "Pinch to zoom, drag the photo out of Qaama" : "Pinch to zoom, drag or scroll with two fingers to pan, double-click to fit")
     }
 
     /// True while the whole photo is in view and can be dragged out.
@@ -113,11 +113,45 @@ extension View {
 private struct MetalViewRepresentable: NSViewRepresentable {
     let renderer: CanvasRenderer
 
-    func makeNSView(context _: Context) -> MTKView {
-        renderer.makeView()
+    func makeNSView(context _: Context) -> CanvasScrollView {
+        CanvasScrollView(renderer: renderer)
     }
 
-    func updateNSView(_: MTKView, context _: Context) {}
+    func updateNSView(_: CanvasScrollView, context _: Context) {}
+}
+
+/// Holds the Metal view and pans the zoomed photo with a two-finger scroll on the trackpad (or a
+/// mouse's wheel), which SwiftUI offers no gesture for: the Metal view doesn't take scroll events,
+/// so they come up the responder chain to this view.
+final class CanvasScrollView: NSView {
+    private let renderer: CanvasRenderer
+
+    /// Points per line of a mouse's wheel, which counts in lines rather than points.
+    private static let pointsPerLine: CGFloat = 10
+
+    init(renderer: CanvasRenderer) {
+        self.renderer = renderer
+        super.init(frame: .zero)
+        let metalView = renderer.makeView()
+        metalView.autoresizingMask = [.width, .height]
+        metalView.frame = bounds
+        addSubview(metalView)
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        guard renderer.zoom > 1 else {
+            super.scrollWheel(with: event)
+            return
+        }
+        // The deltas already follow the user's scrolling direction: the photo moves with the fingers.
+        let factor = event.hasPreciseScrollingDeltas ? 1 : Self.pointsPerLine
+        renderer.pan(by: CGSize(width: event.scrollingDeltaX * factor, height: event.scrollingDeltaY * factor))
+    }
 }
 #else
 private struct MetalViewRepresentable: UIViewRepresentable {
