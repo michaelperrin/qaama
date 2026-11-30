@@ -25,6 +25,12 @@ final class StubSource: LibrarySource {
     /// Photos the editor asked the editing input of, and released, in order.
     var inputRequests: [String] = []
     var endedIDs: [String] = []
+    /// What happened to the photos, in order: "save <id>" and "end <id>".
+    var events: [String] = []
+    /// Recipes saved, per photo: reading a photo again gives its own.
+    var savedRecipes: [String: Data] = [:]
+    /// How long a save takes.
+    var saveDuration: Duration = .zero
 
     /// `count` photos sharing the one file: "stub", then "stub-1", "stub-2"…
     init(imageURL: URL, recipeData: Data? = nil, count: Int = 1) {
@@ -61,16 +67,31 @@ final class StubSource: LibrarySource {
 
     func editingInput(for asset: LibraryAsset) async throws -> EditingInput {
         inputRequests.append(asset.id)
-        return EditingInput(imageURL: imageURL, recipeData: recipeData)
+        return EditingInput(imageURL: imageURL, recipeData: savedRecipes[asset.id] ?? recipeData)
     }
 
-    func saveEdit(_ output: EditingOutput, for _: LibraryAsset) async throws {
+    func saveEdit(_ output: EditingOutput, for asset: LibraryAsset) async throws {
+        if saveDuration > .zero {
+            try await Task.sleep(for: saveDuration)
+        }
         savedOutputs.append(output)
+        savedRecipes[asset.id] = output.recipeData
+        events.append("save \(asset.id)")
     }
 
     func endEditing(_ asset: LibraryAsset) {
         endedEditing = true
         endedIDs.append(asset.id)
+        events.append("end \(asset.id)")
+    }
+}
+
+/// Waits, a few seconds at most, for what the model or the session finishes in tasks of its own.
+@MainActor
+func eventually(_ condition: () -> Bool) async {
+    let deadline = ContinuousClock.now + .seconds(5)
+    while !condition(), ContinuousClock.now < deadline {
+        try? await Task.sleep(for: .milliseconds(5))
     }
 }
 
@@ -102,7 +123,10 @@ struct EditorModelTests {
         #expect(model.statusMessage == nil)
 
         model.close()
+        await eventually { source.endedEditing }
         #expect(source.endedEditing)
+        // Nothing was changed, so nothing was written.
+        #expect(source.savedOutputs.isEmpty)
     }
 
     @Test func savesRenderedEditsAndResets() async throws {
@@ -113,16 +137,75 @@ struct EditorModelTests {
         await model.open()
 
         model.recipe.global.exposure = 1
-        #expect(model.hasUnsavedChanges && model.canSave)
-        await model.save()
+        model.commitChange()
+        #expect(model.hasUnsavedChanges)
+        await model.saveChanges()
         #expect(!model.hasUnsavedChanges)
         let output = try #require(source.savedOutputs.last)
         #expect(!output.isReset && !output.renderedJPEG.isEmpty)
         #expect(try EditRecipe(jsonData: output.recipeData).global.exposure == 1)
 
+        // Already stored: saving again writes nothing.
+        await model.saveChanges()
+        #expect(source.savedOutputs.count == 1)
+
         model.reset()
-        await model.save()
+        await model.saveChanges()
         #expect(source.savedOutputs.last?.isReset == true)
+    }
+
+    @Test func aCommittedChangeIsSavedByItselfAndChangesInQuickSuccessionOnce() async throws {
+        let url = try makeImage()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let source = StubSource(imageURL: url)
+        let model = EditorModel(assetID: "stub", source: source, renderer: nil, autosaveDelay: .milliseconds(100))
+        await model.open()
+
+        for step in 1 ... 3 {
+            model.recipe.global.exposure = Double(step) / 10
+            model.commitChange()
+        }
+        #expect(source.savedOutputs.isEmpty)
+        await eventually { !model.hasUnsavedChanges }
+        #expect(source.savedOutputs.count == 1)
+        #expect(try EditRecipe(jsonData: #require(source.savedOutputs.last).recipeData).global.exposure == 0.3)
+
+        // An undo is a change like any other.
+        model.undo()
+        await eventually { !model.hasUnsavedChanges }
+        #expect(try EditRecipe(jsonData: #require(source.savedOutputs.last).recipeData).global.exposure == 0.2)
+    }
+
+    @Test func aGestureInProgressIsNeverSaved() async throws {
+        let url = try makeImage()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let source = StubSource(imageURL: url)
+        let model = EditorModel(assetID: "stub", source: source, renderer: nil, autosaveDelay: .zero)
+        await model.open()
+
+        model.recipe.global.exposure = 0.5
+        model.commitChange()
+        // The slider is being dragged: the recipe runs ahead of the last committed change.
+        model.recipe.global.exposure = 0.8
+        await model.saveChanges()
+        #expect(source.savedOutputs.count == 1)
+        #expect(try EditRecipe(jsonData: #require(source.savedOutputs.last).recipeData).global.exposure == 0.5)
+    }
+
+    @Test func closingSavesTheLastChangeBeforeReleasingThePhoto() async throws {
+        let url = try makeImage()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let source = StubSource(imageURL: url)
+        source.saveDuration = .milliseconds(50)
+        let model = EditorModel(assetID: "stub", source: source, renderer: nil, autosaveDelay: .seconds(60))
+        await model.open()
+
+        model.recipe.global.exposure = 1
+        model.commitChange()
+        model.close()
+        await eventually { source.endedEditing }
+        #expect(source.events == ["save stub", "end stub"])
+        #expect(!model.hasUnsavedChanges)
     }
 
     /// A 64 × 64 gray image where every pixel is pushed toward a color of its own.

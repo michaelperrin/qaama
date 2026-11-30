@@ -2054,6 +2054,26 @@ Export
       part : son libellé (« Export ») et son message gagneraient sinon l'import de LUT de
       l'éditeur. Pas d'annulation à enregistrer : rien ne change dans la bibliothèque.
 - [ ] Enregistrement dans Photos ou dans un dossier.
+- [x] Plus de boutons Save et Close dans l'éditeur, demandé par Michaël le 30/11/2026 (« ne plus
+      avoir le bouton Save / Close. Les changements doivent s'appliquer directement sur
+      l'image »), comme Photomator et Photos. `EditorModel` enregistre lui-même chaque
+      changement validé (`commitChange`, annuler, rétablir) une seconde après le dernier
+      (`autosaveDelay`) : quelques crans au clavier ne font qu'une écriture, et le rendu pleine
+      taille pour Photos ne dispute pas le GPU au canevas pendant qu'on règle. Ce qui est écrit
+      est le dernier point d'annulation (`checkpoint`), jamais l'état d'un curseur en cours de
+      glisser. Une seule sauvegarde à la fois (`saveChanges()`, sans effet si tout est déjà
+      écrit). Fermer le modèle (photo suivante, retour à la grille, album ouvert depuis Info)
+      écrit ce qui reste avant de rendre l'entrée d'édition à la source ; `EditorSession` attend
+      cette écriture avant de relire la photo (aller-retour rapide aux flèches) ou de la libérer.
+      Supprimer la photo ouverte attend aussi son écriture : elle part à la Corbeille avec, et
+      en revient avec. La question « Save the changes to this photo? » disparaît
+      (`UnsavedChangesPrompt`), `isBusy` aussi : rien ne bloque plus la navigation. Échap reste
+      le retour à la grille, porté par le bouton Back de la barre d'outils. Le bouton Reset de
+      l'inspecteur reste le moyen de tout défaire. Une erreur d'écriture s'affiche en rouge dans
+      la barre du bas ; le changement suivant réessaie.
+      - Limite : quitter l'appli moins d'une seconde après un changement, ou pendant
+        l'écriture d'une photo de Photos, peut perdre ce dernier changement (rien ne retarde
+        encore la fin de l'appli).
 
 Qualité
 

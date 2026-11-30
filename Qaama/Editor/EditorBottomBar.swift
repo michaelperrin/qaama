@@ -3,11 +3,11 @@ import LibraryKit
 import RenderEngine
 import SwiftUI
 
-/// Photo facts, decisions (keywords, flag, rating), status, and the export / save / close buttons.
+/// Photo facts, decisions (keywords, flag, rating), status, and the compare and export buttons.
+/// Nothing to save: the model writes each change through the source by itself.
 struct EditorBottomBar: View {
     let model: EditorModel
     let onExport: () -> Void
-    let onClose: () -> Void
 
     var body: some View {
         HStack(spacing: 16) {
@@ -49,9 +49,6 @@ struct EditorBottomBar: View {
             if let statusMessage = model.statusMessage {
                 Text(statusMessage).foregroundStyle(.red).lineLimit(1).layoutPriority(-1)
             }
-            if model.isBusy {
-                ProgressView().controlSize(.small)
-            }
             Button {} label: {
                 Label("Compare", systemImage: model.isShowingOriginal ? "square.filled.on.square" : "square.on.square")
             }
@@ -61,11 +58,6 @@ struct EditorBottomBar: View {
             .onLongPressGesture(minimumDuration: 0, pressing: { pressing in model.isShowingOriginal = pressing }, perform: {})
             Button("Export…", action: onExport)
                 .disabled(!model.canExport)
-            Button("Save") { Task { await model.save() } }
-                .keyboardShortcut("s")
-                .disabled(!model.canSave)
-            Button("Close", action: onClose)
-                .keyboardShortcut(.cancelAction)
         }
         .font(.callout)
         .padding(12)
@@ -73,6 +65,6 @@ struct EditorBottomBar: View {
 }
 
 #Preview {
-    EditorBottomBar(model: EditorModel(assetID: "sample-1", source: SampleLibrarySource(), renderer: nil), onExport: {}, onClose: {})
+    EditorBottomBar(model: EditorModel(assetID: "sample-1", source: SampleLibrarySource(), renderer: nil), onExport: {})
         .frame(width: 1000)
 }

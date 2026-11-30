@@ -23,7 +23,6 @@ struct EditorView: View {
     var filing: PhotoFilingAction?
     /// Takes the photo on screen out of the album it is looked at in; nil outside an album.
     var removeFromAlbum: (() -> Void)?
-    let onClose: () -> Void
 
     @State private var exportModel: ExportModel?
     @State private var originalsRequest: [LibraryAsset]?
@@ -35,8 +34,6 @@ struct EditorView: View {
     @AppStorage(InspectorControls.visibilityKey) private var isInspectorVisible = true
     /// True once the column has been shown in this session: only then is the inspector worth building.
     @State private var inspectorWasShown = false
-    /// The step to another photo waiting for the user to decide what to do with unsaved changes.
-    @State private var pendingLeave: PendingLeave?
     @Environment(\.undoManager) private var undoManager
     /// Image › Location › Assign Location… opens the Info tab, where the place is chosen.
     @Environment(\.locationEditRequest) private var locationRequest
@@ -77,7 +74,7 @@ struct EditorView: View {
                     .inspectorColumnWidth(EditorInspector.width)
                 }
             Divider()
-            EditorBottomBar(model: model, onExport: openExport, onClose: onClose)
+            EditorBottomBar(model: model, onExport: openExport)
         }
         .toolbar {
             if let renderer = model.renderer {
@@ -133,7 +130,6 @@ struct EditorView: View {
         }
         // Moving to another photo restarts this task, and with it the wait before the photo settles.
         .task(id: model.assetID) { await session.followCurrentPhoto() }
-        .unsavedChangesPrompt($pendingLeave)
         .onDisappear { session.close() }
         .modifier(OriginalExportFlow(request: $originalsRequest, source: model.source))
         .sheet(isPresented: Binding(get: { exportModel != nil }, set: {
@@ -159,12 +155,9 @@ struct EditorView: View {
     }
 
     private func navigate(by offset: Int) {
-        guard !model.isBusy, let destination = session.neighbor(offset: offset) else { return }
-        if model.hasUnsavedChanges {
-            pendingLeave = PendingLeave(model: model) { session.show(destination) }
-        } else {
-            session.show(destination)
-        }
+        // The photo left saves what is left of its edits by itself.
+        guard let destination = session.neighbor(offset: offset) else { return }
+        session.show(destination)
     }
 
     /// What can be done with the photo itself, on a secondary click: the items of the Image menu

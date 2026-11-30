@@ -134,6 +134,29 @@ struct EditorSessionTests {
         #expect(source.endedIDs.count(where: { $0 == "stub-2" }) == 1)
     }
 
+    @Test func aPhotoLeftIsReadAgainOnlyOnceItsEditIsSaved() async throws {
+        let url = try makeImage()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let source = StubSource(imageURL: url, count: 3)
+        source.saveDuration = .milliseconds(50)
+        let session = EditorSession(assetID: "stub-1", source: source, renderer: nil, settleDelay: .milliseconds(5))
+        await session.followCurrentPhoto()
+        session.model.recipe.global.exposure = 1
+        session.model.commitChange()
+
+        // Away and straight back, while the edit is still being written.
+        session.show("stub-2")
+        session.show("stub-1")
+        await session.model.open()
+        #expect(session.model.recipe.global.exposure == 1)
+        #expect(!session.model.hasUnsavedChanges)
+        #expect(source.events.filter { $0.hasSuffix(" stub-1") }.first == "save stub-1")
+
+        session.close()
+        await eventually { Set(source.endedIDs).isSuperset(of: ["stub-1", "stub-2"]) }
+        #expect(source.savedOutputs.count == 1)
+    }
+
     @Test func steppingBackwardReadsThePreviousPhotoFirst() async throws {
         let url = try makeImage()
         defer { try? FileManager.default.removeItem(at: url) }

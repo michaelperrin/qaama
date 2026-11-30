@@ -36,8 +36,6 @@ struct LibraryContentView: View {
     @State private var albumSearch: AlbumSearchRequest?
     /// The photos to delete once the user has confirmed, in libraries that need it asked.
     @State private var deletion: DeletionRequest?
-    /// Taking the open photo out of its album, waiting for the user to decide about its unsaved edits.
-    @State private var pendingLeave: PendingLeave?
     /// The month at the top of the grid and the jumps asked from the toolbar's month button.
     @State private var navigator = TimelineNavigator()
     /// Grid or map, for every library that has a map.
@@ -72,7 +70,6 @@ struct LibraryContentView: View {
             .focusedSceneValue(\.albumsCommand, albumsCommand)
             .focusedSceneValue(\.photoFilingAction, filingAction)
             .deletionConfirmation($deletion, onConfirm: delete)
-            .unsavedChangesPrompt($pendingLeave)
             .focusedSceneValue(\.goToMonthAction, goToMonthAction)
             .focusedSceneValue(\.libraryDisplayAction, displayAction)
             .albumDialogs($albumDialog, editor: albums?.editor, error: $decisionError)
@@ -130,18 +127,18 @@ struct LibraryContentView: View {
     @ViewBuilder
     private var content: some View {
         if let editorSession {
-            EditorView(session: editorSession, filing: filingAction, removeFromAlbum: albumsCommand?.action.remove.map { remove in { remove([]) } }) {
-                closeEditor(editorSession)
-            }
-            .navigationTitle(title ?? source.displayName)
-            .navigationSubtitle("Editing")
-            .toolbar {
-                // Icon-only toolbar buttons get the system's round Liquid Glass bezel.
-                ToolbarItem(placement: .navigation) {
-                    Button("Back", systemImage: "chevron.left") { closeEditor(editorSession) }
-                        .help("Back to the photos")
+            EditorView(session: editorSession, filing: filingAction, removeFromAlbum: albumsCommand?.action.remove.map { remove in { remove([]) } })
+                .navigationTitle(title ?? source.displayName)
+                .navigationSubtitle("Editing")
+                .toolbar {
+                    // Icon-only toolbar buttons get the system's round Liquid Glass bezel.
+                    ToolbarItem(placement: .navigation) {
+                        Button("Back", systemImage: "chevron.left") { closeEditor(editorSession) }
+                            // Escape leaves the editor, as its Close button did.
+                            .keyboardShortcut(.cancelAction)
+                            .help("Back to the photos")
+                    }
                 }
-            }
         } else {
             browser
         }
@@ -433,17 +430,9 @@ struct LibraryContentView: View {
         }
     }
 
-    /// Takes the photo open in the editor out of the album, then shows the next one. Its unsaved
-    /// edits are asked about first, as when stepping to another photo: the editor leaves it.
+    /// Takes the photo open in the editor out of the album, then shows the next one.
     private func removeOpenPhoto(of session: EditorSession, from album: PhotosAlbum) {
-        let model = session.model
-        guard !model.isBusy else { return }
-        let remove = { remove([model.assetID], from: album, then: departure(from: session)) }
-        if model.hasUnsavedChanges {
-            pendingLeave = PendingLeave(model: model, proceed: remove)
-        } else {
-            remove()
-        }
+        remove([session.model.assetID], from: album, then: departure(from: session))
     }
 
     // MARK: - Albums of the Info panel, and back
@@ -453,18 +442,10 @@ struct LibraryContentView: View {
         visits.map { AlbumNavigation(list: $0.albums, currentID: $0.currentAlbumID, open: openAlbum) }
     }
 
-    /// Leaves this library for an album, noting how it is left for the way back. From the editor,
-    /// the open photo's unsaved edits are asked about first, as when stepping to another photo.
+    /// Leaves this library for an album, noting how it is left for the way back. The photo open
+    /// in the editor saves what is left of its edits as the editor closes.
     private func openAlbum(_ id: PhotosAlbum.ID) {
-        guard let visits else { return }
-        let leave = { visits.open(id, currentPlace) }
-        guard let model = editorSession?.model else { return leave() }
-        guard !model.isBusy else { return }
-        if model.hasUnsavedChanges {
-            pendingLeave = PendingLeave(model: model, proceed: leave)
-        } else {
-            leave()
-        }
+        visits?.open(id, currentPlace)
     }
 
     /// The selection, where the grid is scrolled and the photo open in the editor, as they are now.
@@ -579,7 +560,7 @@ struct LibraryContentView: View {
     }
 
     private func askToDelete(_ assets: [LibraryAsset]) {
-        guard !assets.isEmpty, editorSession?.model.isBusy != true else { return }
+        guard !assets.isEmpty else { return }
         if let notice = source.deletionNotice(for: assets) {
             deletion = DeletionRequest(assets: assets, notice: notice)
         } else {
@@ -588,12 +569,15 @@ struct LibraryContentView: View {
     }
 
     /// Deletes photos, as one step (undoable where the library can put a photo back). The photo
-    /// open in the editor goes with its unsaved edits, and gives way to the next one.
+    /// open in the editor gives way to the next one.
     private func delete(_ assets: [LibraryAsset]) {
         let ids = assets.map(\.id)
         let departure = editorSession.flatMap { session in ids.contains(session.model.assetID) ? departure(from: session) : nil }
+        let edited = departure != nil ? editorSession?.model : nil
         Task {
             do {
+                // Its last change written first: it goes to the Trash with it, and comes back with it.
+                await edited?.saveChanges()
                 // False: the user said no to the system's question.
                 guard try await source.delete(assets, undoManager: undoManager) else { return }
                 selection.subtract(ids)
@@ -628,7 +612,7 @@ struct LibraryContentView: View {
         dateEdit = CaptureDateEditModel(assets: assets, source: source)
     }
 
-    /// Returns to the grid, from the editor's Close button or the toolbar's Back button.
+    /// Returns to the grid, from the toolbar's Back button (or Escape) and View › Back.
     private func closeEditor(_ session: EditorSession) {
         // Back in the grid, the photo last edited is the one selected, and the grid is where it was.
         let id = session.model.assetID

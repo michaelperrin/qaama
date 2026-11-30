@@ -36,6 +36,8 @@ public final class EditorSession {
     @ObservationIgnored private var preparations: [LibraryAsset.ID: Task<PreparedPhoto, Error>] = [:]
     /// Photos read ahead whose proxy is already decoded into pixels of its own.
     @ObservationIgnored private var decoded: Set<LibraryAsset.ID> = []
+    /// The saves of photos left: a photo is read again, or released, only once its edit is written.
+    @ObservationIgnored private var saves: [LibraryAsset.ID: Task<Void, Never>] = [:]
     /// Which way the user last stepped: +1 toward the next photo, -1 toward the previous one. The
     /// photo further that way is the one most likely to be asked for, so it is read ahead first.
     @ObservationIgnored private var direction = 1
@@ -47,7 +49,7 @@ public final class EditorSession {
         self.source = source
         self.renderer = renderer
         self.settleDelay = settleDelay
-        let preparation = Self.preparation(of: assetID, in: source)
+        let preparation = Self.preparation(of: assetID, in: source, after: nil)
         preparations[assetID] = preparation
         model = EditorModel(assetID: assetID, source: source, renderer: renderer, preparation: preparation)
     }
@@ -57,21 +59,21 @@ public final class EditorSession {
         source.neighbor(of: model.assetID, offset: offset)
     }
 
-    /// Moves the session to another photo. The previous photo's model is closed, unsaved edits
-    /// included: the caller decides what to do with them first. The canvas keeps showing the
-    /// previous photo until the new one is decoded, so stepping through photos doesn't flash.
+    /// Moves the session to another photo. The previous photo's model is closed, which saves what
+    /// is left of its edits. The canvas keeps showing the previous photo until the new one is
+    /// decoded, so stepping through photos doesn't flash.
     public func show(_ assetID: LibraryAsset.ID) {
         guard assetID != model.assetID else { return }
         let previous = model.assetID
         direction = source.neighbor(of: previous, offset: -1) == assetID ? -1 : 1
-        model.close()
+        leave(model)
         // The photo just left may have been edited or saved since it was read: what the session
         // holds for it is stale. It is read again if it ends up next to a photo the user stays on.
         release(previous)
         renderer?.zoom = 1
         renderer?.panOffset = .zero
         shownAt = .now
-        let preparation = preparations[assetID] ?? Self.preparation(of: assetID, in: source)
+        let preparation = preparations[assetID] ?? Self.preparation(of: assetID, in: source, after: saves[assetID])
         preparations[assetID] = preparation
         let next = EditorModel(assetID: assetID, source: source, renderer: renderer, preparation: preparation)
         next.undoManager = undoManager
@@ -107,16 +109,25 @@ public final class EditorSession {
 
     /// Ends the session. Call when the editor goes away.
     public func close() {
-        model.close()
+        leave(model)
         for id in Array(preparations.keys) {
             release(id)
         }
     }
 
+    /// Closes a photo's model and keeps its last save, which what follows for the photo waits for.
+    private func leave(_ model: EditorModel) {
+        model.close()
+        saves[model.assetID] = Task { await model.saveChanges() }
+    }
+
     // MARK: - Reading ahead
 
-    private static func preparation(of id: LibraryAsset.ID, in source: any LibrarySource) -> Task<PreparedPhoto, Error> {
+    /// Reads a photo for editing, once `save` (its edit from the last stay on it) is written: read
+    /// before, it would open with the edit as it was.
+    private static func preparation(of id: LibraryAsset.ID, in source: any LibrarySource, after save: Task<Void, Never>?) -> Task<PreparedPhoto, Error> {
         Task {
+            await save?.value
             guard let asset = source.asset(id: id) else { throw LibrarySourceError.assetUnavailable }
             return try await PreparedPhoto.prepare(asset, in: source)
         }
@@ -134,7 +145,7 @@ public final class EditorSession {
         for id in neighbors {
             guard !Task.isCancelled, !model.isClosed else { return }
             let start = ContinuousClock.now
-            let preparation = preparations[id] ?? Self.preparation(of: id, in: source)
+            let preparation = preparations[id] ?? Self.preparation(of: id, in: source, after: saves[id])
             preparations[id] = preparation
             guard let photo = try? await preparation.value else {
                 // Failed and released by itself: forget it, so that showing the photo tries again.
@@ -161,9 +172,12 @@ public final class EditorSession {
         decoded.remove(id)
         guard let preparation = preparations.removeValue(forKey: id) else { return }
         let source = source
+        let save = saves[id]
         Task { [weak self] in
             // A failed preparation has nothing left to release.
             guard await (try? preparation.value) != nil else { return }
+            // The source holds what the save writes with (Photos' editing input).
+            await save?.value
             if let self, self.preparations[id] != nil {
                 return
             }

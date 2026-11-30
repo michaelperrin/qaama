@@ -12,6 +12,9 @@ import RenderEngine
 /// Everything the editor does, without the views: opens the original through the library source,
 /// keeps the recipe and its undo history, renders the preview into the canvas, saves and exports.
 ///
+/// There is no Save: every committed change is written through the source a moment later
+/// (`autosaveDelay`), and at the latest when the model closes (see `saveChanges()`).
+///
 /// One instance per edited photo, so a photo never inherits state from the previous one. The canvas
 /// can outlive it: an `EditorSession` hands the same renderer to each photo's model in turn, and
 /// `close()` cuts a model off from it for good.
@@ -36,8 +39,10 @@ public final class EditorModel {
     public private(set) var baseName = "Photo"
     /// The original file, when the source exposes one: exports copy its metadata.
     private var imageURL: URL?
+    /// The recipe as the source last stored it.
     public private(set) var savedRecipe = EditRecipe.identity
-    public private(set) var isBusy = false
+    /// True while an edit is being written through the source.
+    public private(set) var isSaving = false
     public private(set) var statusMessage: String?
     public private(set) var keywords: [String] = []
     public private(set) var undoStack: [EditRecipe] = []
@@ -612,7 +617,17 @@ public final class EditorModel {
         didSet { oldValue?.removeAllActions(withTarget: self) }
     }
 
+    /// The recipe as of the last committed change: what undo goes back from, and what is saved.
+    /// `recipe` runs ahead of it during a gesture, whose intermediate states are never written.
     private var checkpoint = EditRecipe.identity
+    /// How long a committed change waits before it is saved: changes made in quick succession
+    /// (arrow keys on a slider, a few clicks) are written once, and a render for Photos doesn't
+    /// compete with the canvas while the user is still at it.
+    @ObservationIgnored private let autosaveDelay: Duration
+    /// The wait before the next save; cancelled by a newer change, which waits again.
+    @ObservationIgnored private var scheduledSave: Task<Void, Never>?
+    /// The save being written. Saves are one at a time, so an older recipe never lands last.
+    @ObservationIgnored private var runningSave: Task<Void, Never>?
     private let logger = Logger(subsystem: "fr.michaelperrin.qaama", category: "EditorModel")
 
     /// What `open()` reads, when it was started ahead of time: an `EditorSession` prepares the
@@ -624,9 +639,10 @@ public final class EditorModel {
     private let luts: LUTLibrary
 
     public init(assetID: LibraryAsset.ID, source: any LibrarySource, renderer: CanvasRenderer? = CanvasRenderer(),
-                preparation: Task<PreparedPhoto, Error>? = nil, luts: LUTLibrary = .shared)
+                preparation: Task<PreparedPhoto, Error>? = nil, luts: LUTLibrary = .shared, autosaveDelay: Duration = .seconds(1))
     {
         self.assetID = assetID
+        self.autosaveDelay = autosaveDelay
         self.source = source
         self.renderer = renderer
         self.preparation = preparation
@@ -644,16 +660,13 @@ public final class EditorModel {
         sourceImage != nil
     }
 
+    /// True from a change until it is saved, and while a save failed.
     public var hasUnsavedChanges: Bool {
         recipe != savedRecipe
     }
 
-    public var canSave: Bool {
-        isOpen && !isBusy && hasUnsavedChanges
-    }
-
     public var canExport: Bool {
-        isOpen && !isBusy
+        isOpen
     }
 
     public var canUndo: Bool {
@@ -719,11 +732,14 @@ public final class EditorModel {
         }
     }
 
-    /// Releases what the source held for the edit and lets go of the canvas. Call when the editor
-    /// goes away or moves to another photo; a closed model stays closed.
+    /// Saves what is left to save, releases what the source held for the edit and lets go of the
+    /// canvas. Call when the editor goes away or moves to another photo; a closed model stays
+    /// closed. The save goes on after this returns: whoever opens the photo again or releases it
+    /// waits for `saveChanges()` first.
     public func close() {
         guard !isClosed else { return }
         isClosed = true
+        let final = Task { await saveChanges() }
         renderer = nil
         maskResolution?.cancel()
         retouchResolution?.cancel()
@@ -733,7 +749,11 @@ public final class EditorModel {
         viewportSettling?.cancel()
         undoManager?.removeAllActions(withTarget: self)
         if preparation == nil, let asset {
-            source.endEditing(asset)
+            let source = source
+            Task {
+                await final.value
+                source.endEditing(asset)
+            }
         }
     }
 
@@ -833,6 +853,7 @@ public final class EditorModel {
         redoNames.removeAll()
         checkpoint = recipe
         registerUndo(named: actionName)
+        scheduleSave()
     }
 
     public func reset() {
@@ -851,6 +872,7 @@ public final class EditorModel {
         checkpoint = previous
         // Registered while undoing, the manager files this as the matching redo.
         registerUndo(named: name, isRedo: true)
+        scheduleSave()
     }
 
     public func redo() {
@@ -861,6 +883,7 @@ public final class EditorModel {
         recipe = next
         checkpoint = next
         registerUndo(named: name)
+        scheduleSave()
     }
 
     private func registerUndo(named actionName: String, isRedo: Bool = false) {
@@ -999,24 +1022,63 @@ public final class EditorModel {
 
     // MARK: - Output
 
-    /// Full-size JPEG of the current edit, rendered off the main actor.
-    public func renderJPEG() async throws -> Data {
+    /// Full-size JPEG of an edit (the current one by default), rendered off the main actor.
+    public func renderJPEG(of edit: EditRecipe? = nil) async throws -> Data {
         guard let sourceImage else { throw LibrarySourceError.assetUnavailable }
-        let recipe = recipe
-        let masks = maskImages, fills = currentFills
+        let edit = edit ?? recipe
+        // The masks and fills at hand belong to the recipe on screen; another one has its own computed.
+        let (masks, fills) = edit == recipe ? (maskImages, currentFills) : ([:], [:])
         return try await Task.detached(priority: .userInitiated) {
-            try await ImageExporter.jpegData(for: EditRenderer.render(source: sourceImage, recipe: recipe, masks: masks, fills: fills))
+            try await ImageExporter.jpegData(for: EditRenderer.render(source: sourceImage, recipe: edit, masks: masks, fills: fills))
         }.value
     }
 
-    /// Stores the edit through the source (sidecar or Photos). A neutral recipe reverts the photo.
-    public func save() async {
-        guard let asset, canSave else { return }
-        await busy {
-            let output = try await EditingOutput(recipeData: recipe.jsonData(), renderedJPEG: renderJPEG(), isReset: recipe.isIdentity)
+    /// Saves the last committed change once `autosaveDelay` has passed without another.
+    private func scheduleSave() {
+        scheduledSave?.cancel()
+        guard isOpen, !isClosed else { return }
+        let delay = autosaveDelay
+        scheduledSave = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
+            await self?.saveChanges()
+        }
+    }
+
+    /// Stores the last committed recipe through the source (sidecar or Photos), now, unless it is
+    /// stored already; a neutral recipe reverts the photo. Waits for a save in flight first, so
+    /// returning means every committed change is written (or failed, which the status says; the
+    /// next change tries again). Safe to call any number of times, also once the model is closed.
+    public func saveChanges() async {
+        scheduledSave?.cancel()
+        scheduledSave = nil
+        while let running = runningSave {
+            await running.value
+        }
+        guard let asset, sourceImage != nil, checkpoint != savedRecipe else { return }
+        let edit = checkpoint
+        // Cleared by the task itself, before anyone waiting on it resumes.
+        let task = Task {
+            await write(edit, for: asset)
+            runningSave = nil
+        }
+        runningSave = task
+        await task.value
+    }
+
+    private func write(_ edit: EditRecipe, for asset: LibraryAsset) async {
+        isSaving = true
+        defer { isSaving = false }
+        let start = ContinuousClock.now
+        do {
+            let output = try await EditingOutput(recipeData: edit.jsonData(), renderedJPEG: renderJPEG(of: edit), isReset: edit.isIdentity)
             try await source.saveEdit(output, for: asset)
-            savedRecipe = recipe
-            logger.notice("Saved edit of \(self.assetID, privacy: .public)")
+            savedRecipe = edit
+            statusMessage = nil
+            logger.notice("Saved edit of \(self.assetID, privacy: .public) in \((ContinuousClock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
+        } catch {
+            statusMessage = error.localizedDescription
+            logger.error("Couldn't save edit of \(self.assetID, privacy: .public): \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -1087,12 +1149,6 @@ public final class EditorModel {
     }
 
     // MARK: - Helpers
-
-    private func busy(_ work: () async throws -> Void) async {
-        isBusy = true
-        defer { isBusy = false }
-        await report(work)
-    }
 
     /// Runs an action and shows its error, if any, clearing the previous one on success.
     private func report(_ work: () async throws -> Void) async {

@@ -247,12 +247,12 @@ can feed a website one day. Dates are when the feature landed.
   - Add to “<album>” (⌃⌘A) sends photos to the album last used, remembered between sessions.
   - Remove from Album, in an album, for the selected photos; they stay in the library. Also for
     the photo open in the editor, from the Image menu or a secondary click on it: the editor
-    moves on to the next photo, after asking about unsaved edits. The Delete key does it, as in
+    moves on to the next photo. The Delete key does it, as in
     Photos (2026-11-17).
   - The Image menu items act on the grid's selection or on the photo open in the editor.
   - The albums a photo is in, listed in the Info panel next to the grid and in the editor's Info
     tab, each with the folders it is in; with several photos selected, the albums they are all
-    in. A click on one shows that album (from the editor, after asking about unsaved edits). The
+    in. A click on one shows that album (from the editor too). The
     list follows photos added to or removed from an album (2026-11-17).
   - Back from an album opened that way: the toolbar's Back button and View › Back (⌘[) return to
     where the album was opened from, as it was left: the grid scrolled to the same photos, the
@@ -305,8 +305,12 @@ can feed a website one day. Dates are when the feature landed.
 ## Editor
 
 ### Workflow
-- Opens the original (RAW through Apple's RAW engine) with the saved edit; Save stores the
-  edit back; Export writes a full-size JPEG (2026-10-29).
+- Opens the original (RAW through Apple's RAW engine) with the saved edit; Export writes a
+  full-size JPEG (2026-10-29).
+- No Save button: every change applies to the photo by itself, a moment after it is made, in the
+  sidecar or in the Photos library, and at the latest when you move to another photo or go back
+  to the grid. Undo, and the inspector's Reset, take it back. Escape goes back to the grid
+  (2026-11-30).
 - Undo and redo per gesture, through the Edit menu and its shortcuts (2026-10-30).
 - The Edit menu names what Undo and Redo take back: the setting moved (Undo Exposure, Undo
   Vignette Amount, Undo Red Hue), the switch flipped (Undo Turn Off Light) or the action
@@ -334,7 +338,7 @@ can feed a website one day. Dates are when the feature landed.
 - Show or hide the inspector to give the whole window to the photo: toolbar button, or View ›
   Hide Inspector (⌥⌘I); remembered between sessions (2026-11-05).
 - Step to the previous or next photo of the library with the left and right arrow keys, in the
-  grid's order and within its filters; unsaved edits prompt to save, discard or stay. The photo
+  grid's order and within its filters; the photo left keeps its edits. The photo
   shows first, the inspector follows once you stop on a photo (2026-11-05).
 - Fast RAW browsing: a RAW first appears as a half-size decode by the same RAW engine (same
   colors); the photos before and after the one on screen are read and decoded ahead, so stepping
