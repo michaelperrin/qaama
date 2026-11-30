@@ -379,6 +379,11 @@ public final class CombinedLibrarySource: LibrarySource {
         owner(of: asset.id)?.source.fileURL(for: asset)
     }
 
+    public func writeOriginal(of asset: LibraryAsset, into directory: URL) async throws -> URL {
+        guard let member = owner(of: asset.id)?.source else { throw LibrarySourceError.assetUnavailable }
+        return try await member.writeOriginal(of: asset, into: directory)
+    }
+
     /// The member whose photo is at `index` warms its own thumbnails around it: the rows near it in
     /// the merged listing are mostly its neighbors.
     public func prefetchThumbnails(around index: Int, pixelSize: CGSize, fit: ThumbnailFit) {

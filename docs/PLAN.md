@@ -1971,6 +1971,27 @@ Export
       Apple Photos, `requestContentEditingInput` remet le rendu complet
       (`resources/renders/…_1_201_a`), édition incluse, tant que `canHandleAdjustmentData`
       répond non ; le fichier reste lisible après la fin de la session.
+- [x] Glisser-déposer hors de Qaama depuis la grille (Finder, WhatsApp, Mail…), demandé par
+      Michaël le 30/11/2026 (« Photos colle la photo modifiée »). Chaque photo glissée
+      (`DraggedPhoto`) porte deux représentations : son identifiant (`PhotoDrag`, pour les
+      albums de la barre latérale, comme avant) et un JPEG de son édition, rendu seulement quand
+      l'appli qui reçoit le demande (`DraggedPhotoFile` : pipeline d'export, taille d'origine,
+      qualité 92 %, métadonnées et corrections de date et de lieu gardées, nom d'origine, un
+      dossier temporaire par fichier, purgé au-delà d'une heure). Réglages fixes plutôt que ceux
+      de la fenêtre d'export, qui peuvent porter un cadre, un filigrane ou une taille réduite.
+      Sans édition, l'original tel quel, comme Photos (choix de Michaël : « il vaut mieux faire
+      comme Photos, donc garder l'original ») : `LibrarySource.writeOriginal` copie le fichier
+      d'un dossier (le RAW d'une paire), écrit la ressource `.photo` de Photos (le JPEG d'une
+      paire RAW + JPEG), téléchargée d'iCloud au besoin. Avec une édition (`hasEdit`, qui couvre
+      aussi une retouche faite dans Photos), le JPEG rendu ; vérifié par Michaël dans Photos : un
+      RAW modifié glissé arrive en JPEG, modifications comprises, et un RAW non modifié aussi :
+      un RAW part donc toujours rendu (`isRAW`), développé par défaut sans édition. Type annoncé `.image` et non
+      JPEG, puisqu'un original peut être HEIC ou RAW. Plusieurs photos : API de conteneur de SwiftUI (`dragContainer` sur la grille,
+      `draggable(containerItemID:)` par cellule, `dragContainerSelection`) ; `.draggable` seul
+      ne porte qu'un élément, donc un seul fichier. Conséquence : dans un dossier, un glisser
+      parti d'une photo la déplace au lieu de tracer le rectangle de sélection (comme dans
+      Photos) ; seul un appareil, dont les photos ne se glissent pas, le garde. Les photos d'un
+      appareil ne sortent pas encore par glisser (`editingInput` n'y existe pas).
 - [ ] Enregistrement dans Photos ou dans un dossier, partage système.
 
 Qualité

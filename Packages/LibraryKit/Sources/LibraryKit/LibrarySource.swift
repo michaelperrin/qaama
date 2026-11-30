@@ -106,6 +106,11 @@ public protocol LibrarySource: AnyObject, Observable {
     /// The file on disk behind a photo, for showing it in the Finder; nil for sources whose files
     /// belong to another app (the Photos library) or when the photo is gone.
     func fileURL(for asset: LibraryAsset) -> URL?
+    /// Writes the photo's original file, untouched and under its own name, into `directory` (which
+    /// exists), and returns where: a photo without an edit dragged out of Qaama. One file, the one
+    /// the library shows as the photo (the RAW of a folder's RAW + JPEG pair, the main file of a
+    /// Photos pair). An original in iCloud is downloaded first.
+    func writeOriginal(of asset: LibraryAsset, into directory: URL) async throws -> URL
     /// True when `fileURL(for:)` answers for the photos of this source (folders); the same for the
     /// source's whole life. Views ask this rather than `fileURL(for:)` to decide whether to offer
     /// the Finder: a cell reading the source's items would be refreshed alone when they change, with
@@ -276,6 +281,16 @@ public extension LibrarySource {
 
     var hasFileURLs: Bool {
         false
+    }
+
+    /// Copies the file behind the photo; sources without files on disk give their own.
+    func writeOriginal(of asset: LibraryAsset, into directory: URL) async throws -> URL {
+        guard let file = fileURL(for: asset) else { throw LibrarySourceError.assetUnavailable }
+        return try await Task.detached(priority: .userInitiated) {
+            let copy = directory.appendingPathComponent(file.lastPathComponent)
+            try FileManager.default.copyItem(at: file, to: copy)
+            return copy
+        }.value
     }
 
     /// The files behind these photos, in the same order, leaving out those without one.

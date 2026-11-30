@@ -326,6 +326,26 @@ public final class PhotosLibrarySource: LibrarySource {
         return info.pairing(with: asset)
     }
 
+    /// The original as Photos received it: its main file (`.photo`, the JPEG of a RAW + JPEG pair, as
+    /// Photos shows it), else the RAW of a pair taken as RAW (`.alternatePhoto`), downloaded from
+    /// iCloud when needed.
+    public func writeOriginal(of asset: LibraryAsset, into directory: URL) async throws -> URL {
+        guard let phAsset = phAsset(for: asset.id) else { throw LibrarySourceError.assetUnavailable }
+        let resources = PHAssetResource.assetResources(for: phAsset)
+        guard let resource = resources.first(where: { $0.type == .photo }) ?? resources.first(where: { $0.type == .alternatePhoto }) else {
+            throw LibrarySourceError.assetUnavailable
+        }
+        let fileExtension = UTType(resource.uniformTypeIdentifier)?.preferredFilenameExtension ?? "jpg"
+        let url = directory.appendingPathComponent(resource.filename ?? "Photo.\(fileExtension)")
+        let options = PHAssetResourceRequestOptions()
+        options.isNetworkAccessAllowed = true
+        let clock = ContinuousClock()
+        let start = clock.now
+        try await PHAssetResourceManager.default().writeData(for: resource, toFile: url, options: options)
+        logger.notice("Original of \(asset.id, privacy: .public) written in \(clock.now - start, privacy: .public)")
+        return url
+    }
+
     /// Photos' database knows the file name, the dimensions, the date and the place (as the user may
     /// have corrected them in Photos, so they win over the header's). The camera settings are in the
     /// original's header, which is read only when the original is on this Mac: most are in iCloud, and

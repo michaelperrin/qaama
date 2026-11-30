@@ -155,9 +155,9 @@ can feed a website one day. Dates are when the feature landed.
   editor, the arrows go on from the photo just edited (2026-11-18).
 - Rectangle selection in every grid, a device's included: a drag that starts beside the photos
   selects every thumbnail it touches (⇧ adds to the selection, ⌘ toggles), scrolling when it
-  goes past the top or the bottom; a click beside the photos selects none. In the grids of a
-  device and of a folder, where photos aren't dragged to albums, it can start on a photo too
-  (2026-11-20).
+  goes past the top or the bottom; a click beside the photos selects none. In the grid of a
+  device, where photos can't be dragged, it can start on a photo too (2026-11-20; folders since
+  2026-11-30, when their photos became draggable).
 - Rating and flag from the context menus of the grid's thumbnails (acting on the selection when
   the photo is part of it) and of the photo open in the editor: a row of five stars filled up to
   the rating, as the Finder shows its tags, then Remove Rating; below a separator, Pick and Reject,
@@ -443,6 +443,14 @@ can feed a website one day. Dates are when the feature landed.
   (2026-10-30).
 - Settings remembered between exports (2026-10-30).
 - File › Export… (⇧⌘E) exports the open photo, or the grid selection (2026-10-30).
+
+### Drag and drop
+- Drag photos from the grid out of Qaama, to the Finder, a message, a mail or any app that takes
+  images, as Photos does: a photo without an edit arrives as its original file, untouched; an
+  edited one, and any RAW, as a JPEG of its edit at full size (92 % quality, metadata and the
+  library's date and place corrections kept), under its original name. A drag from a selected
+  photo takes the whole selection. The file is written only when the app it is dropped on asks
+  for it (2026-11-30).
 
 ### Frame and watermark
 - Solid color frame: thickness as a share of the photo, even border or a target aspect ratio

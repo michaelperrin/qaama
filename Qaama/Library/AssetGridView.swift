@@ -29,8 +29,8 @@ struct AssetGridView: View {
     var onAdjustDate: (([LibraryAsset]) -> Void)?
     /// Runs a Location item of the context menu for these photos; nil leaves the items out.
     var onLocation: ((LocationCommand, [LibraryAsset.ID]) -> Void)?
-    /// Filing in albums: its items in the context menu, and thumbnails that can be dragged to an
-    /// album of the sidebar. Nil for libraries without albums.
+    /// Filing in albums: its items in the context menu; thumbnails dragged to an album of the
+    /// sidebar are filed there. Nil for libraries without albums.
     var albums: AlbumsAction?
     /// Copies these photos in the library; nil leaves the command out.
     var onDuplicate: (([LibraryAsset.ID]) -> Void)?
@@ -135,6 +135,9 @@ struct AssetGridView: View {
             }
             .padding(GridViewport.padding)
             .scrollTargetLayout()
+            // The photos are made when the drag starts, not on every update of the grid.
+            .dragContainer(for: DraggedPhoto.self) { ids in ids.map { DraggedPhoto.make(id: $0, in: source) } }
+            .dragContainerSelection(Array(selection))
             .frame(minHeight: visibleHeight, alignment: .top)
             // The whole content, below the last row too; alongside the cells' gestures, the
             // rectangle tells for itself whether a press is on a photo (see `GridMarquee`).
@@ -346,8 +349,9 @@ struct AssetGridView: View {
         let viewport = viewport
         actions.layout = { index, frame in viewport.cellDidLayout(index, frame: frame) }
         let marquee = marquee
-        // Where photos can't be dragged to an album, a drag from a photo draws the rectangle.
-        marquee.startsOnPhotos = albums == nil
+        // Where photos can't be dragged anywhere (neither to an album nor out as files: a device), a
+        // drag from a photo draws the rectangle. Same rule as the cells' `GridDragItem`.
+        marquee.startsOnPhotos = albums == nil && !source.capabilities.contains(.editing)
         actions.contentLayout = { index, frame in marquee.cellDidLayout(index, frame: frame) }
         actions.disappear = { index in
             viewport.cellDidDisappear(index)
@@ -978,7 +982,9 @@ struct AssetGridCell: View, Equatable {
             // also fires on modified clicks, so stacking modified variants would double up.
             .simultaneousGesture(TapGesture().onEnded { actions.click(asset.id, index) })
             .contextMenu { contextMenu }
-            .modifier(PhotoDragSource(isEnabled: menu.albums != nil) { actions.targetIDs(asset) })
+            // To an album of the sidebar, or out of Qaama as a file; with the selection when the photo is
+            // part of it (the grid's `dragContainer`).
+            .modifier(GridDragItem(id: asset.id, isEnabled: menu.canEdit || menu.albums != nil))
             .onAppear { actions.appear(index) }
             .onDisappear { actions.disappear(index) }
             // Where the cell is on screen, for the grid to know which photo is under the pointer.
@@ -1075,6 +1081,21 @@ struct AssetGridCell: View, Equatable {
     nonisolated static func == (lhs: AssetGridCell, rhs: AssetGridCell) -> Bool {
         lhs.asset == rhs.asset && lhs.index == rhs.index && lhs.side == rhs.side && lhs.fit == rhs.fit
             && lhs.isSelected == rhs.isSelected && lhs.menu == rhs.menu && lhs.identities == rhs.identities
+    }
+}
+
+/// Lets a cell be dragged, where the photo can go somewhere: what is dragged comes from the grid's
+/// `dragContainer`.
+struct GridDragItem: ViewModifier {
+    let id: LibraryAsset.ID
+    let isEnabled: Bool
+
+    func body(content: Content) -> some View {
+        if isEnabled {
+            content.draggable(containerItemID: id)
+        } else {
+            content
+        }
     }
 }
 
