@@ -2743,6 +2743,29 @@ Interface
         photos seulement, aperçu de l'arborescence de destination, seconde copie, application
         à l'import, renommage, préréglages d'import. Noter pendant la revue et supprimer sur
         la carte vont au-delà de ce que proposent Lightroom et Photos.
+- [x] Icône de l'appli (30/11/2026) : `Qaama/Resources/AppIcon.icon`, un document Icon Composer
+      (fond en dégradé, calques SVG `Disc`, `Light`, `Blades`), branché par
+      `ASSETCATALOG_COMPILER_APPICON_NAME`. Le système dessine le verre et tire les variantes
+      sombre, claire et teintée des calques ; la variante sombre a son propre fond bleu nuit.
+      - Demande de Michaël : « reprendre des couleurs pastel du ciel au-dessus des étendues de
+        glace du Groenland quand le soleil [est] à peine levé », ou le ciel de la nuit éternelle,
+        « d'un bleu profond et lumineux à la fois » ; « un logo rond, et un élément qui rappelle
+        que c'est un logiciel photo ». L'icône de Preview comme point de départ, « mais le but
+        n'est pas du tout de le reproduire ».
+      - Six tours d'esquisses en SVG, rendues hors écran avant d'être montrées. Écartés par
+        Michaël : le monogramme Q (« j'élimine définitivement »), les horizons et le
+        « révélateur » sous verre (« ça fait trop bulle »), une seule lame bleu nuit dans le
+        diaphragme pastel (son idée, annoncée par lui comme « pas terrible », confirmée au
+        rendu : une part de camembert).
+      - Retenu : le diaphragme dont le dégradé tourne d'une lame à l'autre, nuit en haut, aube
+        en bas. Corrections de Michaël : « faire le centre un peu plus petit » (ouverture de 60
+        à 48), puis retirer « l'espèce d'ombre en bas qui entoure le cercle » (ombre portée et
+        biseau de la bague supprimés, ombre du groupe à `none` dans le document).
+      - Leçons : macOS impose le carré arrondi, le rond vit donc dans le carré ; `ictool`
+        (dans Icon Composer, à l'intérieur de Xcode) rend un `.icon` en PNG pour chaque variante,
+        ce qui permet de vérifier le document sans ouvrir l'appli ; les dégradés des SVG sont
+        conservés ; les lames sont dessinées en retrait plutôt qu'avec un trait blanc, pour
+        que le verre suive leur vrai contour ; xcodegen 2.46 reconnaît le `.icon` sans réglage.
 - [ ] Extension d'édition pour Photos (`PHEditingExtension`) et extension de partage.
 - [ ] HDR (gain map, EDR sur écran compatible), vidéo courte peut‑être.
 - [ ] iCloud (si compte développeur), puis déclinaison iPad si le cœur reste portable.

@@ -483,3 +483,6 @@ can feed a website one day. Dates are when the feature landed.
   photos; an accent color chosen in System Settings still wins (2026-11-16).
 - The sidebar and the inspector are the system's floating panels on either side of the content;
   their toolbar toggles show whether each is there (2026-11-16).
+- App icon: the blades of a diaphragm in the colors of the sky over Greenland's ice, deep blue of
+  the polar night at the top, pastel pink of the low sun at the bottom, light in the opening.
+  Dark, clear and tinted variants follow the system's icon style (2026-11-30).
