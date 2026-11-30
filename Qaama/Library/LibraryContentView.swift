@@ -230,8 +230,12 @@ struct LibraryContentView: View {
             }
             LibraryQueryToolbar(source: source, panels: filterPanels ?? ownFilterPanels, presets: presetSaving, showsSort: !showsMap)
             if source.capabilities.contains(.editing) {
-                // A capsule of its own, as in the editor.
+                // Share and Rotate Left share a capsule, as in Photos and in the editor.
                 ToolbarSpacer(.fixed, placement: .primaryAction)
+                ToolbarItem(placement: .primaryAction) {
+                    PhotoShareLink(photos: selection.map { OutgoingPhoto.make(id: $0, in: source) })
+                        .help("Share the selected photos")
+                }
                 ToolbarItem(placement: .primaryAction) {
                     RotateLeftButton { geometryChangeAction?.run(.rotateLeft) }
                         .disabled(geometryChangeAction == nil)

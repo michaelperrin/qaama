@@ -89,6 +89,10 @@ struct EditorView: View {
             // inside the zoom slider's.
             ToolbarSpacer(.fixed, placement: .primaryAction)
             ToolbarItem(placement: .primaryAction) {
+                PhotoShareLink(photos: model.canExport ? [OutgoingPhoto.make(editing: model)] : [])
+                    .help("Share the photo with its edit")
+            }
+            ToolbarItem(placement: .primaryAction) {
                 RotateLeftButton { model.apply(.rotateLeft) }
                     .disabled(!model.isOpen)
             }
@@ -109,6 +113,7 @@ struct EditorView: View {
         .presetNamingPrompt(model: model, presets: presets)
         .focusedSceneValue(\.editor, model)
         .focusedSceneValue(\.exportAction, model.canExport ? ExportAction(openExport) : nil)
+        .focusedSceneValue(\.shareAction, model.canExport ? ShareAction(photos: [OutgoingPhoto.make(editing: model)]) : nil)
         .focusedSceneValue(\.showInFinderAction, model.asset.flatMap(model.source.fileURL(for:)).map { url in
             ShowInFinderAction { FinderReveal.show([url]) }
         })

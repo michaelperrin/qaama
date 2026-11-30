@@ -452,6 +452,13 @@ can feed a website one day. Dates are when the feature landed.
   photo takes the whole selection. The file is written only when the app it is dropped on asks
   for it (2026-11-30).
 
+### Sharing
+- The system's Share button in the toolbar, above the grid and in the editor, and File › Share:
+  AirDrop, Mail, Messages, Notes and every sharing service of the Mac, for the selected photos or
+  the open photo. The photos go as a drag sends them (original without an edit, JPEG of the edit
+  otherwise and for any RAW); from the editor, with the edit on screen, saved or not
+  (2026-11-30).
+
 ### Frame and watermark
 - Solid color frame: thickness as a share of the photo, even border or a target aspect ratio
   (1:1, 4:5, 3:2, 16:9…), rounded photo corners, any color; shown in the preview (2026-10-30).

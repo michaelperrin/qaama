@@ -6,6 +6,7 @@ import SwiftUI
 
 @main
 struct QaamaApp: App {
+    @NSApplicationDelegateAdaptor(AppTermination.self) private var termination
     @State private var catalog = Self.makeCatalog()
     /// What the Filter panel of each library shows, the same in every window.
     @State private var filterPanels = LibraryFilterPanels()

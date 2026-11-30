@@ -9,9 +9,9 @@ import Testing
 import UniformTypeIdentifiers
 
 @MainActor
-struct DraggedPhotoFileTests {
+struct OutgoingPhotoFileTests {
     private func makeFolder() -> URL {
-        FileManager.default.temporaryDirectory.appendingPathComponent("DraggedPhotoFileTests-\(UUID().uuidString)", isDirectory: true)
+        FileManager.default.temporaryDirectory.appendingPathComponent("OutgoingPhotoFileTests-\(UUID().uuidString)", isDirectory: true)
     }
 
     private func makeItem() -> ExportItem {
@@ -25,7 +25,7 @@ struct DraggedPhotoFileTests {
     @Test func writesTheEditAsAFullSizeJPEGUnderTheOriginalName() async throws {
         let folder = makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let url = try await DraggedPhotoFile.write(makeItem(), into: folder)
+        let url = try await OutgoingPhotoFile.write(makeItem(), into: folder)
         #expect(url.lastPathComponent == "DSCF0001.jpg")
         let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
         #expect(CGImageSourceGetType(source) as String? == "public.jpeg")
@@ -38,8 +38,8 @@ struct DraggedPhotoFileTests {
     @Test func photosOfTheSameNameGetFilesOfTheirOwn() async throws {
         let folder = makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let first = try await DraggedPhotoFile.write(makeItem(), into: folder)
-        let second = try await DraggedPhotoFile.write(makeItem(), into: folder)
+        let first = try await OutgoingPhotoFile.write(makeItem(), into: folder)
+        let second = try await OutgoingPhotoFile.write(makeItem(), into: folder)
         #expect(first != second)
         #expect(FileManager.default.fileExists(atPath: first.path) && FileManager.default.fileExists(atPath: second.path))
     }
@@ -52,7 +52,7 @@ struct DraggedPhotoFileTests {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         }
         try FileManager.default.setAttributes([.creationDate: Date().addingTimeInterval(-2 * 3600)], ofItemAtPath: old.path)
-        DraggedPhotoFile.removeExpired(in: folder, now: Date())
+        OutgoingPhotoFile.removeExpired(in: folder, now: Date())
         #expect(!FileManager.default.fileExists(atPath: old.path))
         #expect(FileManager.default.fileExists(atPath: recent.path))
     }
@@ -80,8 +80,45 @@ struct DraggedPhotoFileTests {
         }
         let asset = try #require(source.assets.first)
         #expect(!asset.hasEdit)
-        let url = try await DraggedPhotoFile.write(asset, of: source, into: drags)
+        let url = try await OutgoingPhotoFile.write(asset, of: source, into: drags)
         #expect(url.lastPathComponent == "DSCF0002.jpg")
         #expect(try Data(contentsOf: url) == Data(contentsOf: original))
+    }
+
+    /// Shared from the editor, the photo leaves with the edit on screen, before it is saved.
+    @Test func thePhotoOpenInTheEditorLeavesWithItsUnsavedEdit() async throws {
+        let folder = makeFolder()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let original = folder.appendingPathComponent("IMG_0003.png")
+        let context = try #require(CGContext(data: nil, width: 32, height: 16, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        context.setFillColor(CGColor(red: 0.5, green: 0.5, blue: 0.5, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 32, height: 16))
+        let destination = try #require(CGImageDestinationCreateWithURL(original as CFURL, UTType.png.identifier as CFString, 1, nil))
+        try CGImageDestinationAddImage(destination, #require(context.makeImage()), nil)
+        #expect(CGImageDestinationFinalize(destination))
+
+        let model = EditorModel(assetID: "stub", source: StubSource(imageURL: original), renderer: nil)
+        await model.open()
+        model.recipe.global.exposure = 1
+        let url = try await OutgoingPhotoFile.write(model, into: folder.appendingPathComponent("Out"))
+        #expect(url.lastPathComponent == "IMG_0003.jpg")
+        let image = try #require(CGImageSourceCreateWithURL(url as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) })
+        let pixel = try #require(image.dataProvider?.data as Data?)
+        // A stop brighter than the original's middle gray.
+        #expect(pixel[0] > 160)
+    }
+
+    /// The name the Finder is told when the drag starts is the one the file gets.
+    @Test func theNameToldAheadMatchesTheFile() {
+        let plain = LibraryAsset(id: "a", pixelWidth: 4, pixelHeight: 3, creationDate: nil, isFavorite: false)
+        var edited = plain
+        edited.hasEdit = true
+        var raw = plain
+        raw.isRAW = true
+        #expect(OutgoingPhotoFile.fileName(for: plain, original: "IMG_4435.HEIC") == "IMG_4435.HEIC")
+        #expect(OutgoingPhotoFile.fileName(for: edited, original: "IMG_4435.HEIC") == "IMG_4435.jpg")
+        #expect(OutgoingPhotoFile.fileName(for: raw, original: "DSCF0001.RAF") == "DSCF0001.jpg")
     }
 }

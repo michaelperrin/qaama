@@ -379,6 +379,10 @@ public final class CombinedLibrarySource: LibrarySource {
         owner(of: asset.id)?.source.fileURL(for: asset)
     }
 
+    public func originalFileName(for asset: LibraryAsset) -> String? {
+        owner(of: asset.id)?.source.originalFileName(for: asset)
+    }
+
     public func writeOriginal(of asset: LibraryAsset, into directory: URL) async throws -> URL {
         guard let member = owner(of: asset.id)?.source else { throw LibrarySourceError.assetUnavailable }
         return try await member.writeOriginal(of: asset, into: directory)

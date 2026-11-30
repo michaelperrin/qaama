@@ -1,6 +1,7 @@
 import AppKit
 import EditorKit
 import LibraryKit
+import OSLog
 import SwiftUI
 
 /// Thumbnail grid shared by every library source, with multiple selection: click selects, ⌘-click
@@ -22,6 +23,8 @@ import SwiftUI
 /// are, and a row that passes to another month is a new cell. Measured with a probe (docs/PLAN.md): among 74,000 cells in 125 sections, a jump to a far
 /// row lands in 25 ms, to the point.
 struct AssetGridView: View {
+    private static let logger = Logger(subsystem: "fr.michaelperrin.qaama", category: "AssetGridView")
+
     let source: any LibrarySource
     @Binding var selection: Set<LibraryAsset.ID>
     let onOpen: (LibraryAsset.ID) -> Void
@@ -136,7 +139,7 @@ struct AssetGridView: View {
             .padding(GridViewport.padding)
             .scrollTargetLayout()
             // The photos are made when the drag starts, not on every update of the grid.
-            .dragContainer(for: DraggedPhoto.self) { ids in ids.map { DraggedPhoto.make(id: $0, in: source) } }
+            .dragContainer(for: OutgoingPhoto.self) { ids in draggedPhotos(ids) }
             .dragContainerSelection(Array(selection))
             .frame(minHeight: visibleHeight, alignment: .top)
             // The whole content, below the last row too; alongside the cells' gestures, the
@@ -214,6 +217,8 @@ struct AssetGridView: View {
         // View › Zoom In, Zoom Out and the thumbnail shape act on this grid while it is shown.
         .focusedSceneValue(\.hasAssetGrid, true)
         .focusedSceneValue(\.exportAction, selection.isEmpty || !canEdit ? nil : ExportAction { export(source.assets(withIDs: selection)) })
+        .focusedSceneValue(\.shareAction, selection.isEmpty || !canEdit ? nil
+            : ShareAction(photos: selection.map { OutgoingPhoto.make(id: $0, in: source) }))
         .focusedSceneValue(\.showInFinderAction, canShowInFinder && !selection.isEmpty ? ShowInFinderAction { showInFinder(selection) } : nil)
         .sheet(isPresented: Binding(get: { exportModel != nil }, set: {
             if !$0 {
@@ -534,6 +539,16 @@ struct AssetGridView: View {
 
     private func actsOnSelection(_ asset: LibraryAsset) -> Bool {
         selection.contains(asset.id) && selection.count > 1
+    }
+
+    /// The photos of a drag that starts, named: Photos tells a name in a few milliseconds per photo,
+    /// measured here.
+    private func draggedPhotos(_ ids: [LibraryAsset.ID]) -> [OutgoingPhoto] {
+        let clock = ContinuousClock()
+        let start = clock.now
+        let photos = ids.map { OutgoingPhoto.dragged(id: $0, in: source) }
+        Self.logger.notice("Drag of \(photos.count) photos prepared in \(clock.now - start, privacy: .public)")
+        return photos
     }
 
     private func export(_ assets: [LibraryAsset]) {

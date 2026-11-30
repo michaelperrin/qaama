@@ -106,6 +106,22 @@ extension FocusedValues {
     }
 }
 
+/// The photos File › Share sends: the open photo, or the grid's selection.
+struct ShareAction {
+    let photos: [OutgoingPhoto]
+}
+
+struct FocusedShareKey: FocusedValueKey {
+    typealias Value = ShareAction
+}
+
+extension FocusedValues {
+    var shareAction: ShareAction? {
+        get { self[FocusedShareKey.self] }
+        set { self[FocusedShareKey.self] = newValue }
+    }
+}
+
 /// What File › Show in Finder does in the key window: show the file of the open photo, or the files
 /// of the grid's selection. Nil where the photos aren't files of a folder (Photos).
 struct ShowInFinderAction {
@@ -224,7 +240,7 @@ extension FocusedValues {
     }
 }
 
-/// File › New Album…, New Album Folder…, Export… and Show in Finder, View › Show Inspector, Zoom In and Out (the
+/// File › New Album…, New Album Folder…, Export…, Share and Show in Finder, View › Show Inspector, Zoom In and Out (the
 /// canvas of the open photo, else the grid), Zoom to Fit and Actual Size, the thumbnail shape (square
 /// or whole photo), Go to Month, and the Image menu:
 /// Adjust Date & Time, Rating and Flag (`DecisionMenuItems`), the albums (Add to Album, Add to the last album, Remove from
@@ -248,6 +264,7 @@ struct EditorCommands: Commands {
     @FocusedValue(\.decisionsAction) private var decisions
     @FocusedValue(\.locationAction) private var locationAction
     @FocusedValue(\.exportAction) private var exportAction
+    @FocusedValue(\.shareAction) private var shareAction
     @FocusedValue(\.geometryChangeAction) private var geometryChangeAction
     @FocusedValue(\.showInFinderAction) private var showInFinderAction
     @FocusedValue(\.albumsCommand) private var albumsCommand
@@ -358,6 +375,8 @@ struct EditorCommands: Commands {
             Button("Export…") { exportAction?.run() }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
                 .disabled(exportAction == nil)
+            // The system's submenu of sharing services, as in Photos.
+            PhotoShareLink(photos: shareAction?.photos ?? [])
             // ⇧⌘R, as in Music and Xcode.
             Button("Show in Finder") { showInFinderAction?.run() }
                 .keyboardShortcut("r", modifiers: [.command, .shift])

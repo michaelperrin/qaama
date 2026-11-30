@@ -330,13 +330,10 @@ public final class PhotosLibrarySource: LibrarySource {
     /// Photos shows it), else the RAW of a pair taken as RAW (`.alternatePhoto`), downloaded from
     /// iCloud when needed.
     public func writeOriginal(of asset: LibraryAsset, into directory: URL) async throws -> URL {
-        guard let phAsset = phAsset(for: asset.id) else { throw LibrarySourceError.assetUnavailable }
-        let resources = PHAssetResource.assetResources(for: phAsset)
-        guard let resource = resources.first(where: { $0.type == .photo }) ?? resources.first(where: { $0.type == .alternatePhoto }) else {
+        guard let phAsset = phAsset(for: asset.id), let resource = Self.original(among: PHAssetResource.assetResources(for: phAsset)) else {
             throw LibrarySourceError.assetUnavailable
         }
-        let fileExtension = UTType(resource.uniformTypeIdentifier)?.preferredFilenameExtension ?? "jpg"
-        let url = directory.appendingPathComponent(resource.filename ?? "Photo.\(fileExtension)")
+        let url = directory.appendingPathComponent(Self.fileName(of: resource))
         let options = PHAssetResourceRequestOptions()
         options.isNetworkAccessAllowed = true
         let clock = ContinuousClock()
@@ -344,6 +341,24 @@ public final class PhotosLibrarySource: LibrarySource {
         try await PHAssetResourceManager.default().writeData(for: resource, toFile: url, options: options)
         logger.notice("Original of \(asset.id, privacy: .public) written in \(clock.now - start, privacy: .public)")
         return url
+    }
+
+    /// From the listing's cache when the Info panel has read it, else from Photos' database, a
+    /// lookup of a few milliseconds on the main actor.
+    public func originalFileName(for asset: LibraryAsset) -> String? {
+        if let known = resourceInfos[asset.id]?.originalFileName {
+            return known
+        }
+        guard let phAsset = phAsset(for: asset.id) else { return nil }
+        return Self.original(among: PHAssetResource.assetResources(for: phAsset)).map(Self.fileName(of:))
+    }
+
+    private nonisolated static func original(among resources: [PHAssetResource]) -> PHAssetResource? {
+        resources.first { $0.type == .photo } ?? resources.first { $0.type == .alternatePhoto }
+    }
+
+    private nonisolated static func fileName(of resource: PHAssetResource) -> String {
+        resource.filename ?? "Photo.\(UTType(resource.uniformTypeIdentifier)?.preferredFilenameExtension ?? "jpg")"
     }
 
     /// Photos' database knows the file name, the dimensions, the date and the place (as the user may

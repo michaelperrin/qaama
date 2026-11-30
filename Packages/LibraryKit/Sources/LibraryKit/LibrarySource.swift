@@ -111,6 +111,9 @@ public protocol LibrarySource: AnyObject, Observable {
     /// the library shows as the photo (the RAW of a folder's RAW + JPEG pair, the main file of a
     /// Photos pair). An original in iCloud is downloaded first.
     func writeOriginal(of asset: LibraryAsset, into directory: URL) async throws -> URL
+    /// The name of the file `writeOriginal` writes, told right away: a drag to the Finder must name
+    /// its file before the file exists. Nil when the source can't tell.
+    func originalFileName(for asset: LibraryAsset) -> String?
     /// True when `fileURL(for:)` answers for the photos of this source (folders); the same for the
     /// source's whole life. Views ask this rather than `fileURL(for:)` to decide whether to offer
     /// the Finder: a cell reading the source's items would be refreshed alone when they change, with
@@ -281,6 +284,10 @@ public extension LibrarySource {
 
     var hasFileURLs: Bool {
         false
+    }
+
+    func originalFileName(for asset: LibraryAsset) -> String? {
+        fileURL(for: asset)?.lastPathComponent
     }
 
     /// Copies the file behind the photo; sources without files on disk give their own.

@@ -1992,7 +1992,30 @@ Export
       parti d'une photo la déplace au lieu de tracer le rectangle de sélection (comme dans
       Photos) ; seul un appareil, dont les photos ne se glissent pas, le garde. Les photos d'un
       appareil ne sortent pas encore par glisser (`editingInput` n'y existe pas).
-- [ ] Enregistrement dans Photos ou dans un dossier, partage système.
+- [x] Partage système, demandé par Michaël le 30/11/2026 (« un menu de partage (natif) + une
+      entrée File › Share », capture du bouton de Photos à l'appui) : `ShareLink` dans la barre
+      d'outils de la grille et de l'éditeur (même capsule que Rotate Left, comme Photos) et dans
+      le menu File. Mêmes éléments que le glisser (renommés `OutgoingPhoto` et
+      `OutgoingPhotoFile`) ; l'aperçu de la feuille est une vignette chargée à la demande (`PhotoThumbnail`).
+      Depuis l'éditeur, l'édition à l'écran, enregistrée ou non, comme l'export. Rien n'est
+      cherché dans la source à la construction des éléments, refaite à chaque mise à jour : la
+      photo l'est quand le fichier ou l'aperçu est demandé.
+      Bug vu par Michaël au premier essai : le Finder recevait un fichier « Qaama photos » de
+      62 octets, le JSON de l'identifiant interne, première représentation qu'il savait écrire.
+      Cette représentation est maintenant `.visibility(.ownProcess)`, après le fichier. Second
+      essai : le bon contenu (le HEIC), mais nommé « image », sans extension : le Finder nomme le
+      fichier promis avant qu'il existe, d'après le type annoncé. Le nom est maintenant donné au
+      début du glisser (`suggestedFileName`, `LibrarySource.originalFileName`, extension `.jpg`
+      quand la photo part rendue) ; pour Photos il vient de sa base, sur l'acteur principal,
+      durée journalisée (« Drag of N photos prepared in… ») pour juger les grosses sélections.
+      Puis, vu par Michaël : « Not responding » en quittant après un glisser. Échantillon
+      (`sample`) : le fil principal attend dans `CFPasteboardResolveAllPromisedData`, appelé par
+      `-[NSApplication terminate:]`, qui réclame toutes les promesses restées sur le
+      presse-papiers du glisser ; elles s'écrivent sur l'acteur principal, qui ne tourne plus.
+      `AppTermination` (délégué d'application, seul AppKit du correctif) vide ce presse-papiers
+      dans `applicationShouldTerminate`. À retenir : toute représentation paresseuse qui passe
+      par l'acteur principal doit être retirée avant la fin de l'appli.
+- [ ] Enregistrement dans Photos ou dans un dossier.
 
 Qualité
 
