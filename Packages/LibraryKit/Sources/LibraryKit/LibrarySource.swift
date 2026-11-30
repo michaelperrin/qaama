@@ -111,6 +111,10 @@ public protocol LibrarySource: AnyObject, Observable {
     /// the library shows as the photo (the RAW of a folder's RAW + JPEG pair, the main file of a
     /// Photos pair). An original in iCloud is downloaded first.
     func writeOriginal(of asset: LibraryAsset, into directory: URL) async throws -> URL
+    /// Writes every file the photo was taken as, untouched and under their own names, into
+    /// `directory` (which exists), and returns where: both files of a RAW + JPEG pair, for Export
+    /// Unmodified Original. Originals in iCloud are downloaded first.
+    func writeOriginalFiles(of asset: LibraryAsset, into directory: URL) async throws -> [URL]
     /// The name of the file `writeOriginal` writes, told right away: a drag to the Finder must name
     /// its file before the file exists. Nil when the source can't tell.
     func originalFileName(for asset: LibraryAsset) -> String?
@@ -288,6 +292,11 @@ public extension LibrarySource {
 
     func originalFileName(for asset: LibraryAsset) -> String? {
         fileURL(for: asset)?.lastPathComponent
+    }
+
+    /// The one file `writeOriginal` writes; sources that know of pairs give both files.
+    func writeOriginalFiles(of asset: LibraryAsset, into directory: URL) async throws -> [URL] {
+        try await [writeOriginal(of: asset, into: directory)]
     }
 
     /// Copies the file behind the photo; sources without files on disk give their own.

@@ -343,6 +343,26 @@ public final class PhotosLibrarySource: LibrarySource {
         return url
     }
 
+    /// The main file and, for a RAW + JPEG pair, the other one (`.alternatePhoto`), as Photos'
+    /// Export Unmodified Original gives them.
+    public func writeOriginalFiles(of asset: LibraryAsset, into directory: URL) async throws -> [URL] {
+        guard let phAsset = phAsset(for: asset.id) else { throw LibrarySourceError.assetUnavailable }
+        let resources = PHAssetResource.assetResources(for: phAsset).filter { $0.type == .photo || $0.type == .alternatePhoto }
+        guard !resources.isEmpty else { throw LibrarySourceError.assetUnavailable }
+        let options = PHAssetResourceRequestOptions()
+        options.isNetworkAccessAllowed = true
+        let clock = ContinuousClock()
+        let start = clock.now
+        var urls: [URL] = []
+        for resource in resources {
+            let url = directory.appendingPathComponent(Self.fileName(of: resource))
+            try await PHAssetResourceManager.default().writeData(for: resource, toFile: url, options: options)
+            urls.append(url)
+        }
+        logger.notice("\(urls.count) original files of \(asset.id, privacy: .public) written in \(clock.now - start, privacy: .public)")
+        return urls
+    }
+
     /// From the listing's cache when the Info panel has read it, else from Photos' database, a
     /// lookup of a few milliseconds on the main actor.
     public func originalFileName(for asset: LibraryAsset) -> String? {

@@ -59,6 +59,8 @@ struct AssetGridView: View {
     @FocusState private var isFocused: Bool
     @State private var batchError: String?
     @State private var exportModel: ExportModel?
+    /// The photos whose originals are being exported, while the folder is chosen.
+    @State private var originalsRequest: [LibraryAsset]?
     @State private var actions = AssetGridActions()
     /// Bumped when a menu opens, so the one rebuild SwiftUI makes of an open menu's items at the first
     /// update of the window happens right then, before a submenu could be open. See `AssetGridCell`.
@@ -217,9 +219,12 @@ struct AssetGridView: View {
         // View › Zoom In, Zoom Out and the thumbnail shape act on this grid while it is shown.
         .focusedSceneValue(\.hasAssetGrid, true)
         .focusedSceneValue(\.exportAction, selection.isEmpty || !canEdit ? nil : ExportAction { export(source.assets(withIDs: selection)) })
+        .focusedSceneValue(\.exportOriginalsAction, selection.isEmpty || !canEdit ? nil
+            : ExportAction { originalsRequest = source.assets(withIDs: selection) })
         .focusedSceneValue(\.shareAction, selection.isEmpty || !canEdit ? nil
             : ShareAction(photos: selection.map { OutgoingPhoto.make(id: $0, in: source) }))
         .focusedSceneValue(\.showInFinderAction, canShowInFinder && !selection.isEmpty ? ShowInFinderAction { showInFinder(selection) } : nil)
+        .modifier(OriginalExportFlow(request: $originalsRequest, source: source))
         .sheet(isPresented: Binding(get: { exportModel != nil }, set: {
             if !$0 {
                 exportModel = nil
@@ -380,6 +385,7 @@ struct AssetGridView: View {
         actions.adjustDate = { asset in onAdjustDate?(targets(for: asset)) }
         actions.location = { command, asset in onLocation?(command, targetIDs(for: asset)) }
         actions.export = { asset in export(targets(for: asset)) }
+        actions.exportOriginals = { asset in originalsRequest = targets(for: asset) }
         actions.showInFinder = { asset in showInFinder(Set(targetIDs(for: asset))) }
         actions.duplicate = { asset in onDuplicate?(targetIDs(for: asset)) }
         actions.delete = { asset in onDelete?(targetIDs(for: asset)) }
@@ -856,6 +862,7 @@ final class AssetGridActions {
     var adjustDate: (LibraryAsset) -> Void = { _ in }
     var location: (LocationCommand, LibraryAsset) -> Void = { _, _ in }
     var export: (LibraryAsset) -> Void = { _ in }
+    var exportOriginals: (LibraryAsset) -> Void = { _ in }
     var showInFinder: (LibraryAsset) -> Void = { _ in }
     var duplicate: (LibraryAsset) -> Void = { _ in }
     var delete: (LibraryAsset) -> Void = { _ in }
@@ -1073,6 +1080,7 @@ struct AssetGridCell: View, Equatable {
         }
         if menu.canEdit {
             Button(menu.count > 1 ? "Export \(menu.count) Photos…" : "Export…") { actions.export(asset) }
+            Button(menu.count > 1 ? "Export \(menu.count) Unmodified Originals…" : "Export Unmodified Original…") { actions.exportOriginals(asset) }
         }
         if menu.canDelete {
             // Last and apart, as what destroys is in a context menu.

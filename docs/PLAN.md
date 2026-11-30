@@ -2015,6 +2015,17 @@ Export
       `AppTermination` (délégué d'application, seul AppKit du correctif) vide ce presse-papiers
       dans `applicationShouldTerminate`. À retenir : toute représentation paresseuse qui passe
       par l'acteur principal doit être retirée avant la fin de l'appli.
+- [x] Export Unmodified Original (⌥⇧⌘E, comme Photos), le 30/11/2026. Michaël a relevé que
+      Photomator glisse le RAW d'une photo non modifiée et le JPEG d'une modifiée ; arbitrage :
+      le glisser et le partage restent comme Photos (un RAW part toujours en JPEG, ce qu'on voit
+      et ce qu'une messagerie lit), et l'original sort par cette commande, « une fonction que je
+      voulais faire ». `LibrarySource.writeOriginalFiles` donne tous les fichiers d'une photo :
+      les deux d'une paire (dossier : `imageFiles(of:)`, sans le sidecar ; Photos : ressources
+      `.photo` et `.alternatePhoto`, téléchargées d'iCloud au besoin). `OriginalExportModel`
+      (EditorKit) les écrit d'abord dans un dossier temporaire puis les déplace sous des noms
+      libres, numérotés pareil pour les fichiers d'une paire. Panneau de dossier sur une vue à
+      part : son libellé (« Export ») et son message gagneraient sinon l'import de LUT de
+      l'éditeur. Pas d'annulation à enregistrer : rien ne change dans la bibliothèque.
 - [ ] Enregistrement dans Photos ou dans un dossier.
 
 Qualité

@@ -171,6 +171,23 @@ struct FolderPhotoFilingTests {
         #expect(source.asset(id: raw.id)?.pairedAssetID == raw.pairedAssetID)
     }
 
+    /// Export Unmodified Original: the RAW and its hidden JPEG, as they are on disk; the drag, one file.
+    @Test func theOriginalFilesOfAPairAreBothItsFiles() async throws {
+        let fixture = try await makeFixture(images: ["DSCF0001.jpg", "other.png"], rawTwinOf: "DSCF0001.jpg")
+        defer { try? FileManager.default.removeItem(at: fixture.base) }
+        let raw = try #require(fixture.source.assets.first { $0.isRAW })
+        let out = fixture.base.appendingPathComponent("Out"), single = fixture.base.appendingPathComponent("Single")
+        for directory in [out, single] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+
+        let files = try await fixture.source.writeOriginalFiles(of: raw, into: out)
+        #expect(files.map(\.lastPathComponent).sorted() == ["DSCF0001.RAF", "DSCF0001.jpg"])
+        #expect(try Data(contentsOf: out.appendingPathComponent("DSCF0001.RAF")) == Data(contentsOf: fixture.root.appendingPathComponent("DSCF0001.RAF")))
+        #expect(try await fixture.source.writeOriginal(of: raw, into: single).lastPathComponent == "DSCF0001.RAF")
+        #expect(fixture.source.originalFileName(for: raw) == "DSCF0001.RAF")
+    }
+
     @Test func whenTheTwinsAreShownEachPhotoIsDeletedOnItsOwn() async throws {
         let fixture = try await makeFixture(images: ["DSCF0001.jpg"], rawTwinOf: "DSCF0001.jpg")
         defer { try? FileManager.default.removeItem(at: fixture.base) }

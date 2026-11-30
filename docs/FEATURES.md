@@ -444,6 +444,13 @@ can feed a website one day. Dates are when the feature landed.
 - Settings remembered between exports (2026-10-30).
 - File › Export… (⇧⌘E) exports the open photo, or the grid selection (2026-10-30).
 
+### Unmodified originals
+- File › Export Unmodified Original… (⌥⇧⌘E), in the grid's context menu and from the editor: the
+  files the selected photos were taken as, untouched and without their edits, written into a
+  chosen folder; both files of a RAW + JPEG pair. Originals in iCloud are downloaded first. A
+  name already in the folder is numbered, alike for both files of a pair; progress, Stop, and the
+  photos that couldn't be written listed at the end (2026-11-30).
+
 ### Drag and drop
 - Drag photos from the grid out of Qaama, to the Finder, a message, a mail or any app that takes
   images, as Photos does: a photo without an edit arrives as its original file, untouched; an

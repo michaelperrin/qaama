@@ -26,6 +26,7 @@ struct EditorView: View {
     let onClose: () -> Void
 
     @State private var exportModel: ExportModel?
+    @State private var originalsRequest: [LibraryAsset]?
     @State private var presets = PresetStore()
     @State private var luts = LUTStore()
     @State private var cropRatios = CropRatioStore()
@@ -113,6 +114,7 @@ struct EditorView: View {
         .presetNamingPrompt(model: model, presets: presets)
         .focusedSceneValue(\.editor, model)
         .focusedSceneValue(\.exportAction, model.canExport ? ExportAction(openExport) : nil)
+        .focusedSceneValue(\.exportOriginalsAction, model.asset.map { asset in ExportAction { originalsRequest = [asset] } })
         .focusedSceneValue(\.shareAction, model.canExport ? ShareAction(photos: [OutgoingPhoto.make(editing: model)]) : nil)
         .focusedSceneValue(\.showInFinderAction, model.asset.flatMap(model.source.fileURL(for:)).map { url in
             ShowInFinderAction { FinderReveal.show([url]) }
@@ -133,6 +135,7 @@ struct EditorView: View {
         .task(id: model.assetID) { await session.followCurrentPhoto() }
         .unsavedChangesPrompt($pendingLeave)
         .onDisappear { session.close() }
+        .modifier(OriginalExportFlow(request: $originalsRequest, source: model.source))
         .sheet(isPresented: Binding(get: { exportModel != nil }, set: {
             if !$0 {
                 exportModel = nil

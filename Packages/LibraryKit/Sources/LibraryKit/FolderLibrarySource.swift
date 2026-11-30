@@ -439,6 +439,19 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
         assets.count == 1 ? "Its file will be moved to the Trash." : "Their files will be moved to the Trash."
     }
 
+    /// The image file, with the JPEG of a pair the listing shows as one photo (`imageFiles(of:)`);
+    /// the sidecar stays: it holds the edit, which an unmodified original leaves behind.
+    public func writeOriginalFiles(of asset: LibraryAsset, into directory: URL) async throws -> [URL] {
+        guard let files = await imageFiles(of: [asset]).first else { throw LibrarySourceError.assetUnavailable }
+        return try await Task.detached(priority: .userInitiated) {
+            try files.map { file in
+                let copy = directory.appendingPathComponent(file.lastPathComponent)
+                try FileManager.default.copyItem(at: file, to: copy)
+                return copy
+            }
+        }.value
+    }
+
     public func duplicate(_ assets: [LibraryAsset], undoManager: UndoManager?) async throws {
         let photos = await imageFiles(of: assets)
         guard !photos.isEmpty else { throw LibrarySourceError.assetUnavailable }

@@ -106,6 +106,19 @@ extension FocusedValues {
     }
 }
 
+/// What File › Export Unmodified Original… does: the open photo's original files, or the grid's
+/// selection's, into a folder.
+struct FocusedExportOriginalsKey: FocusedValueKey {
+    typealias Value = ExportAction
+}
+
+extension FocusedValues {
+    var exportOriginalsAction: ExportAction? {
+        get { self[FocusedExportOriginalsKey.self] }
+        set { self[FocusedExportOriginalsKey.self] = newValue }
+    }
+}
+
 /// The photos File › Share sends: the open photo, or the grid's selection.
 struct ShareAction {
     let photos: [OutgoingPhoto]
@@ -240,7 +253,7 @@ extension FocusedValues {
     }
 }
 
-/// File › New Album…, New Album Folder…, Export…, Share and Show in Finder, View › Show Inspector, Zoom In and Out (the
+/// File › New Album…, New Album Folder…, Export…, Export Unmodified Original…, Share and Show in Finder, View › Show Inspector, Zoom In and Out (the
 /// canvas of the open photo, else the grid), Zoom to Fit and Actual Size, the thumbnail shape (square
 /// or whole photo), Go to Month, and the Image menu:
 /// Adjust Date & Time, Rating and Flag (`DecisionMenuItems`), the albums (Add to Album, Add to the last album, Remove from
@@ -265,6 +278,7 @@ struct EditorCommands: Commands {
     @FocusedValue(\.locationAction) private var locationAction
     @FocusedValue(\.exportAction) private var exportAction
     @FocusedValue(\.shareAction) private var shareAction
+    @FocusedValue(\.exportOriginalsAction) private var exportOriginalsAction
     @FocusedValue(\.geometryChangeAction) private var geometryChangeAction
     @FocusedValue(\.showInFinderAction) private var showInFinderAction
     @FocusedValue(\.albumsCommand) private var albumsCommand
@@ -375,6 +389,10 @@ struct EditorCommands: Commands {
             Button("Export…") { exportAction?.run() }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
                 .disabled(exportAction == nil)
+            // ⌥⇧⌘E, as in Photos.
+            Button("Export Unmodified Original…") { exportOriginalsAction?.run() }
+                .keyboardShortcut("e", modifiers: [.command, .shift, .option])
+                .disabled(exportOriginalsAction == nil)
             // The system's submenu of sharing services, as in Photos.
             PhotoShareLink(photos: shareAction?.photos ?? [])
             // ⇧⌘R, as in Music and Xcode.
