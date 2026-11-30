@@ -2786,6 +2786,14 @@ Interface
         plaques : « une impression de toile d'araignée », idée abandonnée) ; les titres en
         serif (« un peu trop vu et revu ») ; le sans très fin puis l'extra-gras (« un peu
         lourd ») : titres en demi-gras, une seule famille (Hanken Grotesk).
+      - Couleurs reprises de 24 photos du Grand Nord fournies par Michaël (30/11/2026) : la
+        neige à l'ombre y est pervenche, le chaud ne tient que dans une bande au ras de
+        l'horizon, le bleu sombre est moins saturé que celui de l'icône. Trois versions
+        rendues côte à côte (la page d'aube, une variante froide, une mixte). Retenue par
+        Michaël : la mixte, ciel bleu pâle en haut, blanc cassé, jaune pâle puis rose, et
+        titres en bleu nuit plus sourd (`#1b2a5c`). Ses corrections : « resserrer un peu
+        l'effet soleil au centre », et arrêter le dégradé sur le rose, « pas à ce qui
+        redevient orangé ».
       - Tableau comparatif avec Photomator et Photos, demandé par Michaël, « pour être
         honnête » aussi sur ce qui manque (vidéos, iPhone et iPad, redressement automatique).
         Ses corrections : pas de colonne Qaama en surbrillance, tableau centré aux colonnes

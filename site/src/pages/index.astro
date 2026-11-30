@@ -1,6 +1,6 @@
 ---
-// The landing page. The hero is the sky just before sunrise, ending on a horizon;
-// everything below is white.
+// The landing page. The hero is the sky just before sunrise: pale blue at the zenith,
+// warm on the horizon, where the sun is about to rise. Everything below is white.
 import '@fontsource-variable/hanken-grotesk';
 import Base from '../layouts/Base.astro';
 import Logo from '../components/Logo.astro';
@@ -91,10 +91,10 @@ import { intro, origin, areas, principle, foundations, questions } from '../data
 
 <style>
   .page {
-    --night: #0f2488;
-    --ink: #1c2452;
+    --night: #1b2a5c;
+    --ink: #232b4a;
     --cmp-ink: var(--ink);
-    --cmp-rule: rgba(15, 36, 136, 0.13);
+    --cmp-rule: rgba(27, 42, 92, 0.14);
     font-family: 'Hanken Grotesk Variable', system-ui, sans-serif;
     color: var(--ink);
     font-size: 1.0625rem;
@@ -108,11 +108,11 @@ import { intro, origin, areas, principle, foundations, questions } from '../data
     text-align: center;
     padding: 4.5rem 1.5rem 6rem;
     min-height: min(92svh, 720px);
-    /* The low sun, then the sky from zenith to horizon. */
+    /* The sun just under the horizon, then the sky from zenith to horizon. */
     background:
-      radial-gradient(ellipse 55% 30% at 50% 100%, #fffdf6 0%, rgba(255, 253, 246, 0) 72%),
-      linear-gradient(180deg, #ffffff 0%, #fffaf0 34%, #fff0df 58%, #fcdfd6 80%, #f4c9db 100%);
-    border-bottom: 1px solid #e9b4cb;
+      radial-gradient(ellipse 24% 20% at 50% 100%, #fffdf7 0%, rgba(255, 250, 240, 0.75) 32%, rgba(255, 250, 240, 0) 100%),
+      linear-gradient(180deg, #e8eefb 0%, #f3f5fb 26%, #fff8ee 52%, #fdebdc 72%, #f8d5d7 100%);
+    border-bottom: 1px solid #e8c1cb;
   }
   h1 {
     font-weight: 620;
