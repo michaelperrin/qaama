@@ -30,9 +30,27 @@ public nonisolated enum OutgoingPhotoFile {
         asset.hasEdit || asset.isRAW
     }
 
+    /// Whether the photo open in the editor leaves rendered: its edit on screen counts, saved or not.
+    @MainActor
+    public static func isRendered(_ editor: EditorModel) -> Bool {
+        !editor.recipe.isIdentity || editor.asset?.isRAW == true
+    }
+
     /// The name of the file `write(_:of:)` writes for a photo whose original is `original`.
     public static func fileName(for asset: LibraryAsset, original: String) -> String {
-        guard isRendered(asset) else { return original }
+        fileName(original: original, rendered: isRendered(asset))
+    }
+
+    /// The name of the file `write(_:)` writes for the photo open in the editor; nil when the library
+    /// can't tell its original's.
+    @MainActor
+    public static func fileName(for editor: EditorModel) -> String? {
+        guard let asset = editor.asset, let original = editor.source.originalFileName(for: asset) else { return nil }
+        return fileName(original: original, rendered: isRendered(editor))
+    }
+
+    private static func fileName(original: String, rendered: Bool) -> String {
+        guard rendered else { return original }
         return "\((original as NSString).deletingPathExtension).\(settings.format.fileExtension)"
     }
 
@@ -53,7 +71,7 @@ public nonisolated enum OutgoingPhotoFile {
     /// export takes it): the original when there is none and it isn't a RAW.
     @MainActor
     public static func write(_ editor: EditorModel, into folder: URL = defaultFolder) async throws -> URL {
-        if editor.recipe.isIdentity, let asset = editor.asset, !asset.isRAW {
+        if !isRendered(editor), let asset = editor.asset {
             let directory = try await Task.detached { try makeDirectory(in: folder) }.value
             return try await editor.source.writeOriginal(of: asset, into: directory)
         }

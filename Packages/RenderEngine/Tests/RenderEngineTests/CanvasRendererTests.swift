@@ -205,3 +205,23 @@ struct CanvasZoomTests {
         #expect(renderer.zoom == 0.2)
     }
 }
+
+@MainActor
+struct CanvasRendererSnapshotTests {
+    /// The drag image keeps the photo's shape and fits the size asked for.
+    @Test func reducesTheImageToFit() throws {
+        let renderer = try #require(CanvasRenderer())
+        #expect(renderer.snapshot(maxPixelSize: 256) == nil)
+        renderer.image = CIImage(color: CIColor(red: 1, green: 0, blue: 0)).cropped(to: CGRect(x: 0, y: 0, width: 1200, height: 800))
+        let snapshot = try #require(renderer.snapshot(maxPixelSize: 300))
+        #expect(snapshot.width == 300 && snapshot.height == 200)
+    }
+
+    /// A small image is not enlarged.
+    @Test func keepsASmallImageAtItsSize() throws {
+        let renderer = try #require(CanvasRenderer())
+        renderer.image = CIImage(color: CIColor(red: 0, green: 1, blue: 0)).cropped(to: CGRect(x: 0, y: 0, width: 40, height: 60))
+        let snapshot = try #require(renderer.snapshot(maxPixelSize: 300))
+        #expect(snapshot.width == 40 && snapshot.height == 60)
+    }
+}

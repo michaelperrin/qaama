@@ -458,6 +458,8 @@ can feed a website one day. Dates are when the feature landed.
   library's date and place corrections kept), under its original name. A drag from a selected
   photo takes the whole selection. The file is written only when the app it is dropped on asks
   for it (2026-11-30).
+- Drag the open photo out of the editor while it fits the window, the same way, with its edit as
+  it is on screen, saved or not; zoomed in, a drag still pans (2026-11-30).
 
 ### Sharing
 - The system's Share button in the toolbar, above the grid and in the editor, and File › Share:

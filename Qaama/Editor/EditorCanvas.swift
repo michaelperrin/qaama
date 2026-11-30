@@ -15,7 +15,8 @@ struct EditorCanvas: View {
         ZStack {
             Color.black
             if let renderer = model.renderer {
-                MetalCanvasView(renderer: renderer)
+                MetalCanvasView(renderer: renderer,
+                                draggedPhoto: model.canExport ? { OutgoingPhoto.dragged(editing: model) } : nil)
                     .disabled(model.isCropping || model.isEditingMask || model.isRetouching)
                 if model.isCropping {
                     CropOverlay(model: model)

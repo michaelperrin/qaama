@@ -39,6 +39,10 @@ final class StubSource: LibrarySource {
         assets.first { $0.id == id }
     }
 
+    func originalFileName(for _: LibraryAsset) -> String? {
+        imageURL.lastPathComponent
+    }
+
     func load() async {}
     func thumbnail(for _: LibraryAsset, pixelSize _: CGSize, fit _: ThumbnailFit) async -> CGImage? {
         nil

@@ -192,6 +192,22 @@ public final class CanvasRenderer: NSObject, MTKViewDelegate {
         }.value
     }
 
+    /// What the canvas shows, reduced to fit `maxPixelSize` on its longer side, for the image of a
+    /// drag from the canvas. Nil without an image. Rendered on the spot, as a drag starts: tens of
+    /// milliseconds at most for a few hundred pixels, the filters running on the reduced image.
+    public func snapshot(maxPixelSize: CGFloat) -> CGImage? {
+        guard let image = presentedImage ?? image else { return nil }
+        let extent = image.extent
+        guard !extent.isInfinite, extent.width >= 1, extent.height >= 1, maxPixelSize >= 1 else { return nil }
+        let scale = min(1, maxPixelSize / max(extent.width, extent.height))
+        // Held at its borders before the scale, which would otherwise read beyond the image.
+        let reduced = image.clampedToExtent()
+            .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+            .cropped(to: CGRect(x: extent.minX * scale, y: extent.minY * scale,
+                                width: extent.width * scale, height: extent.height * scale).integral)
+        return context.createCGImage(reduced, from: reduced.extent, format: .RGBA8, colorSpace: colorSpace)
+    }
+
     /// Shared Core Image context, for exports that must match what the canvas shows.
     public var renderingContext: CIContext {
         context

@@ -101,7 +101,10 @@ struct OutgoingPhotoFileTests {
 
         let model = EditorModel(assetID: "stub", source: StubSource(imageURL: original), renderer: nil)
         await model.open()
+        #expect(OutgoingPhotoFile.fileName(for: model) == "IMG_0003.png")
         model.recipe.global.exposure = 1
+        // A drag from the canvas names its file before it is written: the edit on screen counts.
+        #expect(OutgoingPhotoFile.fileName(for: model) == "IMG_0003.jpg")
         let url = try await OutgoingPhotoFile.write(model, into: folder.appendingPathComponent("Out"))
         #expect(url.lastPathComponent == "IMG_0003.jpg")
         let image = try #require(CGImageSourceCreateWithURL(url as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) })

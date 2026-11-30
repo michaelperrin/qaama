@@ -2015,6 +2015,19 @@ Export
       `AppTermination` (délégué d'application, seul AppKit du correctif) vide ce presse-papiers
       dans `applicationShouldTerminate`. À retenir : toute représentation paresseuse qui passe
       par l'acteur principal doit être retirée avant la fin de l'appli.
+- [x] Glisser la photo ouverte hors de l'éditeur, demandé par Michaël le 30/11/2026 (« si on
+      est en zoom "fit" sur une image ouverte, pouvoir la glisser déposer à l'extérieur de
+      l'application comme depuis la mosaïque ») : au zoom Fit ou en dessous, où il n'y a rien à
+      déplacer, une surface transparente posée sur la photo seule (pas le noir autour) porte un
+      `.draggable` de `OutgoingPhoto.dragged(editing:)`, l'édition à l'écran comme le partage,
+      nommée dès le début (`OutgoingPhotoFile.fileName(for: EditorModel)`, `.jpg` dès qu'une
+      édition non enregistrée existe). Le glisser de panoramique est coupé pendant ce temps
+      (`including: .subviews`). La surface vit dans un `overlay` pour que la vue Metal garde son
+      identité. Vu par Michaël au premier essai : une fois zoomé, glisser lançait encore la sortie
+      de la photo au lieu du panoramique, alors que la surface n'était posée qu'en Fit. Elle est
+      maintenant toujours là et ne reçoit les clics qu'en Fit (`allowsHitTesting`) ; le départ
+      d'un glisser est journalisé avec le zoom. Image du glisser : ce que montre le canevas réduit à 256 pt
+      (`CanvasRenderer.snapshot`), rendu au départ du glisser.
 - [x] Export Unmodified Original (⌥⇧⌘E, comme Photos), le 30/11/2026. Michaël a relevé que
       Photomator glisse le RAW d'une photo non modifiée et le JPEG d'une modifiée ; arbitrage :
       le glisser et le partage restent comme Photos (un RAW part toujours en JPEG, ce qu'on voit

@@ -88,6 +88,14 @@ nonisolated struct OutgoingPhoto: Transferable, Identifiable {
                           return await editor.source.thumbnail(for: asset, pixelSize: PhotoThumbnail.pixelSize)
                       })
     }
+
+    /// The photo open in the editor, named, for a drag from the canvas.
+    @MainActor
+    static func dragged(editing editor: EditorModel) -> OutgoingPhoto {
+        var photo = make(editing: editor)
+        photo.fileName = OutgoingPhotoFile.fileName(for: editor)
+        return photo
+    }
 }
 
 /// A photo's thumbnail as a PNG, loaded when the share sheet shows it.

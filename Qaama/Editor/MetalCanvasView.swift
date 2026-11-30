@@ -1,21 +1,70 @@
 import MetalKit
+import OSLog
 import RenderEngine
 import SwiftUI
 
 /// Hosts the renderer's Metal view in SwiftUI and adds zoom (pinch) and pan (drag) gestures.
+///
+/// At Fit or below, where there is nothing to pan to, a drag takes the photo out of Qaama instead, as
+/// from the grid: `draggedPhoto` makes it when the drag starts.
 struct MetalCanvasView: View {
     let renderer: CanvasRenderer
+    /// The photo a drag from the canvas carries; nil where the photo can't leave (nothing open).
+    let draggedPhoto: (() -> OutgoingPhoto)?
+
+    private static let logger = Logger(subsystem: "fr.michaelperrin.qaama", category: "MetalCanvasView")
+
+    /// Points of the drag image's longer side.
+    private static let dragImageSide: CGFloat = 256
 
     /// The pan when the drag under way began; nil between drags. Read from the renderer at that
     /// moment rather than remembered, because the session resets the viewport when the photo changes.
     @State private var panAtGestureStart: CGPoint?
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         MetalViewRepresentable(renderer: renderer)
+            // Inside an overlay, so that the Metal view keeps its identity whatever the zoom.
+            .overlay { photoDragSurface }
             .canvasPinchZoom(renderer)
-            .simultaneousGesture(drag)
+            // Off while the photo fits: the surface's drag takes the photo instead.
+            .simultaneousGesture(drag, including: dragsPhoto ? .subviews : .all)
             .onTapGesture(count: 2) { resetViewport() }
-            .help("Pinch to zoom, drag to pan, double-click to fit")
+            .help(dragsPhoto ? "Pinch to zoom, drag the photo out of Qaama" : "Pinch to zoom, drag to pan, double-click to fit")
+    }
+
+    /// True while the whole photo is in view and can be dragged out.
+    private var dragsPhoto: Bool {
+        draggedPhoto != nil && renderer.zoom <= 1
+    }
+
+    /// A clear surface over the photo alone, not the black around it, which a drag from takes the photo.
+    /// Always there and only hit-tested while the photo fits: a surface removed when the zoom moved
+    /// past Fit still started drags out of Qaama.
+    private var photoDragSurface: some View {
+        GeometryReader { proxy in
+            let rect = renderer.imageRect(inViewOfSize: proxy.size) ?? .zero
+            Color.clear
+                .contentShape(Rectangle())
+                .frame(width: rect.width, height: rect.height)
+                .draggable(photoForDrag()) { dragImage }
+                .position(x: rect.midX, y: rect.midY)
+        }
+        .allowsHitTesting(dragsPhoto)
+    }
+
+    private func photoForDrag() -> OutgoingPhoto {
+        Self.logger.notice("Drag from the canvas at zoom \(renderer.zoom, privacy: .public), photo dragged: \(dragsPhoto, privacy: .public)")
+        // Without a photo the surface takes no hit, so this placeholder never leaves.
+        return draggedPhoto?() ?? OutgoingPhoto(id: "", fileName: nil, file: nil, thumbnail: PhotoThumbnail { nil })
+    }
+
+    /// The photo as it is on screen, small, under the pointer during the drag.
+    @ViewBuilder
+    private var dragImage: some View {
+        if let image = renderer.snapshot(maxPixelSize: Self.dragImageSide * displayScale) {
+            Image(decorative: image, scale: displayScale)
+        }
     }
 
     private var drag: some Gesture {
