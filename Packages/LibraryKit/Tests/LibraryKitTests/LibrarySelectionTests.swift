@@ -63,6 +63,16 @@ struct LibrarySelectionTests {
         }
     }
 
+    @Test func theOpenRowsOfTheSidebarAreReadBackAsTheyWereLeft() throws {
+        try withDefaults { defaults in
+            #expect(SidebarExpansion(defaults: defaults).rows.isEmpty, "everything closed before the first launch")
+            SidebarExpansion(defaults: defaults).rows = ["albums", "folder/2026", "folder/2026/Lisbonne"]
+            #expect(SidebarExpansion(defaults: defaults).rows == ["albums", "folder/2026", "folder/2026/Lisbonne"])
+            SidebarExpansion(defaults: defaults).rows = []
+            #expect(SidebarExpansion(defaults: defaults).rows.isEmpty)
+        }
+    }
+
     @Test func whatCanNoLongerBeReadIsNoLibrary() throws {
         try withDefaults { defaults in
             defaults.set(Data("{\"gallery\":{}}".utf8), forKey: LastLibrary.key)

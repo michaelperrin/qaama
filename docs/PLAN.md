@@ -2985,7 +2985,7 @@ Interface
         avant la correction reste inexpliqué.
       - Limites : un sous-dossier disparu n'est pas détecté (il faudrait scanner le
         dossier), sa vue s'ouvre vide ; la barre latérale ne défile pas jusqu'à la ligne
-        sélectionnée ; les dépliages eux-mêmes ne sont pas retenus d'un lancement à l'autre.
+        sélectionnée (elle défile et retient ses dépliages depuis : voir plus bas).
 - [x] **Retrouver sa position dans la grille au relancement** (30/11/2026). Demande de
       Michaël, une fois l'entrée de la barre latérale retenue : « et peut-être garder la
       position (avec la date) ? »
@@ -3046,6 +3046,23 @@ Interface
         ensuite, à la demande de Michaël), sauf par-dessus une photo affichée en grand.
       - Limites : rien sur les écrans « Album Removed » et semblables ;
         l'historique ne passe pas d'un lancement à l'autre. Non vu à l'écran par l'agent.
+- [x] **Dépliages de la barre latérale retenus au relancement** (30/11/2026). Michaël :
+      « Faudrait-il garder en mémoire quand on quitte le logiciel l'état des dossiers /
+      albums dépliés ? Je pense que ça pourrait être bien ». Les lignes ouvertes
+      (`SidebarOutline`) sont écrites dans les préférences à chaque changement
+      (`SidebarExpansion`) et relues à l'ouverture ; la branche de la sélection s'y ajoute
+      comme avant. Les identifiants de lignes disparues ne sont pas purgés (on ne peut le
+      savoir qu'une fois albums et dossiers listés, et ils ne coûtent rien). Non vu à
+      l'écran par l'agent.
+      - Dans la foulée, Michaël : « il faudrait peut-être juste scroller dans la barre
+        latérale pour que ce qui est actuellement sélectionné après redémarrage soit
+        visible à l'écran ». La barre latérale défile jusqu'à la ligne sélectionnée une fois
+        qu'elle est listée (`ScrollViewReader`) : au milieu la première fois (l'ouverture),
+        ensuite du strict nécessaire, pour ne pas déplacer une ligne qu'on vient de
+        cliquer. Vaut aussi pour un album ouvert depuis le panneau Info et pour Précédent /
+        Suivant. À vérifier à l'écran : que `scrollTo` atteint bien une ligne rangée dans
+        des `DisclosureGroup`, que les 100 ms laissées aux dépliages suffisent, et que le
+        `ScrollViewReader` ne change rien au bord estompé sous la barre d'outils.
 - [ ] Extension d'édition pour Photos (`PHEditingExtension`) et extension de partage.
 - [ ] HDR (gain map, EDR sur écran compatible), vidéo courte peut‑être.
 - [ ] iCloud (si compte développeur), puis déclinaison iPad si le cœur reste portable.

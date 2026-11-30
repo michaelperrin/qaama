@@ -25,12 +25,78 @@ struct SidebarView: View {
     @State private var importName = ""
     /// The album row photos are being dragged over.
     @State private var dropTargetID: String?
-    /// The rows of the outlines that are open, by identifier.
-    @State private var expanded: Set<SidebarItem.ID> = []
+    /// The rows of the outlines that are open, by identifier: as the app was left, to begin with.
+    @State private var expanded: Set<SidebarItem.ID> = SidebarExpansion().rows
+    /// Whether the sidebar scrolled to the selected row once already: the first time is the app
+    /// opening on it.
+    @State private var hasShownSelection = false
     @Environment(\.undoManager) private var undoManager
 
     var body: some View {
         let photosItems = photosItems, folderItems = folderItems
+        ScrollViewReader { scroll in
+            list(photosItems: photosItems, folderItems: folderItems)
+                // The rows above the selected one open when it is selected from elsewhere (the library the
+                // app opens on, an album named in an Info panel), and once it is listed: the subfolders
+                // come with the folder's scan, the albums with access to the library. Not again after
+                // that, so a row closed over its selection stays closed. The sidebar then scrolls
+                // to the row: to the middle the first time, as the app opens, then no further than
+                // it takes to show it, which leaves a row that was clicked where it is.
+                .onChange(of: selection.flatMap { SidebarItem.path(to: $0, in: photosItems + folderItems) }, initial: true) { _, path in
+                    guard let row = path?.last else { return }
+                    expanded.formUnion(path?.dropLast() ?? [])
+                    show(row, with: scroll)
+                }
+                // A saved filter has no row above it, but sits below every album and folder.
+                .onChange(of: shownPresetID.flatMap { id in catalog.filterPresets.preset(id: id)?.id }, initial: true) { _, id in
+                    if let id {
+                        show(id, with: scroll)
+                    }
+                }
+        }
+        .onChange(of: expanded) { SidebarExpansion().rows = expanded }
+        .alert("Rename Import", isPresented: Binding(get: { renamedImport != nil }, set: {
+            if !$0 {
+                renamedImport = nil
+            }
+        }), presenting: renamedImport) { record in
+            TextField(record.dateTitle, text: $importName)
+            Button("Rename") { catalog.cameras.history?.rename(record.id, to: importName, undoManager: undoManager) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Leave the name empty to list the import under its date.")
+        }
+        .alert("Couldn't Update the Albums", isPresented: Binding(get: { albumError != nil }, set: {
+            if !$0 {
+                albumError = nil
+            }
+        })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(albumError ?? "")
+        }
+    }
+
+    /// The preset selected, if one is.
+    private var shownPresetID: FilterPreset.ID? {
+        if case let .filterPreset(id) = selection {
+            return id
+        }
+        return nil
+    }
+
+    /// Scrolls the sidebar to a row, once the rows above it had the time to open.
+    private func show(_ row: some Hashable & Sendable, with scroll: ScrollViewProxy) {
+        let anchor: UnitPoint? = hasShownSelection ? nil : .center
+        hasShownSelection = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(100))
+            scroll.scrollTo(row, anchor: anchor)
+        }
+    }
+
+    /// The list itself, with its toolbar and the album dialogs.
+    private func list(photosItems: [SidebarItem], folderItems: [SidebarItem]) -> some View {
         List(selection: $selection) {
             // Above the sections: it shows what both of them list.
             Label("Map", systemImage: "map")
@@ -103,13 +169,6 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
-        // The rows above the selected one open when it is selected from elsewhere (the library the
-        // app opens on, an album named in an Info panel), and once it is listed: the subfolders
-        // come with the folder's scan, the albums with access to the library. Not again after
-        // that, so a row closed over its selection stays closed.
-        .onChange(of: selection.flatMap { SidebarItem.ancestors(of: $0, in: photosItems + folderItems) }, initial: true) { _, ancestors in
-            expanded.formUnion(ancestors ?? [])
-        }
         // Our own toggle instead of the system's: it shows whether the sidebar is there, as the
         // inspector's does at the other end of the toolbar.
         .toolbar(removing: .sidebarToggle)
@@ -143,26 +202,6 @@ struct SidebarView: View {
                 selection = .photos
             }
         })
-        .alert("Rename Import", isPresented: Binding(get: { renamedImport != nil }, set: {
-            if !$0 {
-                renamedImport = nil
-            }
-        }), presenting: renamedImport) { record in
-            TextField(record.dateTitle, text: $importName)
-            Button("Rename") { catalog.cameras.history?.rename(record.id, to: importName, undoManager: undoManager) }
-            Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text("Leave the name empty to list the import under its date.")
-        }
-        .alert("Couldn't Update the Albums", isPresented: Binding(get: { albumError != nil }, set: {
-            if !$0 {
-                albumError = nil
-            }
-        })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(albumError ?? "")
-        }
     }
 
     @ViewBuilder
@@ -356,14 +395,14 @@ private struct SidebarItem: Identifiable {
         self.children = children
     }
 
-    /// The rows to open for the row of `selection` to show, the outermost first; nil when no row
-    /// stands for it (yet).
-    static func ancestors(of selection: LibrarySelection, in items: [SidebarItem]) -> [ID]? {
+    /// The row of `selection` after the rows to open for it to show, the outermost first; nil when
+    /// no row stands for it (yet).
+    static func path(to selection: LibrarySelection, in items: [SidebarItem]) -> [ID]? {
         for item in items {
             if item.selection == selection {
-                return []
+                return [item.id]
             }
-            if let children = item.children, let below = ancestors(of: selection, in: children) {
+            if let children = item.children, let below = path(to: selection, in: children) {
                 return [item.id] + below
             }
         }

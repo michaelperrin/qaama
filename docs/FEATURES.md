@@ -19,6 +19,9 @@ can feed a website one day. Dates are when the feature landed.
   back to (2026-11-30).
 - Each library keeps its place while the window is open: going from an album to a folder and
   back, or between subfolders, finds the grid scrolled where it was left (2026-11-30).
+- The sidebar opens as it was left: the folders of albums, the folders on disk and their
+  subfolders that were open are open again, and it scrolls to the library the app opens on
+  (2026-11-30).
 - Back and Forward, as in the Finder: two buttons at the leading edge of the toolbar, and View ›
   Back (⌘[) and Forward (⌘]), go through the libraries the window showed one after the other,
   each with its grid where it was left, a card or a camera included. An album deleted or a card

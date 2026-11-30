@@ -105,6 +105,27 @@ public nonisolated struct LastLibrary {
     }
 }
 
+/// The rows of the sidebar's outlines that are open (folders of albums, folders on disk and their
+/// subdirectories), by the identifier the sidebar gives each, kept in the preferences so the
+/// sidebar opens as it was left.
+///
+/// A row that is gone stays named here: whether it is can only be told once the albums and the
+/// folders are listed, and its name costs nothing.
+public nonisolated struct SidebarExpansion {
+    static let key = "sidebarExpandedRows"
+
+    private let defaults: UserDefaults
+
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    public var rows: Set<String> {
+        get { Set(defaults.stringArray(forKey: Self.key) ?? []) }
+        nonmutating set { defaults.set(newValue.sorted(), forKey: Self.key) }
+    }
+}
+
 public extension LibraryCatalog {
     /// Whether the library an entry of the sidebar names is there to be shown. Nil while what
     /// tells it is still being read (the folders and presets saved, the albums of the Photos
