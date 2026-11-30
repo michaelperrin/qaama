@@ -309,7 +309,7 @@ can feed a website one day. Dates are when the feature landed.
   full-size JPEG (2026-10-29).
 - No Save button: every change applies to the photo by itself, a moment after it is made, in the
   sidecar or in the Photos library, and at the latest when you move to another photo or go back
-  to the grid. Undo, and the inspector's Reset, take it back. Escape goes back to the grid
+  to the grid, or when the app quits. Undo, and the inspector's Reset, take it back. Escape goes back to the grid
   (2026-11-30).
 - Undo and redo per gesture, through the Edit menu and its shortcuts (2026-10-30).
 - The Edit menu names what Undo and Redo take back: the setting moved (Undo Exposure, Undo

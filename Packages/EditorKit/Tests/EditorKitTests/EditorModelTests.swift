@@ -208,6 +208,25 @@ struct EditorModelTests {
         #expect(!model.hasUnsavedChanges)
     }
 
+    @Test func quittingWritesWhatIsWaitingInEveryModel() async throws {
+        let url = try makeImage()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let source = StubSource(imageURL: url, count: 2)
+        let saves = EditorSaves()
+        let open = EditorModel(assetID: "stub", source: source, renderer: nil, autosaveDelay: .seconds(60), saves: saves)
+        let untouched = EditorModel(assetID: "stub-1", source: source, renderer: nil, autosaveDelay: .seconds(60), saves: saves)
+        await open.open()
+        await untouched.open()
+        #expect(!saves.hasPending)
+
+        open.recipe.global.exposure = 1
+        open.commitChange()
+        #expect(saves.hasPending)
+        await saves.saveAll()
+        #expect(!saves.hasPending)
+        #expect(source.events == ["save stub"])
+    }
+
     /// A 64 × 64 gray image where every pixel is pushed toward a color of its own.
     private func makeSpeckledImage() throws -> URL {
         let side = 64

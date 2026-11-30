@@ -2071,9 +2071,15 @@ Export
       le retour à la grille, porté par le bouton Back de la barre d'outils. Le bouton Reset de
       l'inspecteur reste le moyen de tout défaire. Une erreur d'écriture s'affiche en rouge dans
       la barre du bas ; le changement suivant réessaie.
-      - Limite : quitter l'appli moins d'une seconde après un changement, ou pendant
-        l'écriture d'une photo de Photos, peut perdre ce dernier changement (rien ne retarde
-        encore la fin de l'appli).
+      - Quitter l'appli, demandé par Michaël le 30/11/2026 (« gère aussi la sauvegarde avant
+        de quitter l'appli ») : `EditorSaves` (EditorKit) tient une référence faible de chaque
+        `EditorModel` en vie, ouvert ou fermé dont la dernière écriture tourne encore.
+        `AppTermination.applicationShouldTerminate` répond `.terminateLater` s'il reste un
+        changement à écrire (`needsSaving` : validé et pas encore écrit, ou en cours), lance
+        `saveAll()` et quitte une fois tout écrit, ou au bout de 20 s si une écriture traîne (un
+        original encore en route depuis iCloud). Pendant cette attente, la boucle principale
+        continue de vider la file principale : l'acteur principal fait tourner les écritures et
+        les retours de PhotoKit.
 - [x] Plus de bouton Export… dans la barre du bas de l'éditeur, demandé par Michaël le
       30/11/2026 (« je pense qu'il n'a pas vraiment sa place là ») : l'export de la photo
       ouverte passe par File › Export… (⇧⌘E), comme depuis la grille.

@@ -13,7 +13,7 @@ import RenderEngine
 /// keeps the recipe and its undo history, renders the preview into the canvas, saves and exports.
 ///
 /// There is no Save: every committed change is written through the source a moment later
-/// (`autosaveDelay`), and at the latest when the model closes (see `saveChanges()`).
+/// (`autosaveDelay`), and at the latest when the model closes or the app quits (`EditorSaves`).
 ///
 /// One instance per edited photo, so a photo never inherits state from the previous one. The canvas
 /// can outlive it: an `EditorSession` hands the same renderer to each photo's model in turn, and
@@ -639,7 +639,8 @@ public final class EditorModel {
     private let luts: LUTLibrary
 
     public init(assetID: LibraryAsset.ID, source: any LibrarySource, renderer: CanvasRenderer? = CanvasRenderer(),
-                preparation: Task<PreparedPhoto, Error>? = nil, luts: LUTLibrary = .shared, autosaveDelay: Duration = .seconds(1))
+                preparation: Task<PreparedPhoto, Error>? = nil, luts: LUTLibrary = .shared, autosaveDelay: Duration = .seconds(1),
+                saves: EditorSaves = .shared)
     {
         self.assetID = assetID
         self.autosaveDelay = autosaveDelay
@@ -647,6 +648,7 @@ public final class EditorModel {
         self.renderer = renderer
         self.preparation = preparation
         self.luts = luts
+        saves.register(self)
     }
 
     // MARK: - Derived state
@@ -658,6 +660,11 @@ public final class EditorModel {
 
     public var isOpen: Bool {
         sourceImage != nil
+    }
+
+    /// True while a committed change isn't written yet: waiting, being written, or failed.
+    var needsSaving: Bool {
+        checkpoint != savedRecipe || runningSave != nil
     }
 
     /// True from a change until it is saved, and while a save failed.
