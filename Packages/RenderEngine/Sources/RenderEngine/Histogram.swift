@@ -9,11 +9,14 @@ public nonisolated struct Histogram: Hashable, Sendable {
     public let red: [Float]
     public let green: [Float]
     public let blue: [Float]
+    /// Where the image holds pure black or pure white pixels (see `ClippingOverlay`).
+    public let clipping: ClippingZones
 
-    public init(red: [Float], green: [Float], blue: [Float]) {
+    public init(red: [Float], green: [Float], blue: [Float], clipping: ClippingZones = []) {
         self.red = red
         self.green = green
         self.blue = blue
+        self.clipping = clipping
     }
 
     /// Per-channel maximum over the three channels, for drawing them on one scale.
@@ -35,8 +38,8 @@ public nonisolated enum HistogramComputer {
         let scale = min(1, sampleSize / max(extent.width, extent.height))
         // Core Image works in linear, extended-range light; a histogram is read in display values, so encode
         // to sRGB and clamp: blown-out pixels must pile up in the last bin instead of being dropped.
-        let sample = image
-            .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        let reduced = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        let sample = reduced
             .applyingFilter("CILinearToSRGBToneCurve")
             .applyingFilter("CIColorClamp", parameters: [
                 "inputMinComponents": CIVector(x: 0, y: 0, z: 0, w: 0),
@@ -73,6 +76,7 @@ public nonisolated enum HistogramComputer {
         func normalized(_ bins: [Float]) -> [Float] {
             bins.map { min($0 / peak, 1) }
         }
-        return Histogram(red: normalized(red), green: normalized(green), blue: normalized(blue))
+        return Histogram(red: normalized(red), green: normalized(green), blue: normalized(blue),
+                         clipping: ClippingOverlay.zones(in: reduced))
     }
 }

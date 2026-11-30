@@ -380,6 +380,45 @@ struct EditorModelTests {
         #expect(histogram.luminance.max() == 1)
     }
 
+    @Test func aZoneNoLongerClippedStaysHighlightedOnlyIfSwitchedOn() async throws {
+        // Half black, half white: both ends are clipped.
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("editor-\(UUID().uuidString).png")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let context = try #require(CGContext(data: nil, width: 32, height: 16, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        context.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 16, height: 16))
+        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        context.fill(CGRect(x: 16, y: 0, width: 16, height: 16))
+        let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil))
+        try CGImageDestinationAddImage(destination, #require(context.makeImage()), nil)
+        #expect(CGImageDestinationFinalize(destination))
+
+        let model = EditorModel(assetID: "stub", source: StubSource(imageURL: url), renderer: nil)
+        await model.open()
+        for _ in 0 ..< 100 where model.histogram == nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(model.histogram?.clipping == [.shadows, .highlights])
+        model.clippingHighlight.hovered = [.shadows, .highlights]
+
+        // Darkened, the white half is gray: its triangle goes, and the pointer's highlight with it.
+        model.adjustments.exposure = -2
+        model.commitChange()
+        for _ in 0 ..< 100 where model.histogram?.clipping != [.shadows] {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(model.histogram?.clipping == [.shadows])
+        #expect(model.clippingHighlight.hovered == [.shadows])
+
+        // Switched on by a click, it stays for the whites that further edits may bring back.
+        model.clippingHighlight = ClippingHighlight(pinned: [.highlights], hovered: [.highlights])
+        model.adjustments.exposure = -2.5
+        model.commitChange()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(model.clippingHighlight == ClippingHighlight(pinned: [.highlights]))
+    }
+
     /// A 32 x 16 image, the left half red and the right half blue.
     private func makeTwoColorImage() throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("editor-\(UUID().uuidString).png")

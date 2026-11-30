@@ -21,10 +21,12 @@ struct EditorSessionTests {
         await first.open()
         #expect(first.isOpen)
         #expect(renderer.image != nil)
+        first.clippingHighlight = ClippingHighlight(pinned: [.highlights], hovered: [.shadows])
 
         session.show(ids[1])
         let second = session.model
         #expect(second.assetID == ids[1])
+        #expect(second.clippingHighlight == ClippingHighlight(pinned: [.highlights]), "what a click switched on stays on")
         #expect(second !== first)
         #expect(second.renderer === renderer)
         #expect(second.undoManager === undoManager)

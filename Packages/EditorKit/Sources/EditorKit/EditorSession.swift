@@ -77,6 +77,8 @@ public final class EditorSession {
         preparations[assetID] = preparation
         let next = EditorModel(assetID: assetID, source: source, renderer: renderer, preparation: preparation)
         next.undoManager = undoManager
+        // A way of looking at photos, not a state of this one: it stays on from photo to photo.
+        next.clippingHighlight.pinned = model.clippingHighlight.pinned
         model = next
     }
 

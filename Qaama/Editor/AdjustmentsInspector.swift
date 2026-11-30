@@ -14,7 +14,7 @@ struct AdjustmentsInspector: View {
     var body: some View {
         Form {
             Section {
-                HistogramView(histogram: model.histogram)
+                HistogramView(histogram: model.histogram, clippingHighlight: $model.clippingHighlight)
                     .listRowInsets(EdgeInsets())
             }
             Section("Presets") {

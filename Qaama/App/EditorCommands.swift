@@ -342,6 +342,11 @@ struct EditorCommands: Commands {
             }
             .keyboardShortcut("1")
             .disabled(canvas?.actualSizeZoom == nil)
+            // Both of the histogram's clipping triangles at once; each also answers a click.
+            Toggle("Show Clipping", isOn: Binding(get: { editor?.clippingHighlight.pinned.isEmpty == false },
+                                                  set: { editor?.clippingHighlight.pinned = $0 ? .all : [] }))
+                .keyboardShortcut("j", modifiers: [])
+                .disabled(editor?.isOpen != true)
             Divider()
             // As the Finder's "as Icons": the toolbar's switch makes the same choice.
             Picker("Show Photos", selection: Binding(get: { libraryDisplayAction?.current ?? .grid }, set: { libraryDisplayAction?.show($0) })) {

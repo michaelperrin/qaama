@@ -2,8 +2,14 @@ import RenderEngine
 import SwiftUI
 
 /// Three translucent channel histograms drawn as bars with Canvas; cheap enough to redraw on every change.
+///
+/// A triangle shows in a top corner when the photo holds pure blacks (left) or pure whites (right).
+/// Where `clippingHighlight` is given, the editor, pointing at one tints those pixels on the canvas
+/// and a click keeps them tinted while the photo is edited; the triangle of a zone kept tinted
+/// stays, framed, when nothing is clipped any more, to switch it off.
 struct HistogramView: View {
     let histogram: Histogram?
+    var clippingHighlight: Binding<ClippingHighlight>?
     /// Width of the clipping indicators at both edges, in points.
     private static let wallWidth: CGFloat = 5
 
@@ -33,6 +39,29 @@ struct HistogramView: View {
             }
         }
         .accessibilityLabel("Histogram")
+        .overlay(alignment: .topLeading) { indicator(for: .shadows) }
+        .overlay(alignment: .topTrailing) { indicator(for: .highlights) }
+        // Leaving the inspector's tab under the pointer ends no hover.
+        .onDisappear { clippingHighlight?.wrappedValue.hovered = [] }
+    }
+
+    @ViewBuilder private func indicator(for zone: ClippingZones) -> some View {
+        let isClipped = histogram?.clipping.contains(zone) == true
+        let isPinned = clippingHighlight?.wrappedValue.pinned.contains(zone) == true
+        if isClipped || isPinned {
+            ClippingIndicator(
+                isShadows: zone == .shadows, isClipped: isClipped, isPinned: isPinned,
+                isHighlighting: clippingHighlight?.wrappedValue.zones.contains(zone) == true,
+                onHover: clippingHighlight.map { highlight in { isOver in
+                    if isOver {
+                        highlight.wrappedValue.hovered.insert(zone)
+                    } else {
+                        highlight.wrappedValue.hovered.remove(zone)
+                    }
+                } },
+                onToggle: clippingHighlight.map { highlight in { highlight.wrappedValue.pinned.formSymmetricDifference(zone) } }
+            )
+        }
     }
 
     /// One bar per bin, so a single clipped bin at either edge still shows as a wall.
@@ -48,11 +77,63 @@ struct HistogramView: View {
     }
 }
 
+/// The triangle of one clipped zone, in a corner of the histogram. With actions, the editor, it is
+/// a button: pointing at it shows the zone on the canvas, a click keeps it shown.
+private struct ClippingIndicator: View {
+    let isShadows: Bool
+    /// False when the triangle only stays to switch the zone off: dimmed.
+    let isClipped: Bool
+    let isPinned: Bool
+    /// True while its zone is tinted on the canvas.
+    let isHighlighting: Bool
+    let onHover: ((Bool) -> Void)?
+    let onToggle: (() -> Void)?
+
+    var body: some View {
+        if let onToggle {
+            Button(action: onToggle) { triangle }
+                .buttonStyle(.plain)
+                .onHover { onHover?($0) }
+                .help(help)
+                .accessibilityLabel(label)
+                .accessibilityAddTraits(isPinned ? .isSelected : [])
+        } else {
+            triangle.accessibilityLabel(label)
+        }
+    }
+
+    private var triangle: some View {
+        Image(systemName: "triangle.fill")
+            .font(.system(size: 7))
+            .foregroundStyle(.white.opacity(!isClipped ? 0.3 : isHighlighting ? 1 : 0.6))
+            .frame(width: 14, height: 12)
+            .overlay {
+                if isPinned {
+                    RoundedRectangle(cornerRadius: 2.5).strokeBorder(.white.opacity(0.8), lineWidth: 1)
+                }
+            }
+            .padding(3)
+            .contentShape(.rect)
+    }
+
+    private var label: String {
+        isShadows ? "Clipped shadows" : "Clipped highlights"
+    }
+
+    private var help: String {
+        let areas = isShadows ? "pure black areas" : "pure white areas"
+        // J is View › Show Clipping, which switches both triangles.
+        return isPinned ? "Stop showing \(areas) on the photo (J for both ends)"
+            : "Click to keep showing \(areas) on the photo (J for both ends)"
+    }
+}
+
 #Preview {
     HistogramView(histogram: Histogram(
         red: (0 ..< 256).map { Float(exp(-pow(Double($0 - 100) / 40, 2))) },
         green: (0 ..< 256).map { Float(exp(-pow(Double($0 - 128) / 50, 2))) },
-        blue: (0 ..< 256).map { Float(exp(-pow(Double($0 - 160) / 30, 2))) }
+        blue: (0 ..< 256).map { Float(exp(-pow(Double($0 - 160) / 30, 2))) },
+        clipping: [.shadows, .highlights]
     ))
     .padding()
     .frame(width: 260)

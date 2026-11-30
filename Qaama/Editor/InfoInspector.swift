@@ -11,7 +11,7 @@ struct InfoInspector: View {
     var body: some View {
         Form {
             Section {
-                HistogramView(histogram: model.histogram)
+                HistogramView(histogram: model.histogram, clippingHighlight: Bindable(model).clippingHighlight)
                     .listRowInsets(EdgeInsets())
             }
             Section("Info") {

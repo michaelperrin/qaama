@@ -65,7 +65,23 @@ public final class EditorModel {
     }
 
     /// Histogram of the current edit, refreshed shortly after each change.
-    public private(set) var histogram: Histogram?
+    public private(set) var histogram: Histogram? {
+        // A zone that is no longer clipped may lose its triangle under the pointer, which then
+        // never says it left: the highlight would come back with the next clipped pixel.
+        didSet { clippingHighlight.hovered.formIntersection(histogram?.clipping ?? []) }
+    }
+
+    /// The clipped zones tinted on the canvas, pure blacks in blue and pure whites in red: those
+    /// switched on from the histogram's indicators, which stay while the photo is edited, and the
+    /// one the pointer is over.
+    public var clippingHighlight = ClippingHighlight() {
+        didSet {
+            if clippingHighlight.zones != oldValue.zones {
+                renderPreview()
+            }
+        }
+    }
+
     /// The hues of the photo as the color mixer of the edited layer receives it, before the mixer
     /// and what follows it (black and white, grain, vignette): what its ranges can act on.
     public private(set) var hueHistogram: HueHistogram?
@@ -940,7 +956,8 @@ public final class EditorModel {
             logger.notice("Preview of \(self.assetID, privacy: .public) on \(usesProxy ? "the proxy" : "the full resolution", privacy: .public)")
         }
         renderer?.imageScale = scale
-        renderer?.image = showsMaskOverlay ? withMaskOverlay(shown, of: recipe, source: source) : shown
+        let marked = ClippingOverlay.apply(clippingHighlight.zones, to: shown)
+        renderer?.image = showsMaskOverlay ? withMaskOverlay(marked, of: recipe, source: source) : marked
         scheduleHistogram(of: shown)
         scheduleHueHistogram(of: recipe, source: source)
     }

@@ -1044,6 +1044,31 @@ Bibliothèque
       bins de bord en murs d'écrêtage). Reste : localisation, et revoir le design de
       l'histogramme (Michaël le trouve inhabituel par rapport aux autres logiciels : prévoir
       luminance, échelle, lissage, indicateurs d'écrêtage à la Lightroom).
+      Fait le 30/11/2026, à la demande de Michaël (« comme dans Lightroom, 2 petits triangles
+      dans l'histogramme […] Passer la souris dessus montre les zones 100 % noires ou 100 %
+      blanches (cramées) de la photo en surbrillance […] Afficher conditionnellement les
+      triangles ») : `ClippingOverlay` (RenderEngine) trouve les pixels dont les trois canaux
+      tombent dans la première ou la dernière case de l'histogramme (0 ou 255 à l'export 8 bits),
+      sans noyau maison (`CIMaximumComponent` / `CIMinimumComponent`, seuil par `CIColorMatrix`).
+      Un seul canal saturé n'est pas compté : c'est une couleur vive, que les murs de
+      l'histogramme montrent déjà. `Histogram.clipping` dit quelles zones existent (même
+      échantillon 512 px, donc quelques pixels isolés peuvent passer inaperçus), un triangle
+      par zone n'apparaît que dans ce cas ; au survol dans l'éditeur,
+      `EditorModel.highlightedClipping` teinte le canevas (noirs en bleu, blancs en rouge,
+      comme Lightroom). Une zone qui cesse d'être écrêtée sous le pointeur est retirée par le
+      modèle : le triangle disparu ne signale jamais la sortie du pointeur. Dans le panneau Info
+      de la mosaïque, les triangles informent sans survol (pas de canevas). Aspect vérifié
+      hors écran ; le survol reste à vérifier dans l'app.
+      Le même jour, retour de Michaël (« faire en sorte que ça soit cliquable pour qu'on puisse
+      continuer à faire des changements alors que ce mode est actif ») : un clic sur un triangle
+      garde sa zone teintée (`ClippingHighlight` : `pinned` au clic, `hovered` au survol). Le
+      triangle d'une zone gardée est encadré et reste affiché, atténué, quand plus rien n'est
+      écrêté, pour pouvoir l'éteindre ; le choix suit de photo en photo (`EditorSession.show`)
+      mais n'est pas gardé d'une ouverture de l'éditeur à l'autre. Puis, proposé à Michaël
+      qui demandait s'il fallait un raccourci et une entrée de menu (« parfait ») : une seule
+      entrée cochable View › Show Clipping, touche J comme Lightroom, qui allume ou éteint les
+      deux zones ensemble (les triangles restent le moyen d'en choisir une) ; l'infobulle des
+      triangles rappelle la touche.
       Fait le 6/11/2026 : le panneau Info existe aussi en mosaïque, dans la colonne de droite
       (même réglage d'affichage que l'inspecteur de l'éditeur, même bouton et ⌥⌘I). Un clic sur
       une vignette y montre l'histogramme et les informations de la photo sans l'ouvrir :
