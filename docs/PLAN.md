@@ -3163,8 +3163,9 @@ Interface
         (une par photo faisait relire le dossier entier par l'observation) ; la carte passe à
         chaque membre sa part. Les setters d'une photo passent par le même chemin, plus de code
         en double. Mesuré sur un dossier de 500 photos, Debug : 6,8 s avant, 0,2 s après, grille
-        à jour en 0,9 s au lieu de 7,5 s. Photos non mesuré : relever « Wrote N changes in K
-        transactions » dans l'appli. Opérations sur beaucoup de photos laissées telles quelles :
+        à jour en 0,9 s au lieu de 7,5 s. Dans Photos, mesuré par Michaël sur les mêmes 573
+        photos (« c'est beaucoup plus rapide ») : 2 transactions, 403 ms pour noter au lieu de
+        4,5 s, 237 ms pour annuler au lieu de 3,5 s. Opérations sur beaucoup de photos laissées telles quelles :
         la duplication Photos (une transaction par photo, rare sur une grande sélection),
         l'import depuis un appareil (la copie des fichiers domine), le collage de réglages et les
         rotations (le rendu de chaque photo domine), et la lecture des mots-clés actuels avant
