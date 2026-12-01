@@ -761,6 +761,8 @@ public final class EditorModel {
     /// waits for `saveChanges()` first.
     public func close() {
         guard !isClosed else { return }
+        // A change no gesture committed (a drag cut short by the next photo) is still the user's.
+        commitChange()
         isClosed = true
         let final = Task { await saveChanges() }
         renderer = nil
@@ -1131,61 +1133,52 @@ public final class EditorModel {
 
     // MARK: - Decisions
 
+    // The decisions are the library's, not the edit's: they go through `MetadataEditing`, as in the
+    // grid, whose undos are registered on the source and outlive this model, closed when the editor
+    // moves to another photo.
+
     public func setRating(_ rating: Int) async {
-        guard let asset, asset.rating != rating else { return }
-        await change(to: .rating(rating), from: .rating(asset.rating))
+        guard let asset else { return }
+        await decide(.rating(rating), about: asset)
     }
 
     public func setFlag(_ flag: ItemFlag) async {
-        guard let asset, asset.flag != flag else { return }
-        await change(to: .flag(flag), from: .flag(asset.flag))
+        guard let asset else { return }
+        await decide(.flag(flag), about: asset)
     }
 
     public func setKeywords(_ keywords: [String]) async {
-        guard asset != nil, self.keywords != keywords else { return }
-        await change(to: .keywords(keywords), from: .keywords(self.keywords))
-    }
-
-    /// A rating, flag or keyword change, with the value it replaces so it can be undone.
-    typealias Decision = LibraryDecision
-
-    /// Registers the inverse with the undo manager first, synchronously, then applies the decision
-    /// through the source.
-    private func change(to decision: Decision, from previous: Decision) async {
-        registerUndo(restoring: previous, redoing: decision)
-        await apply(decision)
-    }
-
-    /// Performed by the manager, the undo registers its own inverse (the redo) before the asynchronous
-    /// work starts: registering from inside a Task would land outside the undo operation.
-    private func registerUndo(restoring previous: Decision, redoing decision: Decision) {
-        guard let undoManager else { return }
-        undoManager.registerUndo(withTarget: self) { model in
-            MainActor.assumeIsolated {
-                model.registerUndo(restoring: decision, redoing: previous)
-                Task { @MainActor in await model.apply(previous) }
-            }
+        guard let asset, self.keywords != keywords else { return }
+        let previous = self.keywords
+        // The bar answers at once; an undo or a redo tells the model too (`applied`).
+        self.keywords = keywords
+        if await !decide(.keywords(keywords), about: asset) {
+            self.keywords = previous
         }
-        undoManager.setActionName(decision.actionName)
     }
 
-    private func apply(_ decision: Decision) async {
-        guard let asset else { return }
-        if case let .keywords(keywords) = decision {
-            self.keywords = keywords
-        }
-        await report { try await source.apply(decision, to: asset) }
-    }
-
-    // MARK: - Helpers
-
-    /// Runs an action and shows its error, if any, clearing the previous one on success.
-    private func report(_ work: () async throws -> Void) async {
+    /// Writes a decision about the open photo as an undoable step. Returns false when it couldn't be
+    /// written.
+    @discardableResult
+    private func decide(_ decision: LibraryDecision, about asset: LibraryAsset) async -> Bool {
         do {
-            try await work()
+            try await MetadataEditing.apply([(asset, decision)], in: source, undoManager: undoManager) { [weak self] applied in
+                self?.keywordsApplied(applied)
+            }
             statusMessage = nil
+            return true
         } catch {
             statusMessage = error.localizedDescription
+            return false
+        }
+    }
+
+    /// Keeps the keywords shown in step with an undo or a redo of the library's decisions.
+    private func keywordsApplied(_ decisions: [(LibraryAsset, LibraryDecision)]) {
+        for (asset, decision) in decisions where asset.id == assetID {
+            if case let .keywords(keywords) = decision {
+                self.keywords = keywords
+            }
         }
     }
 }

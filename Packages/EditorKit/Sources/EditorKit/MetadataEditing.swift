@@ -134,9 +134,13 @@ public nonisolated enum MetadataEditing {
     /// Writes a decision per photo, after recording the ones in place so the whole step can be undone;
     /// the undo registers the redo the same way. Returns the number of photos updated. Photos that
     /// fail are logged and skipped; when none could be written, the first error is thrown.
+    /// `applied` is told what an undo or a redo of the step wrote, for a view that keeps its own copy
+    /// (the editor's keywords).
     @MainActor
     @discardableResult
-    public static func apply(_ decisions: [(LibraryAsset, LibraryDecision)], in source: any LibrarySource, undoManager: UndoManager?) async throws -> Int {
+    public static func apply(_ decisions: [(LibraryAsset, LibraryDecision)], in source: any LibrarySource, undoManager: UndoManager?,
+                             applied: (@MainActor ([(LibraryAsset, LibraryDecision)]) -> Void)? = nil) async throws -> Int
+    {
         var previous: [(LibraryAsset, LibraryDecision)] = []
         var written: [(LibraryAsset, LibraryDecision)] = []
         var firstError: (any Error)?
@@ -156,7 +160,7 @@ public nonisolated enum MetadataEditing {
             }
         }
         if let undoManager, let actionName = written.first?.1.actionName {
-            register(with: undoManager, restore: previous, redo: written, in: source, actionName: actionName)
+            register(with: undoManager, restore: previous, redo: written, in: source, actionName: actionName, applied: applied)
         }
         if written.isEmpty, let firstError {
             throw firstError
@@ -167,14 +171,17 @@ public nonisolated enum MetadataEditing {
     /// Same pattern as for the dates below: the undo registers its own inverse synchronously, then writes.
     @MainActor
     private static func register(with undoManager: UndoManager, restore: [(LibraryAsset, LibraryDecision)],
-                                 redo: [(LibraryAsset, LibraryDecision)], in source: any LibrarySource, actionName: String)
+                                 redo: [(LibraryAsset, LibraryDecision)], in source: any LibrarySource, actionName: String,
+                                 applied: (@MainActor ([(LibraryAsset, LibraryDecision)]) -> Void)?)
     {
         undoManager.registerUndo(withTarget: source as AnyObject) { _ in
             MainActor.assumeIsolated {
-                register(with: undoManager, restore: redo, redo: restore, in: source, actionName: actionName)
+                register(with: undoManager, restore: redo, redo: restore, in: source, actionName: actionName, applied: applied)
             }
             Task { @MainActor in
-                _ = try? await apply(restore, in: source, undoManager: nil)
+                if await (try? apply(restore, in: source, undoManager: nil)) != nil {
+                    applied?(restore)
+                }
             }
         }
         undoManager.setActionName(actionName)

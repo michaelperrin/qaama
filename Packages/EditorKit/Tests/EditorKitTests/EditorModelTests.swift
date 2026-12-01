@@ -574,6 +574,51 @@ struct EditorModelTests {
         #expect(source.asset(id: "sample-0")?.rating == original)
     }
 
+    @Test func decisionsMadeInTheEditorStayUndoableOnceItMovesToAnotherPhoto() async throws {
+        let source = SampleLibrarySource(count: 2)
+        let manager = UndoManager()
+        manager.groupsByEvent = false
+        let model = EditorModel(assetID: "sample-0", source: source, renderer: nil)
+        model.undoManager = manager
+        let original = try #require(source.asset(id: "sample-0")?.flag)
+        let flag: ItemFlag = original == .picked ? .rejected : .picked
+        let keywords = try #require(source.asset(id: "sample-0")?.keywords)
+
+        manager.beginUndoGrouping()
+        await model.setFlag(flag)
+        manager.endUndoGrouping()
+        manager.beginUndoGrouping()
+        await model.setKeywords(["north"])
+        manager.endUndoGrouping()
+        #expect(source.asset(id: "sample-0")?.flag == flag)
+        // The session closes the model of the photo it leaves.
+        model.close()
+        #expect(manager.undoActionName == "Keywords")
+
+        manager.undo()
+        await eventually { source.asset(id: "sample-0")?.keywords != ["north"] }
+        #expect(source.asset(id: "sample-0")?.keywords == keywords)
+        #expect(model.keywords == keywords, "the bar follows an undo of its keywords")
+        manager.undo()
+        await eventually { source.asset(id: "sample-0")?.flag == original }
+        #expect(source.asset(id: "sample-0")?.flag == original)
+        #expect(manager.canRedo)
+    }
+
+    @Test func closingCommitsAChangeNoGestureCommitted() async throws {
+        let url = try makeImage()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let source = StubSource(imageURL: url)
+        let model = EditorModel(assetID: "stub", source: source, renderer: nil, autosaveDelay: .seconds(60))
+        await model.open()
+
+        model.recipe.global.exposure = 0.4
+        model.close()
+        await model.saveChanges()
+        let saved = try #require(source.savedRecipes["stub"])
+        #expect(try EditRecipe(jsonData: saved).global.exposure == 0.4)
+    }
+
     @Test func decisionsGoThroughTheSource() async throws {
         let url = try makeImage()
         defer { try? FileManager.default.removeItem(at: url) }

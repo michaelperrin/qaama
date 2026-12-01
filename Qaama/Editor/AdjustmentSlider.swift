@@ -42,8 +42,18 @@ struct AdjustmentSlider: View {
         }
         // VoiceOver and keyboard users get the system slider the track stands for.
         .accessibilityRepresentation {
-            Slider(value: $value, in: range) { Text(title) }
+            Slider(value: committedValue, in: range) { Text(title) }
         }
+    }
+
+    /// The value as the accessible slider moves it: each increment, from VoiceOver or the keyboard,
+    /// is a step of its own, which no end of a drag would commit (the system slider doesn't call
+    /// `onEditingChanged` for them).
+    private var committedValue: Binding<Double> {
+        Binding(get: { value }, set: { newValue in
+            value = newValue
+            onEditingEnded()
+        })
     }
 }
 

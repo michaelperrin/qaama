@@ -3108,6 +3108,19 @@ Interface
         actor in » et « Looked up N photos, M fetched at once, in » (⌘A sur 5 000 photos).
         Reste à mesurer `PHFetchResult.index(of:)` par photo pour les exports dans l'ordre de
         la grille.
+      - Annulation : dans l'éditeur, la note, le drapeau et les mots-clés passent par
+        `MetadataEditing`, comme dans la grille ; leur annulation est enregistrée sur la
+        source, après une écriture réussie, et survit au passage à la photo suivante (avant,
+        `close()` l'effaçait avec le modèle). La barre de mots-clés suit l'annulation par le
+        rappel `applied`. Le curseur d'accessibilité (VoiceOver, clavier) valide chaque pas,
+        le système n'envoyant pas de fin d'édition pour ces pas, et `close()` valide le
+        changement resté en attente, qui était perdu. Dans `UndoableSteps`, une annulation qui
+        échoue ou que l'utilisateur refuse (suppression refusée dans l'alerte de Photos) ne
+        laisse plus de Rétablir inerte : chaque action a sa propre cible, l'action vide est
+        retirée et l'annulation d'origine réenregistrée. Un rétablissement qui échoue ne peut
+        pas être remis (seule une annulation empile un Rétablir) : on retire seulement
+        l'action vide. Leçon : `UndoManager` ne garde pas ses cibles, le gestionnaire d'action
+        doit capturer la sienne (sinon plantage).
 - [ ] Extension d'édition pour Photos (`PHEditingExtension`) et extension de partage.
 - [ ] HDR (gain map, EDR sur écran compatible), vidéo courte peut‑être.
 - [ ] iCloud (si compte développeur), puis déclinaison iPad si le cœur reste portable.
