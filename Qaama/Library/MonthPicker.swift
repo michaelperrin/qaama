@@ -6,7 +6,13 @@ import SwiftUI
 /// in the grid.
 struct MonthButton: View {
     @Bindable var navigator: TimelineNavigator
-    let timeline: DateTimeline?
+    /// Read here rather than by the toolbar holding the button: the months are made again with every
+    /// change of the listing, and only this button shows them.
+    let source: any LibrarySource
+
+    private var timeline: DateTimeline? {
+        source.timeline
+    }
 
     var body: some View {
         Button {

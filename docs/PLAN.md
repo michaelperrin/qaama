@@ -3219,6 +3219,20 @@ Interface
         173 à 74 ms. Fusionner les deux encodeurs, essayé puis abandonné : l'encodeur JPEG de
         Core Image est sept fois plus rapide qu'une CGImage passée par ImageIO (3,8 contre
         27 ms).
+      - Fenêtre de la bibliothèque : chaque partie ne se met plus à jour que quand ce qu'elle
+        montre change. Le corps de `LibraryContentView` ne lit plus ni la sélection ni ce qui
+        change avec la liste ; sous-titre, bandeaux, panneau Info et boutons Mois, Partager et
+        Rotation lisent ce qu'ils affichent dans de petites vues à eux, et les commandes de menu
+        liées à la sélection sont publiées par un modificateur à part (`SelectionCommands`). Les
+        photos à partager se font à la demande (`OutgoingPhotos`). Banc de vues, 74 000 photos,
+        Release : une notification qui ne change rien de 62 à 27 ms (dont environ 20 ms propres
+        au banc, mesurés par `grid/source-publish-only`), Échap sur une photo de 39 à 22 ms, le
+        retour de ⌘A à une photo de 157 à 64 ms ; Debug : 73 → 38, 45 → 32, 250 → 60 ms. Reste
+        ⌘A à 130 ms, dont environ 75 ms pour `ShareLink`, qui parcourt tous ses éléments quand
+        il est construit ; le seul remède serait un bouton Partager qui ouvre
+        `NSSharingServicePicker` et ne fait les éléments qu'au clic, c'est-à-dire contourner le
+        composant système : à trancher par Michaël. Le Partager du menu Fichier est aussi un
+        `ShareLink` sur la sélection : à vérifier dans l'appli.
 - [ ] Extension d'édition pour Photos (`PHEditingExtension`) et extension de partage.
 - [ ] HDR (gain map, EDR sur écran compatible), vidéo courte peut‑être.
 - [ ] iCloud (si compte développeur), puis déclinaison iPad si le cœur reste portable.

@@ -75,14 +75,8 @@ struct LibraryContentView: View {
             .focusedSceneValue(\.forwardAction, forwardAction)
             // View › Show Inspector acts on this window, grid or editor.
             .focusedSceneValue(\.hasInspector, true)
-            .focusedSceneValue(\.adjustDateAction, adjustDateAction)
-            .focusedSceneValue(\.geometryChangeAction, geometryChangeAction)
-            .focusedSceneValue(\.decisionsAction, decisionsAction)
-            .focusedSceneValue(\.locationAction, locationAction)
-            .focusedSceneValue(\.albumsCommand, albumsCommand)
-            .focusedSceneValue(\.photoFilingAction, filingAction)
+            .modifier(SelectionCommands(selection: $selection, commands: commands))
             .deletionConfirmation($deletion, onConfirm: delete)
-            .focusedSceneValue(\.goToMonthAction, goToMonthAction)
             .focusedSceneValue(\.libraryDisplayAction, displayAction)
             .albumDialogs($albumDialog, editor: albums?.editor, error: $decisionError)
             .alert("Couldn't Update the Photos", isPresented: Binding(get: { decisionError != nil }, set: {
@@ -108,22 +102,32 @@ struct LibraryContentView: View {
             }
     }
 
+    /// What the menu bar's commands act on: the photo open in the editor, else `selected`, the
+    /// selection as `SelectionCommands` read it. Asked from that modifier, so what is read here (the
+    /// selection, the selected photos' ratings) updates the commands alone, not this whole view. The
+    /// commands themselves read the selection when they run.
+    private func commands(for selected: Set<LibraryAsset.ID>) -> LibraryCommandActions {
+        LibraryCommandActions(adjustDate: adjustDateAction(selected), geometryChange: geometryChangeAction(selected),
+                              decisions: decisionsAction(selected), location: locationAction(selected),
+                              albums: albumsCommand(selected), filing: filingAction(selected), goToMonth: goToMonthAction)
+    }
+
     /// Image › Adjust Date & Time…: the photo open in the editor, else the grid's selection; nil
     /// (the command is disabled) when there is neither, or the source can't store a corrected date.
     /// The photos are looked up when the command runs, not on every update of the view.
-    private var adjustDateAction: AdjustDateAction? {
+    private func adjustDateAction(_ selected: Set<LibraryAsset.ID>) -> AdjustDateAction? {
         guard source.capabilities.contains(.captureDate) else { return nil }
         if let editorSession {
             return AdjustDateAction { adjustDate(of: [editorSession.model.asset].compactMap(\.self)) }
         }
-        guard !selection.isEmpty else { return nil }
+        guard !selected.isEmpty else { return nil }
         return AdjustDateAction { adjustDate(of: source.unorderedAssets(withIDs: selection)) }
     }
 
     /// Image › Rotate and Flip, and the toolbar's Rotate Left, on the selection; nil without one, in
     /// a source that can't be edited, and in the editor, whose photo goes through its model.
-    private var geometryChangeAction: GeometryChangeAction? {
-        guard editorSession == nil, source.capabilities.contains(.editing), !selection.isEmpty else { return nil }
+    private func geometryChangeAction(_ selected: Set<LibraryAsset.ID>) -> GeometryChangeAction? {
+        guard editorSession == nil, source.capabilities.contains(.editing), !selected.isEmpty else { return nil }
         return GeometryChangeAction { change in
             let assets = source.unorderedAssets(withIDs: selection)
             Task {
@@ -139,7 +143,8 @@ struct LibraryContentView: View {
     @ViewBuilder
     private var content: some View {
         if let editorSession {
-            EditorView(session: editorSession, filing: filingAction, removeFromAlbum: albumsCommand?.action.remove.map { remove in { remove([]) } })
+            // The selection plays no part while a photo is open: none is read here.
+            EditorView(session: editorSession, filing: filingAction([]), removeFromAlbum: albumsCommand([])?.action.remove.map { remove in { remove([]) } })
                 .navigationTitle(title ?? source.displayName)
                 .navigationSubtitle("Editing")
                 .toolbar {
@@ -157,6 +162,14 @@ struct LibraryContentView: View {
     }
 
     /// The grid or the map, with the Info panel and the toolbar they share.
+    ///
+    /// Nothing here reads the selection or what changes with the listing (the photos, their months,
+    /// the indexing): the views that show them read them for themselves (the notices, the subtitle,
+    /// the Info panel, the month, Share and Rotate buttons, `SelectionCommands`). A notification of
+    /// the library that changed nothing, which Photos sends every second or two while it syncs, and
+    /// a click on a photo then update those views and the grid, not this body and its toolbar
+    /// (measured by the view benchmark with 74,000 photos, in Release: such a notification went
+    /// from 62 to 27 ms, 20 of which are the benchmark's own; Escape on one photo from 39 to 22 ms).
     private var browser: some View {
         let showsMap = showsMap
         return Group {
@@ -164,9 +177,7 @@ struct LibraryContentView: View {
                 if showsMap {
                     PhotoMapView(source: source, model: map, selection: $selection, onOpen: showMapGroup)
                         .safeAreaInset(edge: .top, spacing: 0) {
-                            if source.indexingProgress != nil {
-                                IndexingNoticeView(notice: "Still indexing: the map will be complete when it finishes.", progress: source.indexingProgress)
-                            }
+                            MapIndexingNotice(source: source)
                         }
                 } else {
                     // The grid waits for a side column to have slid in or out before taking its new width.
@@ -176,11 +187,7 @@ struct LibraryContentView: View {
                                       onDelete: askToDelete, onRestore: restore,
                                       navigator: navigator, place: gridPlace)
                             .safeAreaInset(edge: .top, spacing: 0) {
-                                if let indexing = source.indexingNotice {
-                                    IndexingNoticeView(notice: indexing, progress: source.indexingProgress)
-                                } else if let notice {
-                                    IndexingNoticeView(notice: notice, progress: nil, action: deleteAllAction)
-                                }
+                                GridNotice(source: source, notice: notice, deleteAll: deleteAllAction)
                             }
                     }
                 }
@@ -191,7 +198,7 @@ struct LibraryContentView: View {
         // The system's inspector: the same floating panel as the sidebar, which the map runs beneath.
         // The Info form is light: unlike the editor's, nothing depends on it staying alive.
         .inspector(isPresented: $isInspectorVisible) {
-            LibraryInspector(source: source, selection: selection, onAdjustDate: adjustDate)
+            SelectionInspector(source: source, selection: $selection, onAdjustDate: adjustDate)
                 .inspectorColumnWidth(EditorInspector.width)
         }
         .navigationTitle(title ?? source.displayName)
@@ -199,9 +206,9 @@ struct LibraryContentView: View {
         // a view of its own, so scrolling doesn't run this body again.
         .background {
             if showsMap {
-                Color.clear.navigationSubtitle(mapSubtitle)
+                MapSubtitle(map: map, source: source, selection: $selection, showsOnlyMap: showsOnlyMap)
             } else {
-                GridSubtitle(navigator: navigator, details: subtitle)
+                GridSubtitle(navigator: navigator, source: source, selection: $selection)
             }
         }
         .toolbar {
@@ -222,7 +229,7 @@ struct LibraryContentView: View {
                 }
             } else {
                 ToolbarItem {
-                    MonthButton(navigator: navigator, timeline: source.timeline)
+                    MonthButton(navigator: navigator, source: source)
                 }
                 ToolbarItem {
                     ThumbnailSizeSlider()
@@ -236,12 +243,10 @@ struct LibraryContentView: View {
                 // Share and Rotate Left share a capsule, as in Photos and in the editor.
                 ToolbarSpacer(.fixed, placement: .primaryAction)
                 ToolbarItem(placement: .primaryAction) {
-                    PhotoShareLink(photos: selection.map { OutgoingPhoto.make(id: $0, in: source) })
-                        .help("Share the selected photos")
+                    SelectionShareLink(source: source, selection: $selection)
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    RotateLeftButton { geometryChangeAction?.run(.rotateLeft) }
-                        .disabled(geometryChangeAction == nil)
+                    SelectionRotateButton(selection: $selection) { geometryChangeAction(selection)?.run(.rotateLeft) }
                 }
             }
             ToolbarSpacer(.fixed, placement: .primaryAction)
@@ -301,7 +306,7 @@ struct LibraryContentView: View {
     /// Image › Rating and Image › Flag: the photo open in the editor, else the grid's selection; nil
     /// when there is neither. In the grid the current values are only read for a selection small
     /// enough to resolve on every update; the photos to write are looked up when a command runs.
-    private var decisionsAction: DecisionsAction? {
+    private func decisionsAction(_ selected: Set<LibraryAsset.ID>) -> DecisionsAction? {
         let capabilities = source.capabilities
         if let editorSession {
             let model = editorSession.model
@@ -310,8 +315,8 @@ struct LibraryContentView: View {
                                    setRating: capabilities.contains(.rating) ? { rating in Task { await model.setRating(rating) } } : nil,
                                    setFlag: capabilities.contains(.flag) ? { flag in Task { await model.setFlag(flag) } } : nil)
         }
-        guard !selection.isEmpty else { return nil }
-        let shown = selection.count <= AssetInfoModel.selectionLimit ? selection.compactMap { source.asset(id: $0) } : []
+        guard !selected.isEmpty else { return nil }
+        let shown = selected.count <= AssetInfoModel.selectionLimit ? selected.compactMap { source.asset(id: $0) } : []
         let isTooLarge = shown.isEmpty
         return DecisionsAction(rating: AssetInfoModel.shared(shown.map(\.rating)), flag: AssetInfoModel.shared(shown.map(\.flag)),
                                hasRating: isTooLarge || shown.contains { $0.rating > 0 },
@@ -323,18 +328,21 @@ struct LibraryContentView: View {
     /// Image › Location: the photo open in the editor, else the grid's selection; nil when there is
     /// neither or the source stores no location. What the items can do is read only for a selection
     /// small enough to resolve on every update; Assign Location… needs the Info panel, which shows
-    /// that many photos at most.
-    private var locationAction: LocationAction? {
+    /// that many photos at most. The photos are listed when an item runs: after ⌘A, listing them on
+    /// every update cost as much as the rest of it.
+    private func locationAction(_ selected: Set<LibraryAsset.ID>) -> LocationAction? {
         let capabilities = source.capabilities
         guard capabilities.contains(.location) else { return nil }
-        let ids = editorSession.map { [$0.model.assetID] } ?? Array(selection)
-        guard !ids.isEmpty else { return nil }
-        let shown = ids.count <= AssetInfoModel.selectionLimit ? ids.compactMap { source.asset(id: $0) } : nil
+        let editedID = editorSession?.model.assetID
+        let count = editedID == nil ? selected.count : 1
+        guard count > 0 else { return nil }
+        let shown = count <= AssetInfoModel.selectionLimit ? (editedID.map { [$0] } ?? Array(selected)).compactMap { source.asset(id: $0) } : nil
         let canRemove = shown.map { $0.contains { source.location(for: $0) != nil } } ?? true
         let canRevert = capabilities.contains(.originalLocation) && (shown.map { $0.contains { source.originalLocation(for: $0) != nil } } ?? true)
-        return LocationAction(assign: shown == nil ? nil : { runLocation(.assign, on: ids) },
-                              remove: canRemove ? { runLocation(.remove, on: ids) } : nil,
-                              revert: canRevert ? { runLocation(.revert, on: ids) } : nil)
+        let ids = { editorSession.map { [$0.model.assetID] } ?? Array(selection) }
+        return LocationAction(assign: shown == nil ? nil : { runLocation(.assign, on: ids()) },
+                              remove: canRemove ? { runLocation(.remove, on: ids()) } : nil,
+                              revert: canRevert ? { runLocation(.revert, on: ids()) } : nil)
     }
 
     /// A Location item of the Image menu or of the context menu. Assigning shows the Info panel and
@@ -391,14 +399,14 @@ struct LibraryContentView: View {
     /// Image › Add to Album and its neighbors: the photo open in the editor, else the grid's
     /// selection; nil when there is neither. Taken out of the album it is being stepped through in,
     /// the open photo gives way to the next one.
-    private var albumsCommand: AlbumsCommand? {
+    private func albumsCommand(_ selected: Set<LibraryAsset.ID>) -> AlbumsCommand? {
         guard var action = albumsAction else { return nil }
         if let editorSession {
             action.remove = albums?.current.map { album in { _ in removeOpenPhoto(of: editorSession, from: album) } }
             let id = editorSession.model.assetID
             return AlbumsCommand(action: action) { [id] }
         }
-        guard !selection.isEmpty else { return nil }
+        guard !selected.isEmpty else { return nil }
         return AlbumsCommand(action: action) { Array(selection) }
     }
 
@@ -542,7 +550,7 @@ struct LibraryContentView: View {
     /// Image › Duplicate, Delete and Restore, and the same in the open photo's context menu: the
     /// photo open in the editor, else the selection; nil when there is neither, or the library can
     /// do none of them.
-    private var filingAction: PhotoFilingAction? {
+    private func filingAction(_ selected: Set<LibraryAsset.ID>) -> PhotoFilingAction? {
         let capabilities = source.capabilities
         guard !capabilities.isDisjoint(with: [.duplication, .deletion, .restoration]) else { return nil }
         let count: Int
@@ -550,8 +558,8 @@ struct LibraryContentView: View {
         if let editorSession {
             let id = editorSession.model.assetID
             (count, targets) = (1, { [id] })
-        } else if !selection.isEmpty {
-            (count, targets) = (selection.count, { Array(selection) })
+        } else if !selected.isEmpty {
+            (count, targets) = (selected.count, { Array(selection) })
         } else {
             return nil
         }
@@ -598,11 +606,10 @@ struct LibraryContentView: View {
 
     /// Delete All, next to what Recently Deleted says of itself: every photo listed there, the
     /// filters in place included, is deleted from the Photos library. Nil in the other libraries.
-    private var deleteAllAction: IndexingNoticeView.Action? {
+    /// Whether there is anything to delete is read by `GridNotice`, which shows the button.
+    private var deleteAllAction: (() -> Void)? {
         guard source.capabilities.contains(.restoration), source.capabilities.contains(.deletion) else { return nil }
-        return IndexingNoticeView.Action(title: "Delete All", help: "Delete every photo listed here from the Photos library",
-                                         isDisabled: source.assets.isEmpty)
-        {
+        return {
             // The rows themselves: looking each photo up by identifier would take a request apiece.
             askToDelete(Array(source.assets))
         }
@@ -673,19 +680,55 @@ struct LibraryContentView: View {
     private var searchText: Binding<String> {
         Binding(get: { source.query.searchText }, set: { source.query.searchText = $0 })
     }
+}
 
-    /// Next to the map: how many of the listed photos it shows, the others having no position.
-    private var mapSubtitle: String {
-        guard let located = map.locatedCount else { return "" }
-        // The map of every library lists nothing but the group opened from it: no total to compare with.
-        var text = showsOnlyMap ? "\(located.formatted()) photos on the map" : "\(located.formatted()) of \(source.assets.count.formatted()) photos on the map"
-        if !selection.isEmpty {
-            text += " · \(selection.count.formatted()) selected"
-        }
-        return text
+/// What `SelectionCommands` publishes for the menu bar, as `LibraryContentView` makes it.
+private struct LibraryCommandActions {
+    var adjustDate: AdjustDateAction?
+    var geometryChange: GeometryChangeAction?
+    var decisions: DecisionsAction?
+    var location: LocationAction?
+    var albums: AlbumsCommand?
+    var filing: PhotoFilingAction?
+    var goToMonth: GoToMonthAction?
+}
+
+/// Publishes the menu bar's commands that depend on the selection or on the listing (ratings of the
+/// selected photos, the months), from a modifier of its own: a modifier's body is updated apart
+/// from the view it modifies, so a new selection or a notification of the library makes these
+/// again without running the body of the whole window (toolbar, grid, inspector) with them.
+private struct SelectionCommands: ViewModifier {
+    @Binding var selection: Set<LibraryAsset.ID>
+    let commands: (Set<LibraryAsset.ID>) -> LibraryCommandActions
+
+    func body(content: Content) -> some View {
+        let actions = commands(selection)
+        content
+            .focusedSceneValue(\.adjustDateAction, actions.adjustDate)
+            .focusedSceneValue(\.geometryChangeAction, actions.geometryChange)
+            .focusedSceneValue(\.decisionsAction, actions.decisions)
+            .focusedSceneValue(\.locationAction, actions.location)
+            .focusedSceneValue(\.albumsCommand, actions.albums)
+            .focusedSceneValue(\.photoFilingAction, actions.filing)
+            .focusedSceneValue(\.goToMonthAction, actions.goToMonth)
+    }
+}
+
+/// The window's subtitle next to the grid: the dates of the photos on screen, as Photos shows them,
+/// then the counts. A view of its own because the dates change while scrolling, and the counts with
+/// the listing and the selection.
+private struct GridSubtitle: View {
+    let navigator: TimelineNavigator
+    let source: any LibrarySource
+    @Binding var selection: Set<LibraryAsset.ID>
+
+    var body: some View {
+        let details = details
+        Color.clear
+            .navigationSubtitle([navigator.visibleDates, details.isEmpty ? nil : details].compactMap(\.self).joined(separator: " · "))
     }
 
-    private var subtitle: String {
+    private var details: String {
         guard !source.assets.isEmpty else { return source.query.isUnfiltered ? "" : "No matches" }
         var text = source.query.isUnfiltered ? "\(source.assets.count) photos" : "\(source.assets.count) matching photos"
         if !selection.isEmpty {
@@ -698,15 +741,91 @@ struct LibraryContentView: View {
     }
 }
 
-/// The window's subtitle next to the grid: the dates of the photos on screen, as Photos shows them,
-/// then the counts. A view of its own because the dates change while scrolling.
-private struct GridSubtitle: View {
-    let navigator: TimelineNavigator
-    let details: String
+/// The window's subtitle next to the map: how many of the listed photos it shows, the others having
+/// no position.
+private struct MapSubtitle: View {
+    let map: PhotoMapModel
+    let source: any LibrarySource
+    @Binding var selection: Set<LibraryAsset.ID>
+    let showsOnlyMap: Bool
 
     var body: some View {
-        Color.clear
-            .navigationSubtitle([navigator.visibleDates, details.isEmpty ? nil : details].compactMap(\.self).joined(separator: " · "))
+        Color.clear.navigationSubtitle(text)
+    }
+
+    private var text: String {
+        guard let located = map.locatedCount else { return "" }
+        // The map of every library lists nothing but the group opened from it: no total to compare with.
+        var text = showsOnlyMap ? "\(located.formatted()) photos on the map" : "\(located.formatted()) of \(source.assets.count.formatted()) photos on the map"
+        if !selection.isEmpty {
+            text += " · \(selection.count.formatted()) selected"
+        }
+        return text
+    }
+}
+
+/// The bar above the grid: how far the indexing is while it runs, else what the library says of
+/// itself (Recently Deleted), with Delete All where it has one.
+private struct GridNotice: View {
+    let source: any LibrarySource
+    let notice: String?
+    let deleteAll: (() -> Void)?
+
+    var body: some View {
+        if let indexing = source.indexingNotice {
+            IndexingNoticeView(notice: indexing, progress: source.indexingProgress)
+        } else if let notice {
+            IndexingNoticeView(notice: notice, progress: nil, action: deleteAll.map { run in
+                IndexingNoticeView.Action(title: "Delete All", help: "Delete every photo listed here from the Photos library",
+                                          isDisabled: source.assets.isEmpty, run: run)
+            })
+        }
+    }
+}
+
+/// The bar above the map while the index that places the photos is being made.
+private struct MapIndexingNotice: View {
+    let source: any LibrarySource
+
+    var body: some View {
+        if source.indexingProgress != nil {
+            IndexingNoticeView(notice: "Still indexing: the map will be complete when it finishes.", progress: source.indexingProgress)
+        }
+    }
+}
+
+/// The Info panel of the selection, which it reads for itself.
+private struct SelectionInspector: View {
+    let source: any LibrarySource
+    @Binding var selection: Set<LibraryAsset.ID>
+    let onAdjustDate: ([LibraryAsset]) -> Void
+
+    var body: some View {
+        LibraryInspector(source: source, selection: selection, onAdjustDate: onAdjustDate)
+    }
+}
+
+/// The toolbar's Share button, for the selected photos (`OutgoingPhotos`). A view of its own so it is
+/// made again only when the selection changes: `ShareLink` goes through all of its items when it is
+/// made, about 75 ms for 74,000 photos after ⌘A (measured by the view benchmark).
+private struct SelectionShareLink: View {
+    let source: any LibrarySource
+    @Binding var selection: Set<LibraryAsset.ID>
+
+    var body: some View {
+        PhotoShareLink(photos: OutgoingPhotos(ids: selection, in: source))
+            .help("Share the selected photos")
+    }
+}
+
+/// The toolbar's Rotate Left, next to the grid: disabled without a selection.
+private struct SelectionRotateButton: View {
+    @Binding var selection: Set<LibraryAsset.ID>
+    let rotate: () -> Void
+
+    var body: some View {
+        RotateLeftButton(action: rotate)
+            .disabled(selection.isEmpty)
     }
 }
 

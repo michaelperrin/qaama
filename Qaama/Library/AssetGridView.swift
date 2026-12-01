@@ -222,7 +222,7 @@ struct AssetGridView: View {
         .focusedSceneValue(\.exportOriginalsAction, selection.isEmpty || !canEdit ? nil
             : ExportAction { originalsRequest = source.assets(withIDs: selection) })
         .focusedSceneValue(\.shareAction, selection.isEmpty || !canEdit ? nil
-            : ShareAction(photos: selection.map { OutgoingPhoto.make(id: $0, in: source) }))
+            : ShareAction(photos: OutgoingPhotos(ids: selection, in: source)))
         .focusedSceneValue(\.showInFinderAction, canShowInFinder && !selection.isEmpty ? ShowInFinderAction { showInFinder(selection) } : nil)
         .modifier(OriginalExportFlow(request: $originalsRequest, source: source))
         .sheet(isPresented: Binding(get: { exportModel != nil }, set: {

@@ -121,7 +121,16 @@ extension FocusedValues {
 
 /// The photos File › Share sends: the open photo, or the grid's selection.
 struct ShareAction {
-    let photos: [OutgoingPhoto]
+    /// Made as the share asks for them: see `OutgoingPhotos`.
+    let photos: OutgoingPhotos
+
+    init(photos: OutgoingPhotos) {
+        self.photos = photos
+    }
+
+    init(photos: [OutgoingPhoto]) {
+        self.photos = OutgoingPhotos(photos)
+    }
 }
 
 struct FocusedShareKey: FocusedValueKey {
@@ -405,7 +414,7 @@ struct EditorCommands: Commands {
                 .keyboardShortcut("e", modifiers: [.command, .shift, .option])
                 .disabled(exportOriginalsAction == nil)
             // The system's submenu of sharing services, as in Photos.
-            PhotoShareLink(photos: shareAction?.photos ?? [])
+            PhotoShareLink(photos: shareAction?.photos ?? OutgoingPhotos([]))
             // ⇧⌘R, as in Music and Xcode.
             Button("Show in Finder") { showInFinderAction?.run() }
                 .keyboardShortcut("r", modifiers: [.command, .shift])

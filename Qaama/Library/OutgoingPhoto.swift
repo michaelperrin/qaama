@@ -26,8 +26,8 @@ nonisolated struct PhotoDrag: Codable, Transferable {
 /// (`PhotoDrag`, for the albums of the sidebar), which no other process sees: the Finder took it
 /// for a file of its own (62 bytes of JSON named after the type), being the first it could write.
 ///
-/// A share makes them on every update of the views that offer it, for the whole selection: nothing
-/// is looked up until the file or the preview is asked for. A drag makes them when it starts, with
+/// A share makes them as it asks for them (`OutgoingPhotos`), and nothing is looked up until the
+/// file or the preview is asked for. A drag makes them when it starts, with
 /// the file's name: the Finder names the file it promises before it exists, and without a name took
 /// the type's ("image", with no extension).
 nonisolated struct OutgoingPhoto: Transferable, Identifiable {
@@ -118,9 +118,65 @@ nonisolated struct PhotoThumbnail: Transferable {
     }
 }
 
+/// Photos to send out, each made when it is asked for. File › Share is offered for the whole
+/// selection on every update of the grid: made in advance, the photos of 74,000 selected (⌘A) cost
+/// 8 ms per update (measured by the view benchmark), for a share seldom made. A `ShareLink` still
+/// asks for every one when it is made (see `SelectionShareLink`).
+struct OutgoingPhotos: @MainActor RandomAccessCollection {
+    let count: Int
+    /// False when none can be written as a file (the photos of a camera): Share is disabled.
+    let canSend: Bool
+    private let photo: (Int) -> OutgoingPhoto
+
+    init(_ photos: [OutgoingPhoto]) {
+        count = photos.count
+        canSend = photos.contains { $0.file != nil }
+        photo = { photos[$0] }
+    }
+
+    /// The photos of `source` with these identifiers, in the set's order. Whether they can be sent is
+    /// the library's to say: `OutgoingPhoto.make` gives a file to the photos of a library that edits.
+    init(ids: Set<LibraryAsset.ID>, in source: any LibrarySource) {
+        count = ids.count
+        canSend = !ids.isEmpty && source.capabilities.contains(.editing)
+        let list = IdentifierList(ids)
+        photo = { OutgoingPhoto.make(id: list.ids[$0], in: source) }
+    }
+
+    var startIndex: Int {
+        0
+    }
+
+    var endIndex: Int {
+        count
+    }
+
+    subscript(position: Int) -> OutgoingPhoto {
+        photo(position)
+    }
+
+    /// A set's identifiers in an array, made the first time one is asked for.
+    private final class IdentifierList {
+        private let set: Set<LibraryAsset.ID>
+        lazy var ids = Array(set)
+
+        init(_ set: Set<LibraryAsset.ID>) {
+            self.set = set
+        }
+    }
+}
+
 /// The system's Share button and menu for photos: AirDrop, Mail, Messages, Notes and the rest.
 struct PhotoShareLink: View {
-    let photos: [OutgoingPhoto]
+    let photos: OutgoingPhotos
+
+    init(photos: OutgoingPhotos) {
+        self.photos = photos
+    }
+
+    init(photos: [OutgoingPhoto]) {
+        self.photos = OutgoingPhotos(photos)
+    }
 
     var body: some View {
         ShareLink(items: photos) { photo in
@@ -128,6 +184,6 @@ struct PhotoShareLink: View {
         } label: {
             Label("Share", systemImage: "square.and.arrow.up")
         }
-        .disabled(photos.allSatisfy { $0.file == nil })
+        .disabled(!photos.canSend)
     }
 }

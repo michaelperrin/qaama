@@ -129,6 +129,14 @@ enum GridScenarios {
             { _ in
                 _ = Set(library.source.assets.map(\.id))
                 })
+            // What `source-unchanged` owes to the bench's own notification (the months of 74,000
+            // photos built again), on a library no view shows.
+            let unshown = ScaleLibrarySource(count: LibraryWindow.photoCount, months: LibraryWindow.monthCount)
+            results.append(Bench.measure("grid/source-publish-only", iterations: 5, warmup: 1,
+                                         detail: "\(scale); ScaleLibrarySource.publish() alone, no view")
+            { _ in
+                unshown.publish()
+                })
 
             // The sidebar hidden and shown: only runs on screen (the system's animation).
             _ = await library.arrive(selection: [ScaleLibrarySource.id(middle)])
