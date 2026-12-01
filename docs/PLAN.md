@@ -3170,6 +3170,33 @@ Interface
         l'import depuis un appareil (la copie des fichiers domine), le collage de réglages et les
         rotations (le rendu de chaque photo domine), et la lecture des mots-clés actuels avant
         un changement de mots-clés, une requête par photo dans `MetadataEditing`, à mesurer.
+      - Banc de mesure (1/12/2026), à la demande de Michaël : « Construis le banc de mesure
+        des performances si tu penses que ça peut apporter des optimisations ». `Benchmarks/`
+        (voir son README) : `Core` mesure les paquets sur des données générées, `Views` les vraies
+        vues de l'appli hors écran, sans prendre le focus ; budgets (16 ms par cran de
+        curseur), références en Debug et en Release, régressions signalées. Premiers résultats
+        (Release, sauf mention) :
+        - Hors budget : l'inspecteur de l'éditeur recalcule tout son `Form` à chaque cran
+          (22 ms par position, un curseur seul 1,4 ms ; un glissement occupe le fil principal
+          à 90 %) ; la fenêtre de bibliothèque coûte 57 ms à chaque mise à jour, même quand rien
+          ne change (notifications de Photos pendant la synchronisation) ; ⌘A sur 74 000 photos
+          150 ms. Identique en Debug : c'est la structure des vues.
+        - L'observation du catalogue (`ValueObservation.tracking`) relit le dossier sur la file
+          d'écriture et bloque chaque écriture : une note sur 5 000 photos 106 ms au lieu de
+          0,1 ms, et la phase des métadonnées devient quadratique (7,3 s au lieu de 1,4 s sur
+          5 000, 12,6 s en Debug). C'est le vrai quadratique, pas `itemsNeedingMetadata`
+          (0,7 à 2 ms par lot) que l'audit soupçonnait.
+        - En Debug seulement : le cube TSL se construit sur le fil principal à chaque cran du
+          mélangeur (21 ms, 1,3 ms en Release) ; les boucles de `RetouchRenderer` hors cible -O
+          (3,2 s contre 0,7 s pour un grand trait).
+        - Moindres : une sauvegarde pendant un geste recalcule les remplissages (207 ms contre
+          90) ; un nouveau scan sans changement coûte autant qu'un premier ; `ExifDate` crée un
+          `DateFormatter` par lecture (2 s contre 0,5 s pour 10 000 dates) ; le cube du masque
+          de couleur refait à chaque rendu (2 ms en Debug) ; un `CIContext` par encodage (7 ms).
+        - Écartés par les chiffres : toutes les familles de réglages rendent en 1 à 9 ms par
+          position, en 24 Mpx comme sur le proxy, sans mémoire qui grimpe ; la sélection de 50
+          photos lue plusieurs fois, `OutgoingPhoto` en double, la fermeture d'un menu, le
+          défilement de la grille, `itemsNeedingMetadata`, l'export.
 - [ ] Extension d'édition pour Photos (`PHEditingExtension`) et extension de partage.
 - [ ] HDR (gain map, EDR sur écran compatible), vidéo courte peut‑être.
 - [ ] iCloud (si compte développeur), puis déclinaison iPad si le cœur reste portable.

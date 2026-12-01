@@ -37,6 +37,7 @@ Packages/
                   always optimized), and the LUT library
   LibraryKit/     Sources of photos (Photos library, folders), SQLite catalog (GRDB), sidecars, caches
 Experiments/      Throwaway feasibility prototypes, never linked into the app
+Benchmarks/       Performance benchmark on generated data (packages, and the app's views off screen)
 site/             The website: a standalone Astro project (its own package.json), static, in English
 ```
 
@@ -200,6 +201,8 @@ site/             The website: a standalone Astro project (its own package.json)
   for failures, `.debug` for per-frame noise. Mark non-sensitive interpolations
   `privacy: .public` or they show as `<private>`.
 - Measure before optimizing: log durations with `ContinuousClock` and report them in the plan.
+  `Benchmarks/` measures the packages and the app's views against budgets and a baseline: run it
+  before and after a change to something it covers, and add a scenario for what it doesn't.
 - Anything that runs per slider move must stay well under a frame (16 ms): no per-pixel or
   per-entry allocations, dictionaries or generic helpers in hot loops (precompute into arrays,
   as `HSL.Evaluator` does), cache derived data keyed by the setting that produced it (as

@@ -10,3 +10,6 @@ build/
 .build/
 .swiftpm/
 # Keep Package.resolved versioned: LibraryKit now has an external dependency (GRDB).
+
+# Benchmark runs (baselines in Benchmarks/baselines are versioned)
+Benchmarks/results/
