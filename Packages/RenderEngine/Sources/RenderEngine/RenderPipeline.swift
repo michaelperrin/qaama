@@ -25,12 +25,18 @@ public nonisolated enum RenderPipeline {
     /// its crop); `masks` holds the precomputed images of model-based mask components, by component
     /// id, and `fills` the precomputed fills of the retouches, by retouch id (`RetouchRenderer`).
     /// `luts` is where the tables the recipe names are read from. `scale` is 1 for the photo itself;
-    /// the fills, which are in the photo's pixels, are reduced with it.
+    /// the fills, which are in the photo's pixels, are reduced with it. `imageIsStable` says `image`
+    /// is the same object from one render to the next (the decoded original or its proxy, not an
+    /// image made per position of a noise reduction slider): only then is the retouched image
+    /// cached by Core Image.
     public static func apply(_ recipe: EditRecipe, to image: CIImage, geometry: Geometry?, masks: [UUID: CIImage] = [:],
-                             fills: [UUID: CIImage] = [:], luts: LUTLibrary = .shared, scale: CGFloat = 1) -> CIImage
+                             fills: [UUID: CIImage] = [:], luts: LUTLibrary = .shared, scale: CGFloat = 1,
+                             imageIsStable: Bool = false) -> CIImage
     {
         let placedFills = scale == 1 ? fills : fills.mapValues { $0.transformed(by: CGAffineTransform(scaleX: scale, y: scale)) }
-        var current = recipe.retouches.isEmpty ? image : RetouchRenderer.apply(recipe.retouches, fills: placedFills, to: image)
+        var current = recipe.retouches.isEmpty
+            ? image
+            : RetouchRenderer.apply(recipe.retouches, fills: placedFills, to: image, cache: imageIsStable)
         if let geometry {
             current = GeometryRenderer.straighten(current, with: geometry)
         }
@@ -181,9 +187,11 @@ public nonisolated enum RenderPipeline {
                 output = filter.outputImage ?? output
             } else {
                 let blur = CIFilter.gaussianBlur()
-                blur.inputImage = output
+                // Held at its borders, or they blur into the transparency around the image and
+                // come out as a dark, semi-transparent rim.
+                blur.inputImage = output.clampedToExtent()
                 blur.radius = Float(-sharpness * Self.softenRadius * scale)
-                // The blur grows the extent; keep the image's own frame.
+                // The blur of a clamped image is infinite; keep the image's own frame.
                 output = (blur.outputImage ?? output).cropped(to: output.extent)
             }
         }

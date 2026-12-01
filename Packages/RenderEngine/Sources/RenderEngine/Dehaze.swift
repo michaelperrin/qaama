@@ -28,8 +28,9 @@ nonisolated enum Dehaze {
     static func apply(_ amount: Double, to image: CIImage) -> CIImage {
         let extent = image.extent
         guard amount != 0, !extent.isInfinite, extent.width > 0, extent.height > 0 else { return image }
-        let dark = darkChannel(of: image)
-        let airlight = airlight(of: dark)
+        let smallDark = darkChannel(of: image)
+        let airlight = airlight(of: smallDark)
+        let dark = fitted(smallDark, to: extent)
         // How much of the airlight each pixel carries: the smooth dark channel, but never more than
         // the pixel's own darkest channel, or dark subjects next to bright areas would go black.
         let ownMinimum = CIFilter.minimumComponent()
@@ -59,26 +60,42 @@ nonisolated enum Dehaze {
         return output.cropped(to: extent)
     }
 
-    /// Minimum channel of a reduced copy, blurred, brought back to the image's size. Cached by Core Image
-    /// across renders: it only changes when the image before it does, not on every slider move.
+    /// Minimum channel of a copy reduced to `analysisLongEdge`, blurred, at that reduced size: the
+    /// caller stretches it over the image where it uses it (`fitted(_:to:)`).
+    ///
+    /// It depends on everything before the dehaze (white balance, exposure, noise reduction), so it
+    /// changes at every move of those sliders. Only this small image is marked as an intermediate to
+    /// cache (about a megabyte, kept across moves of the sliders after the dehaze): a full-size one
+    /// would add the size of the working image to the cache at every position.
     static func darkChannel(of image: CIImage) -> CIImage {
         let extent = image.extent
         let factor = min(1, analysisLongEdge / max(extent.width, extent.height))
-        let small = image.transformed(by: CGAffineTransform(scaleX: factor, y: factor))
+        let reduction = CGAffineTransform(scaleX: factor, y: factor)
+        // Held at its borders before it is reduced, so the edge pixels don't blend with the
+        // transparency around the image, then cropped to whole pixels.
+        let small = image.clampedToExtent()
+            .transformed(by: reduction)
+            .cropped(to: extent.applying(reduction).integral)
         let minimum = CIFilter.minimumComponent()
         minimum.inputImage = small.clampedToExtent()
         let blur = CIFilter.gaussianBlur()
         blur.inputImage = minimum.outputImage
         blur.radius = Float(blurFraction * max(small.extent.width, small.extent.height))
-        let blurred = (blur.outputImage ?? small).cropped(to: small.extent)
-        return blurred
-            .transformed(by: CGAffineTransform(scaleX: 1 / factor, y: 1 / factor))
-            .cropped(to: extent)
-            .insertingIntermediate(cache: true)
+        return (blur.outputImage ?? small).cropped(to: small.extent).insertingIntermediate(cache: true)
+    }
+
+    /// `image` stretched over `extent`, its borders held so the edges keep their value.
+    static func fitted(_ image: CIImage, to extent: CGRect) -> CIImage {
+        let from = image.extent
+        let transform = CGAffineTransform(translationX: -from.minX, y: -from.minY)
+            .concatenating(CGAffineTransform(scaleX: extent.width / from.width, y: extent.height / from.height))
+            .concatenating(CGAffineTransform(translationX: extent.minX, y: extent.minY))
+        return image.clampedToExtent().transformed(by: transform).cropped(to: extent)
     }
 
     /// The brightest value of the dark channel, as an infinite constant image so it can take part in
-    /// per-pixel arithmetic without leaving the GPU.
+    /// per-pixel arithmetic without leaving the GPU. Read on the reduced channel: stretching it over
+    /// the image adds no brighter value.
     static func airlight(of dark: CIImage) -> CIImage {
         let maximum = CIFilter.areaMaximum()
         maximum.inputImage = dark

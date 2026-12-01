@@ -943,13 +943,18 @@ public final class EditorModel {
         let scale = usesProxy ? sourceImage.proxyScale ?? 1 : 1
         let original = usesProxy ? sourceImage.proxy ?? sourceImage.image : sourceImage.image
         let source = usesProxy ? original : denoisedImage(of: sourceImage, for: recipe)
+        // A source decoded with noise reduction changes at every position of its sliders: only the
+        // decoded original and its proxy may have their retouched copy cached.
+        let sourceIsStable = source === sourceImage.image || source === sourceImage.proxy
         let shown: CIImage = if isShowingOriginal {
             original
         } else if isCropping {
             // The crop tool frames the straightened image: show it whole, the frame does the cropping.
-            RenderPipeline.apply(recipe, to: source, geometry: recipe.geometry?.withoutCrop, masks: maskImages, fills: retouchFills, luts: luts, scale: scale)
+            RenderPipeline.apply(recipe, to: source, geometry: recipe.geometry?.withoutCrop, masks: maskImages, fills: retouchFills, luts: luts, scale: scale,
+                                 imageIsStable: sourceIsStable)
         } else {
-            RenderPipeline.apply(recipe, to: source, geometry: recipe.geometry, masks: maskImages, fills: retouchFills, luts: luts, scale: scale)
+            RenderPipeline.apply(recipe, to: source, geometry: recipe.geometry, masks: maskImages, fills: retouchFills, luts: luts, scale: scale,
+                                 imageIsStable: sourceIsStable)
         }
         if usesProxy != showsProxy {
             showsProxy = usesProxy

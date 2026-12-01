@@ -3063,6 +3063,34 @@ Interface
         Suivant. À vérifier à l'écran : que `scrollTo` atteint bien une ligne rangée dans
         des `DisclosureGroup`, que les 100 ms laissées aux dépliages suffisent, et que le
         `ScrollViewReader` ne change rien au bord estompé sous la barre d'outils.
+- [x] Audit qualité et performance de tout le code (1/12/2026). Michaël : « Devrait-on lancer
+      un agent pour la qualité / performance du code sur le projet global ? ». L'agent
+      propose plutôt un audit découpé en six zones (rendu, éditeur, deux moitiés de
+      LibraryKit, bibliothèque et éditeur de l'appli), contre les règles d'AGENTS.md, chaque
+      constat revu par un second agent chargé de le réfuter ; Michaël valide (« Tu peux faire
+      au fur et à mesure, mais avec quelques uns en parallèle »). 68 constats, 62 retenus,
+      dont une vingtaine de défauts vérifiés. Puis : « Corriger les bugs et problèmes de
+      performance principaux, par groupes cohérents, un commit pour chaque. » Les constats de
+      performance non mesurés attendent un banc de mesure (proposé, pas commencé).
+      - Rendu : trois images dépendant des curseurs étaient mises en cache ou floutées sans
+        tenir les bords. L'image retouchée était marquée `insertingIntermediate(cache: true)`
+        même quand sa base était une image débruitée, nouvelle à chaque position de curseur ;
+        elle ne l'est plus que si l'appelant dit que l'image est la même d'un rendu à l'autre
+        (`RenderPipeline.apply(…, imageIsStable:)` : l'original décodé ou son proxy). Le canal
+        sombre du Dehaze était mis en cache à la taille de l'image de travail alors qu'il suit
+        la balance des blancs et l'exposition : il n'est plus gardé qu'à sa taille d'analyse
+        (512 px), l'airlight est lu sur cette petite image, et la réduction tient les bords
+        d'abord (clampedToExtent, échelle, recadrage). Mesuré sur 40 positions d'exposition
+        avec Dehaze, contexte Metal comme celui du canevas, Debug : sur 24 Mpx, empreinte de
+        1,2 à 5,8 Go avant contre 0,4 à 0,5 Go après, rendu médian de 31 à 6 ms (maximum de
+        147 à 19 ms) ; sur 6 Mpx (taille du proxy), 0,2 à 2,1 Go avant contre 0,17 à 0,21 Go
+        après, rendu de 6 à 3,4 ms. La netteté négative floutait sans tenir les bords et
+        laissait un liseré semi-transparent ; elle passe par `clampedToExtent()` comme
+        `LocalContrast`. Leçon : la règle « pas d'intermédiaire en cache pour une image par
+        position de curseur » vaut pour tout ce qui suit un curseur en amont, pas seulement
+        pour le débruitage ; un intermédiaire ne se met en cache qu'à petite taille ou sur
+        une image stable. Des tests le vérifient en lisant les nœuds `intermediate-cached` de
+        la description du graphe Core Image (pas une API : peut changer avec le système).
 - [ ] Extension d'édition pour Photos (`PHEditingExtension`) et extension de partage.
 - [ ] HDR (gain map, EDR sur écran compatible), vidéo courte peut‑être.
 - [ ] iCloud (si compte développeur), puis déclinaison iPad si le cœur reste portable.

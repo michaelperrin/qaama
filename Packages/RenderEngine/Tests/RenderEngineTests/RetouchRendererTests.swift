@@ -71,6 +71,19 @@ struct RetouchRendererTests {
         #expect(abs(color(of: healed, x: 50, y: 40).r - color(of: image, x: 100, y: 40).r) < 25)
     }
 
+    @Test func onlyAStableImageHasItsRetouchedCopyCached() throws {
+        // An image decoded per position of a noise reduction slider must not leave a full-size
+        // intermediate in the canvas's cache at every position (see `SourceImage.image(denoise:)`).
+        let image = try photo(squareAt: 40, 30)
+        let retouch = retouch(overSquareAt: 40, 30)
+        let fills = try [retouch.id: #require(RetouchRenderer.fill(retouch, in: image, context: context))]
+        var recipe = EditRecipe()
+        recipe.retouches = [retouch]
+        #expect(try cachedIntermediateExtents(in: RenderPipeline.apply(recipe, to: image, geometry: nil, fills: fills)).isEmpty)
+        let stable = RenderPipeline.apply(recipe, to: image, geometry: nil, fills: fills, imageIsStable: true)
+        #expect(try cachedIntermediateExtents(in: stable) == [image.extent])
+    }
+
     @Test func retouchesApplyBeforeTheGeometryAndFollowIt() throws {
         let image = try photo(squareAt: 40, 30)
         let retouch = retouch(overSquareAt: 40, 30)

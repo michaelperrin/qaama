@@ -119,6 +119,41 @@ struct RenderPipelineTests {
         #expect(RenderPipeline.apply(EditRecipe(adjustments: AdjustmentSet(sharpness: 1)), to: gray).extent == gray.extent)
     }
 
+    /// A 64×48 checkerboard of 4-pixel squares, opaque, drawn with CoreGraphics.
+    private func checkerboard() throws -> CIImage {
+        let width = 64, height = 48
+        let bitmap = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        bitmap.setFillColor(CGColor(red: 0.9, green: 0.9, blue: 0.9, alpha: 1))
+        bitmap.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        bitmap.setFillColor(CGColor(red: 0.2, green: 0.2, blue: 0.2, alpha: 1))
+        for row in 0 ..< height / 4 {
+            for column in 0 ..< width / 4 where (row + column).isMultiple(of: 2) {
+                bitmap.fill(CGRect(x: column * 4, y: row * 4, width: 4, height: 4))
+            }
+        }
+        return try CIImage(cgImage: #require(bitmap.makeImage()))
+    }
+
+    @Test func negativeSharpnessKeepsTheBordersOpaque() throws {
+        let image = try checkerboard()
+        let softened = RenderPipeline.apply(EditRecipe(adjustments: AdjustmentSet(sharpness: -1)), to: image)
+        var pixels = [UInt8](repeating: 0, count: 64 * 48 * 4)
+        context.render(softened, toBitmap: &pixels, rowBytes: 64 * 4, bounds: image.extent, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+        let borders = (0 ..< 64).flatMap { [($0, 0), ($0, 47)] } + (0 ..< 48).flatMap { [(0, $0), (63, $0)] }
+        #expect(borders.allSatisfy { x, y in pixels[(y * 64 + x) * 4 + 3] == 255 })
+    }
+
+    @Test func dehazeCachesOnlyItsReducedDarkChannel() throws {
+        // The dark channel follows white balance and exposure: one full-size cached intermediate
+        // per position of those sliders filled the cache (measured: 1.2 to 5.8 GB over forty).
+        let large = CIImage(color: CIColor(red: 0.5, green: 0.5, blue: 0.6)).cropped(to: CGRect(x: 0, y: 0, width: 3000, height: 2000))
+        let output = RenderPipeline.apply(EditRecipe(adjustments: AdjustmentSet(exposure: 0.3, dehaze: 0.6)), to: large)
+        let cached = try cachedIntermediateExtents(in: output)
+        #expect(!cached.isEmpty)
+        #expect(cached.allSatisfy { max($0.width, $0.height) <= Dehaze.analysisLongEdge })
+    }
+
     @Test func curvesLiftMidtonesAndRespectChannels() {
         var set = AdjustmentSet()
         var curves = Curves()

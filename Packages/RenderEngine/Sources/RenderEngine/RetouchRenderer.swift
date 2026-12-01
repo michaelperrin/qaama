@@ -34,11 +34,14 @@ public nonisolated enum RetouchRenderer {
     /// `image` with the fills of `retouches` laid over it, in order. Retouches without a fill yet
     /// are left out: the photo shows what was there until their fill is ready.
     ///
-    /// The result is marked as a cacheable intermediate, like the decoded original: the canvas
-    /// re-runs the adjustments on every slider move, not one blend per retouch.
-    public static func apply(_ retouches: [Retouch], fills: [UUID: CIImage], to image: CIImage) -> CIImage {
+    /// With `cache`, the result is marked as a cacheable intermediate, like the decoded original:
+    /// the canvas re-runs the adjustments on every slider move, not one blend per retouch. Pass it
+    /// only when `image` is the same from one render to the next (the decoded original or its
+    /// proxy): an image made per position of a noise reduction slider would add a full-size
+    /// intermediate to the cache at every position (see `SourceImage.image(denoise:)`).
+    public static func apply(_ retouches: [Retouch], fills: [UUID: CIImage], to image: CIImage, cache: Bool = false) -> CIImage {
         let retouched = retouches.reduce(image) { laying(fills[$1.id], over: $0) }
-        return retouched === image ? image : retouched.insertingIntermediate(cache: true)
+        return retouched === image || !cache ? retouched : retouched.insertingIntermediate(cache: true)
     }
 
     /// `image` itself when there is no fill, or an empty one.
