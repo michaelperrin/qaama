@@ -7,7 +7,7 @@ import RenderEngine
 
 /// Scenario 6: a full-size JPEG export through `ExportRenderer.export`, and `ImageExporter`
 /// called again and again as the previews and the saves for Photos do, against the same encode
-/// through one shared context (what the audit suggests: `ImageExporter` makes a context per call).
+/// through a context of the bench's own (`ImageExporter` keeps one since the audit: they match).
 enum ExportScenarios {
     static var all: [Scenario] {
         [Scenario("export") { try await run() }]
@@ -29,7 +29,7 @@ enum ExportScenarios {
         // A preview-sized image held in memory, so decoding is out of what is measured.
         let picture = try CIImage(cgImage: Fixtures.photo(width: 2048, height: 1365)).applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: 0.3])
         let perCall = try Bench.measure("export/image-exporter-2048", iterations: 20, warmup: 1,
-                                        detail: "ImageExporter.jpegData on a 2048x1365 image: a new CIContext per call")
+                                        detail: "ImageExporter.jpegData on a 2048x1365 image, through its kept CIContext")
         { _ in
             _ = try ImageExporter.jpegData(for: picture)
         }
@@ -37,7 +37,7 @@ enum ExportScenarios {
         let sRGB = CGColorSpace(name: CGColorSpace.sRGB)!
         let options: [CIImageRepresentationOption: Any] = [CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): 0.92]
         let reused = try Bench.measure("export/shared-context-2048", iterations: 20, warmup: 1,
-                                       detail: "the same encode through one CIContext kept between calls (comparison for the audit)")
+                                       detail: "the same encode through a CIContext of the bench (reference)")
         { _ in
             guard shared.jpegRepresentation(of: picture, colorSpace: sRGB, options: options) != nil else { throw BenchSetupError("No JPEG") }
         }

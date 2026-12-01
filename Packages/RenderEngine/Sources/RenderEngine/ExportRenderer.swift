@@ -122,9 +122,8 @@ public nonisolated enum ExportRenderer {
     /// 8-bit sRGB pixels through a `CGImageDestination` of the requested type. `metadata` is merged
     /// into the file's properties.
     public static func encode(_ image: CIImage, settings: ExportSettings, metadata: [CFString: Any]? = nil) throws -> Data {
-        let context = CIContext(options: [.cacheIntermediates: false])
         guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
-              let cgImage = context.createCGImage(image, from: image.extent.integral, format: .RGBA8, colorSpace: colorSpace)
+              let cgImage = ImageExporter.context.createCGImage(image, from: image.extent.integral, format: .RGBA8, colorSpace: colorSpace)
         else { throw ExportError.renderingFailed }
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(data, settings.format.type.identifier as CFString, 1, nil) else {

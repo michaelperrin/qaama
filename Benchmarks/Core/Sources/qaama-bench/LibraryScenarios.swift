@@ -214,8 +214,8 @@ enum LibraryScenarios {
         return [build, rows, sections]
     }
 
-    /// `ExifDate.date(from:offset:)` makes a `DateFormatter` per call; compared with one formatter
-    /// kept, which is what caching it would give.
+    /// `ExifDate.date(from:offset:)` (a `Date.ParseStrategy` since the audit), compared with a
+    /// `DateFormatter` kept per time zone, the other way to stop making one per call.
     static func exifDates() -> [BenchResult] {
         let strings: [String] = (0 ..< 10000).map { (index: Int) -> String in
             let parts: [CVarArg] = [10 + index % 16, 1 + index % 12, 1 + index % 28, index % 24, index % 60, (index * 7) % 60]
@@ -238,7 +238,7 @@ enum LibraryScenarios {
         formatter.timeZone = paris
         other.timeZone = .current
         let reused = Bench.measure("library/exif-date-10k-kept-formatters", iterations: 5, warmup: 1,
-                                   detail: "the same with a DateFormatter kept per time zone (comparison for the audit)")
+                                   detail: "the same with a DateFormatter kept per time zone (reference)")
         { _ in
             var count = 0
             for index in strings.indices where (offsets[index] == nil ? other : formatter).date(from: strings[index]) != nil {

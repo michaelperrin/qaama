@@ -3208,6 +3208,13 @@ Interface
         avec masque de couleur de 2,0 à 0,1 ms, une retouche de 707 à 141 ms (petite) et de
         3 347 à 726 ms (grande) ; Release inchangée. Ce qui reste d'une grande retouche
         (≈ 700 ms) est la recherche de `PatchFill` elle-même.
+      - Dates EXIF lues par `Date.ParseStrategy` au lieu d'un `DateFormatter` par appel :
+        10 000 dates de 2 186 à 45 ms (550 ms avec un formateur gardé par fuseau) ; plus
+        stricte, un 30 février ou « 24:00:00 » ne sont plus reportés au lendemain. Un seul
+        `CIContext` pour tous les encodages : JPEG de 2048 px de 16 à 3,6 ms, export 24 Mpx de
+        173 à 74 ms. Fusionner les deux encodeurs, essayé puis abandonné : l'encodeur JPEG de
+        Core Image est sept fois plus rapide qu'une CGImage passée par ImageIO (3,8 contre
+        27 ms).
 - [ ] Extension d'édition pour Photos (`PHEditingExtension`) et extension de partage.
 - [ ] HDR (gain map, EDR sur écran compatible), vidéo courte peut‑être.
 - [ ] iCloud (si compte développeur), puis déclinaison iPad si le cœur reste portable.
