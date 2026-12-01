@@ -79,6 +79,10 @@ site/             The website: a standalone Astro project (its own package.json)
 - A LUT is named in the recipe, never copied into it: the `.cube` files live in the app's
   library (`LUTLibrary`, Application Support), which every render reads by name. A recipe whose
   table is gone renders without it.
+- A command on the selection writes through `LibrarySource.write(_:)` (`AssetChange`: rating, flag,
+  keywords, capture date, location), never through the per-photo setters in a loop: Photos takes one
+  transaction for many photos and a folder one catalog write, where one per photo took seconds for
+  a few hundred (see `docs/PLAN.md`). A source with nothing to gain keeps the default, which loops.
 - Deleting and duplicating belong to the source (`LibrarySource.delete`, `duplicate`): a folder
   moves the image and its sidecar to the Trash (through `FileTrash`, a folder in tests) and
   copies them under the Finder's name for a copy, the sidecar under a new identifier; Photos

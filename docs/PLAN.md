@@ -3149,6 +3149,26 @@ Interface
         remplacé invalide aussi son aperçu, ce qui n'était pas le cas. Un aperçu impossible à
         écrire ne fait plus échouer l'enregistrement (la recette est écrite, la grille refait
         l'aperçu) ; `CacheError` est devenu `LocalizedError`.
+      - Écritures groupées (1/12/2026). Michaël, après avoir testé les corrections : « Pas
+        hyper rapide de mettre la note sur 524 photos mais acceptable ». Les journaux de son
+        essai : lecture de la sélection en 81 ms (la requête groupée du jour), mais 4,5 s pour
+        noter 573 photos et 3,5 s pour l'annuler, une transaction `performChanges` par photo
+        (6 à 8 ms chacune) et une notification de changement de Photos par transaction. Il
+        demande de le corriger et « à voir si le même principe est à appliquer pour d'autres
+        opérations appliquées à de nombreuses photos ». Les sources écrivent désormais une
+        sélection en une fois (`LibrarySource.write(_:)`, `AssetChange` : note, drapeau,
+        mots-clés, date, lieu) : Photos par transactions de 500 photos au plus, les mots-clés
+        actuels lus tous ensemble hors de l'acteur principal ; un dossier écrit tous les
+        sidecars hors de l'acteur principal puis les décisions en une transaction du catalogue
+        (une par photo faisait relire le dossier entier par l'observation) ; la carte passe à
+        chaque membre sa part. Les setters d'une photo passent par le même chemin, plus de code
+        en double. Mesuré sur un dossier de 500 photos, Debug : 6,8 s avant, 0,2 s après, grille
+        à jour en 0,9 s au lieu de 7,5 s. Photos non mesuré : relever « Wrote N changes in K
+        transactions » dans l'appli. Opérations sur beaucoup de photos laissées telles quelles :
+        la duplication Photos (une transaction par photo, rare sur une grande sélection),
+        l'import depuis un appareil (la copie des fichiers domine), le collage de réglages et les
+        rotations (le rendu de chaque photo domine), et la lecture des mots-clés actuels avant
+        un changement de mots-clés, une requête par photo dans `MetadataEditing`, à mesurer.
 - [ ] Extension d'édition pour Photos (`PHEditingExtension`) et extension de partage.
 - [ ] HDR (gain map, EDR sur écran compatible), vidéo courte peut‑être.
 - [ ] iCloud (si compte développeur), puis déclinaison iPad si le cœur reste portable.

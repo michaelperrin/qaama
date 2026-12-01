@@ -296,6 +296,26 @@ public final class CombinedLibrarySource: LibrarySource {
         try await source(of: asset).setLocation(location, for: asset)
     }
 
+    /// Each member writes its own photos in one call, so a member that writes in batches does so here too.
+    public func write(_ changes: [AssetChangeRequest]) async -> [Int: any Error] {
+        var failures: [Int: any Error] = [:]
+        var positions: [Int: [Int]] = [:]
+        for (index, request) in changes.enumerated() {
+            guard let owner = owner(of: request.asset.id) else {
+                failures[index] = LibrarySourceError.assetUnavailable
+                continue
+            }
+            positions[owner.index, default: []].append(index)
+        }
+        for (member, indices) in positions.sorted(by: { $0.key < $1.key }) {
+            let failed = await members[member].write(indices.map { changes[$0] })
+            for (position, error) in failed {
+                failures[indices[position]] = error
+            }
+        }
+        return failures
+    }
+
     public func originalLocation(for asset: LibraryAsset) -> OriginalLocation? {
         owner(of: asset.id)?.source.originalLocation(for: asset)
     }

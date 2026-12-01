@@ -17,18 +17,18 @@ public nonisolated enum LibraryDecision: Hashable, Sendable {
         case .keywords: "Keywords"
         }
     }
+
+    /// What the source writes for it.
+    var change: AssetChange {
+        switch self {
+        case let .rating(rating): .rating(rating)
+        case let .flag(flag): .flag(flag)
+        case let .keywords(keywords): .keywords(keywords)
+        }
+    }
 }
 
 public extension LibrarySource {
-    /// Writes a decision about a photo.
-    func apply(_ decision: LibraryDecision, to asset: LibraryAsset) async throws {
-        switch decision {
-        case let .rating(rating): try await setRating(rating, for: asset)
-        case let .flag(flag): try await setFlag(flag, for: asset)
-        case let .keywords(keywords): try await setKeywords(keywords, for: asset)
-        }
-    }
-
     /// The decision of the same kind in place for a photo, read from the source's current state:
     /// what to write back to undo `decision`.
     func current(_ decision: LibraryDecision, of asset: LibraryAsset) async -> LibraryDecision {
@@ -58,7 +58,7 @@ public nonisolated enum MetadataEditing {
     @discardableResult
     public static func setCaptureDates(_ dates: [(LibraryAsset, Date?)], in source: any LibrarySource, undoManager: UndoManager?) async throws -> Int {
         let count = try await write(dates, field: "Capture date", actionName: captureDateActionName, in: source, undoManager: undoManager,
-                                    current: { source.captureDate(for: $0) }, write: { try await source.setCaptureDate($0, for: $1) },
+                                    current: { source.captureDate(for: $0) }, change: { .captureDate($0) },
                                     again: { try await setCaptureDates($0, in: source, undoManager: nil) })
         logger.notice("Corrected the capture date of \(count) photos")
         return count
@@ -73,7 +73,7 @@ public nonisolated enum MetadataEditing {
                                     undoManager: UndoManager?, actionName: String = locationActionName) async throws -> Int
     {
         let count = try await write(locations, field: "Location", actionName: actionName, in: source, undoManager: undoManager,
-                                    current: { source.location(for: $0) }, write: { try await source.setLocation($0, for: $1) },
+                                    current: { source.location(for: $0) }, change: { .location($0) },
                                     again: { try await setLocations($0, in: source, undoManager: nil) })
         logger.notice("Assigned a location to \(count) photos")
         return count
@@ -101,25 +101,26 @@ public nonisolated enum MetadataEditing {
     }
 
     /// Writes a value per photo after recording the one in place, so the whole step can be undone;
-    /// `again` is what the undo calls with the recorded values, and the redo with the new ones.
+    /// `again` is what the undo calls with the recorded values, and the redo with the new ones. All the
+    /// photos go to the source in one `write`, which a large selection needs (see `LibrarySource.write`).
     @MainActor
     private static func write<Value: Sendable>(_ values: [(LibraryAsset, Value)], field: String, actionName: String, in source: any LibrarySource,
                                                undoManager: UndoManager?, current: @MainActor (LibraryAsset) -> Value,
-                                               write: @MainActor (Value, LibraryAsset) async throws -> Void,
+                                               change: (Value) -> AssetChange,
                                                again: @escaping @MainActor ([(LibraryAsset, Value)]) async throws -> Int) async throws -> Int
     {
+        let before = values.map { current($0.0) }
+        let failures = await source.write(values.map { AssetChangeRequest(asset: $0.0, change: change($0.1)) })
         var previous: [(LibraryAsset, Value)] = []
         var written: [(LibraryAsset, Value)] = []
         var firstError: (any Error)?
-        for (asset, value) in values {
-            let before = current(asset)
-            do {
-                try await write(value, asset)
-                previous.append((asset, before))
-                written.append((asset, value))
-            } catch {
+        for (index, (asset, value)) in values.enumerated() {
+            if let error = failures[index] {
                 firstError = firstError ?? error
                 logger.error("\(field, privacy: .public) of \(asset.id, privacy: .public) not written: \(error.localizedDescription, privacy: .public)")
+            } else {
+                previous.append((asset, before[index]))
+                written.append((asset, value))
             }
         }
         if let undoManager, !written.isEmpty {
@@ -132,7 +133,7 @@ public nonisolated enum MetadataEditing {
     }
 
     /// Writes a decision per photo, after recording the ones in place so the whole step can be undone;
-    /// the undo registers the redo the same way. Returns the number of photos updated. Photos that
+    /// the undo registers the redo the same way. All the photos go to the source in one `write`. Returns the number of photos updated. Photos that
     /// fail are logged and skipped; when none could be written, the first error is thrown.
     /// `applied` is told what an undo or a redo of the step wrote, for a view that keeps its own copy
     /// (the editor's keywords).
@@ -141,22 +142,25 @@ public nonisolated enum MetadataEditing {
     public static func apply(_ decisions: [(LibraryAsset, LibraryDecision)], in source: any LibrarySource, undoManager: UndoManager?,
                              applied: (@MainActor ([(LibraryAsset, LibraryDecision)]) -> Void)? = nil) async throws -> Int
     {
-        var previous: [(LibraryAsset, LibraryDecision)] = []
-        var written: [(LibraryAsset, LibraryDecision)] = []
-        var firstError: (any Error)?
+        var pending: [(asset: LibraryAsset, decision: LibraryDecision, before: LibraryDecision)] = []
         for (asset, decision) in decisions {
             let before = await source.current(decision, of: asset)
             // Already so: nothing to write, and nothing to undo.
-            if before == decision {
-                continue
+            if before != decision {
+                pending.append((asset, decision, before))
             }
-            do {
-                try await source.apply(decision, to: asset)
-                previous.append((asset, before))
-                written.append((asset, decision))
-            } catch {
+        }
+        let failures = await source.write(pending.map { AssetChangeRequest(asset: $0.asset, change: $0.decision.change) })
+        var previous: [(LibraryAsset, LibraryDecision)] = []
+        var written: [(LibraryAsset, LibraryDecision)] = []
+        var firstError: (any Error)?
+        for (index, item) in pending.enumerated() {
+            if let error = failures[index] {
                 firstError = firstError ?? error
-                logger.error("\(decision.actionName, privacy: .public) of \(asset.id, privacy: .public) not written: \(error.localizedDescription, privacy: .public)")
+                logger.error("\(item.decision.actionName, privacy: .public) of \(item.asset.id, privacy: .public) not written: \(error.localizedDescription, privacy: .public)")
+            } else {
+                previous.append((item.asset, item.before))
+                written.append((item.asset, item.decision))
             }
         }
         if let undoManager, let actionName = written.first?.1.actionName {

@@ -67,6 +67,10 @@ public protocol LibrarySource: AnyObject, Observable {
     /// what the file says removes the correction where the source keeps one apart from the file
     /// (folders), so writing back the location read before undoes a change exactly.
     func setLocation(_ location: GeoCoordinate?, for asset: LibraryAsset) async throws
+    /// Writes many changes, as few transactions as the source allows, and returns the error of each
+    /// one that failed, keyed by its position in `changes`; the others are written. What commands on
+    /// the selection go through. By default, the setters one photo after the other.
+    func write(_ changes: [AssetChangeRequest]) async -> [Int: any Error]
     /// What the photo's own file says of where it was taken, when the source holds a location of its
     /// own over it (`.originalLocation`); nil when it holds none, or keeps no other (Photos): there
     /// is then nothing to go back to.
@@ -259,6 +263,18 @@ public extension LibrarySource {
 
     func setLocation(_: GeoCoordinate?, for _: LibraryAsset) async throws {
         throw LibrarySourceError.unsupported(.location)
+    }
+
+    func write(_ changes: [AssetChangeRequest]) async -> [Int: any Error] {
+        var failures: [Int: any Error] = [:]
+        for (index, request) in changes.enumerated() {
+            do {
+                try await writeOne(request.change, to: request.asset)
+            } catch {
+                failures[index] = error
+            }
+        }
+        return failures
     }
 
     func originalLocation(for _: LibraryAsset) -> OriginalLocation? {

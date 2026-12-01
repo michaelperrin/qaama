@@ -306,26 +306,15 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
     // MARK: - Decisions (sidecar first, catalog second)
 
     public func setRating(_ rating: Int, for asset: LibraryAsset) async throws {
-        try await updateSidecar(for: asset) { sidecar, item in
-            sidecar.rating = rating
-            item.rating = sidecar.rating
-        }
-        logger.notice("Rated \(asset.id, privacy: .public) with \(rating) stars")
+        try await writeBatched(.rating(rating), to: asset)
     }
 
     public func setFlag(_ flag: ItemFlag, for asset: LibraryAsset) async throws {
-        try await updateSidecar(for: asset) { sidecar, item in
-            sidecar.flag = flag
-            item.flag = flag
-        }
+        try await writeBatched(.flag(flag), to: asset)
     }
 
     public func setKeywords(_ keywords: [String], for asset: LibraryAsset) async throws {
-        let cleaned = keywords.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        try await updateSidecar(for: asset) { sidecar, item in
-            sidecar.keywords = cleaned
-            item.keywords = cleaned
-        }
+        try await writeBatched(.keywords(keywords), to: asset)
     }
 
     public func captureDate(for asset: LibraryAsset) -> Date? {
@@ -333,30 +322,114 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
         return itemsByID[uuid]?.effectiveCaptureDate
     }
 
-    /// The correction goes into the sidecar; the image keeps its header. A date equal to the header's
-    /// is no correction at all, so undoing one leaves no trace of it.
+    /// The correction goes into the sidecar; the image keeps its header (see `apply(_:to:item:)`).
     public func setCaptureDate(_ date: Date?, for asset: LibraryAsset) async throws {
-        try await updateSidecar(for: asset) { sidecar, item in
+        try await writeBatched(.captureDate(date), to: asset)
+    }
+
+    /// The position goes into the sidecar; the image keeps its header (see `apply(_:to:item:)`).
+    public func setLocation(_ location: GeoCoordinate?, for asset: LibraryAsset) async throws {
+        try await writeBatched(.location(location), to: asset)
+    }
+
+    /// Every sidecar is read and written off the main actor in one go, then the decisions of all the
+    /// photos are saved in one catalog transaction: written one by one, each save had the catalog's
+    /// observation read the folder again (measured: 500 ratings in 7.2 s in Debug).
+    public func write(_ changes: [AssetChangeRequest]) async -> [Int: any Error] {
+        await sidecarWrites.acquire()
+        defer { sidecarWrites.release() }
+        let clock = ContinuousClock()
+        let start = clock.now
+        var failures: [Int: any Error] = [:]
+        var jobs: [SidecarJob] = []
+        for (index, request) in changes.enumerated() {
+            guard let uuid = UUID(uuidString: request.asset.id), let item = itemsByID[uuid], let url = fileURL(for: request.asset) else {
+                failures[index] = LibrarySourceError.assetUnavailable
+                continue
+            }
+            jobs.append(SidecarJob(index: index, item: item, url: url, change: request.change))
+        }
+        let results = await Task.detached { Self.writeSidecars(jobs) }.value
+        var updated: [UUID: CatalogItem] = [:]
+        var written: [Int] = []
+        for (job, result) in zip(jobs, results) {
+            switch result {
+            case let .success(item):
+                updated[item.id] = item
+                written.append(job.index)
+            case let .failure(error):
+                failures[job.index] = LibrarySourceError.editingFailed(error.localizedDescription)
+            }
+        }
+        do {
+            try await store.saveDecisions(of: Array(updated.values))
+            itemsByID.merge(updated) { _, new in new }
+        } catch {
+            // The sidecars are written, and they win: the next scan brings the catalog back in line.
+            written.forEach { failures[$0] = error }
+        }
+        logger.notice("Wrote \(written.count) changes to sidecars, \(failures.count) failed, in \((clock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
+        return failures
+    }
+
+    /// A change to write into the sidecar of one image, with the catalog item it is mirrored into.
+    private nonisolated struct SidecarJob: Sendable {
+        var index: Int
+        var item: CatalogItem
+        var url: URL
+        var change: AssetChange
+    }
+
+    /// Reads each sidecar (or starts one carrying the item's identifier), applies its change to it and
+    /// to the item, writes it, and gives the item with the sidecar's new date. Changes to the same
+    /// photo build on each other, in order.
+    private nonisolated static func writeSidecars(_ jobs: [SidecarJob]) -> [Result<CatalogItem, any Error>] {
+        var latest: [UUID: CatalogItem] = [:]
+        return jobs.map { job in
+            var item = latest[job.item.id] ?? job.item
+            // An unreadable sidecar (older format) is replaced rather than migrated.
+            var sidecar = (try? Sidecar.read(forImageAt: job.url)) ?? Sidecar(id: item.id)
+            apply(job.change, to: &sidecar, item: &item)
+            item.recipeDigest = sidecar.recipeDigest
+            do {
+                // The sidecar's own date is what the indexer compares against.
+                item.sidecarModified = try write(sidecar, forImageAt: job.url)
+                latest[item.id] = item
+                return .success(item)
+            } catch {
+                return .failure(error)
+            }
+        }
+    }
+
+    /// What a change makes of the sidecar and of the catalog item that mirrors it. A capture date
+    /// equal to the header's, or a position the header already gives (to a meter or so), is no
+    /// correction at all, so undoing one leaves no trace of it; a nil location says the photo has
+    /// none even when its header has one.
+    private nonisolated static func apply(_ change: AssetChange, to sidecar: inout Sidecar, item: inout CatalogItem) {
+        switch change {
+        case let .rating(rating):
+            sidecar.rating = rating
+            item.rating = sidecar.rating
+        case let .flag(flag):
+            sidecar.flag = flag
+            item.flag = flag
+        case let .keywords(keywords):
+            let cleaned = keywords.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            sidecar.keywords = cleaned
+            item.keywords = cleaned
+        case let .captureDate(date):
             var correction = date
             if let date, let own = item.captureDate, abs(date.timeIntervalSince(own)) < 1 {
                 correction = nil
             }
             sidecar.captureDate = correction
             item.captureDateOverride = sidecar.captureDate
-        }
-        logger.notice("Capture date of \(asset.id, privacy: .public) \(date == nil ? "back to the file's" : "corrected", privacy: .public)")
-    }
-
-    /// The position goes into the sidecar; the image keeps its header. Nil says the photo has no
-    /// location even when its header has one. What the header says already (to a meter or so) is no
-    /// correction at all, so undoing one leaves no trace of it.
-    public func setLocation(_ location: GeoCoordinate?, for asset: LibraryAsset) async throws {
-        try await updateSidecar(for: asset) { sidecar, item in
+        case let .location(location):
             let correction = LocationCorrection.between(file: item.location, location: location)
             sidecar.location = correction
             item.locationCorrection = correction
         }
-        logger.notice("Location of \(asset.id, privacy: .public) \(location == nil ? "removed" : "set", privacy: .public)")
     }
 
     public func originalLocation(for asset: LibraryAsset) -> OriginalLocation? {

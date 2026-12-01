@@ -470,6 +470,36 @@ struct FolderLibrarySourceTests {
         #expect(listed.rating == 4 && listed.flag == .picked && listed.keywords == ["lapland"])
     }
 
+    @Test func manyChangesAreWrittenAtOnceAndBuildOnEachOther() async throws {
+        let root = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = try makeSource(root: root)
+        await source.load()
+        await wait { source.assets.count == 2 && !source.isScanning }
+        let (first, second) = (source.assets[0], source.assets[1])
+        let gone = LibraryAsset(id: UUID().uuidString, pixelWidth: 1, pixelHeight: 1, creationDate: nil, isFavorite: false)
+
+        let failures = await source.write([
+            AssetChangeRequest(asset: first, change: .rating(5)),
+            AssetChangeRequest(asset: gone, change: .rating(2)),
+            AssetChangeRequest(asset: second, change: .flag(.rejected)),
+            AssetChangeRequest(asset: first, change: .keywords(["aurora"])),
+        ])
+
+        #expect(Set(failures.keys) == [1])
+        for asset in [first, second] {
+            let image = try #require(source.fileURL(for: asset))
+            let sidecar = try #require(try Sidecar.read(forImageAt: image))
+            #expect(asset.id == first.id
+                ? sidecar.rating == 5 && sidecar.keywords == ["aurora"]
+                : sidecar.flag == .rejected)
+        }
+        await wait { source.asset(id: first.id)?.keywords == ["aurora"] && source.asset(id: second.id)?.flag == .rejected }
+        let listed = try #require(source.asset(id: first.id))
+        #expect(listed.rating == 5 && listed.keywords == ["aurora"])
+        #expect(source.asset(id: second.id)?.flag == .rejected)
+    }
+
     @Test func flagsAndKeywordsRoundTripThroughTheSidecar() async throws {
         let root = try makeFolder()
         defer { try? FileManager.default.removeItem(at: root) }

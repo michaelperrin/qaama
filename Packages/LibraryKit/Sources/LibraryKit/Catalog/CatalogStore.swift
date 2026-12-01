@@ -93,6 +93,16 @@ public final nonisolated class CatalogStore: Sendable {
         try await writer.write { db in try item.update(db, columns: CatalogItem.decisionColumns) }
     }
 
+    /// The same for many items, in one transaction: observers of the catalog hear of it once.
+    public func saveDecisions(of items: [CatalogItem]) async throws {
+        guard !items.isEmpty else { return }
+        try await writer.write { db in
+            for item in items {
+                try item.update(db, columns: CatalogItem.decisionColumns)
+            }
+        }
+    }
+
     /// Writes what the listing phase found (`FolderIndexer`): the file columns of every item, and the
     /// decisions of those whose sidecar it read, `decisionsRead` giving the sidecar date the catalog
     /// held when the scan decided to read it. Decisions written since (that date moved on) are newer

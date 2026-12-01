@@ -275,17 +275,10 @@ public final class PhotosLibrarySource: LibrarySource {
         }
     }
 
-    /// Sets the star rating (0 to 5) of a photo, stored natively by Photos (macOS 27).
-    /// The list is refreshed through the change observer once Photos commits the change.
+    /// Sets the star rating (0 to 5) of a photo, stored natively by Photos (macOS 27). The list is
+    /// refreshed through the change observer once Photos commits the change.
     public func setRating(_ rating: Int, for asset: LibraryAsset) async throws {
-        guard let phAsset = phAsset(for: asset.id),
-              let value = PHAsset.Rating(rawValue: min(max(rating, 0), 5)) else { return }
-        // PhotoKit runs the change block on its own queue, so it must not inherit the main-actor isolation
-        // this module defaults to. PHAsset is an immutable, Sendable snapshot and is safe to hand over.
-        try await PHPhotoLibrary.shared().performChanges { @Sendable in
-            PHAssetChangeRequest(for: phAsset).rating = value
-        }
-        logger.notice("Rated \(asset.id, privacy: .public) with \(rating) stars")
+        try await writeBatched(.rating(rating), to: asset)
     }
 
     public func captureDate(for asset: LibraryAsset) -> Date? {
@@ -296,29 +289,121 @@ public final class PhotosLibrarySource: LibrarySource {
     /// does; the list is refreshed through the change observer. Photos has no "back to the file's date":
     /// a nil date is refused.
     public func setCaptureDate(_ date: Date?, for asset: LibraryAsset) async throws {
-        guard let phAsset = phAsset(for: asset.id) else { throw LibrarySourceError.assetUnavailable }
-        guard let date else { throw LibrarySourceError.editingFailed("Photos needs a date") }
-        try await PHPhotoLibrary.shared().performChanges { @Sendable in
-            PHAssetChangeRequest(for: phAsset).creationDate = date
-        }
-        // The change observer drops it too, but only once Photos has told: a batch reads it before.
-        materialized[asset.id] = nil
-        logger.notice("Capture date of \(asset.id, privacy: .public) corrected")
+        try await writeBatched(.captureDate(date), to: asset)
     }
 
     /// Photos keeps the position in its database, apart from the original, as its own Assign Location
     /// does; the list and the map are refreshed through the change observer and the index. Nil removes
     /// the position: Photos keeps no other to go back to.
     public func setLocation(_ location: GeoCoordinate?, for asset: LibraryAsset) async throws {
-        guard let phAsset = phAsset(for: asset.id) else { throw LibrarySourceError.assetUnavailable }
-        let place = location.map { CLLocation(latitude: $0.latitude, longitude: $0.longitude) }
-        // CLLocation is immutable and Sendable: it can go to PhotoKit's queue with the asset.
-        try await PHPhotoLibrary.shared().performChanges { @Sendable in
-            PHAssetChangeRequest(for: phAsset).location = place
+        try await writeBatched(.location(location), to: asset)
+    }
+
+    /// One transaction for many photos: Photos takes some 7 ms per transaction and tells the change
+    /// observer of each (measured: 573 ratings one by one in 4.5 s). Transactions hold a few hundred
+    /// photos each, so a failure costs no more than that many, and the observer hears of them as they
+    /// go. Keywords are read for all photos at once, off the main actor, to know what to add and remove.
+    public func write(_ changes: [AssetChangeRequest]) async -> [Int: any Error] {
+        let clock = ContinuousClock()
+        let start = clock.now
+        let found = Dictionary(phAssets(for: changes.map(\.asset.id)).map { ($0.localIdentifier, $0) }) { first, _ in first }
+        var failures: [Int: any Error] = [:]
+        var edits: [(index: Int, edit: PhotoEdit)] = []
+        var keywordRequests: [(index: Int, asset: PHAsset, wanted: [String])] = []
+        for (index, request) in changes.enumerated() {
+            guard let phAsset = found[request.asset.id] else {
+                failures[index] = LibrarySourceError.assetUnavailable
+                continue
+            }
+            switch request.change {
+            case let .rating(rating):
+                guard let value = PHAsset.Rating(rawValue: min(max(rating, 0), 5)) else {
+                    failures[index] = LibrarySourceError.editingFailed("No such rating")
+                    continue
+                }
+                edits.append((index, PhotoEdit(asset: phAsset, kind: .rating(value))))
+            case .flag:
+                failures[index] = LibrarySourceError.unsupported(.flag)
+            case let .keywords(keywords):
+                keywordRequests.append((index, phAsset, keywords))
+            case let .captureDate(date):
+                guard let date else {
+                    failures[index] = LibrarySourceError.editingFailed("Photos needs a date")
+                    continue
+                }
+                edits.append((index, PhotoEdit(asset: phAsset, kind: .captureDate(date))))
+            case let .location(location):
+                let place = location.map { CLLocation(latitude: $0.latitude, longitude: $0.longitude) }
+                edits.append((index, PhotoEdit(asset: phAsset, kind: .location(place))))
+            }
         }
-        // As for the date: read again on the next access, not once Photos has told.
-        materialized[asset.id] = nil
-        logger.notice("Location of \(asset.id, privacy: .public) \(location == nil ? "removed" : "set", privacy: .public)")
+        if !keywordRequests.isEmpty {
+            let assets = keywordRequests.map(\.asset)
+            let current = await Task.detached { assets.map { Set($0.extendedMetadata.keywords) } }.value
+            for (request, current) in zip(keywordRequests, current) {
+                let wanted = Set(request.wanted)
+                let added = wanted.subtracting(current)
+                let removed = current.subtracting(wanted)
+                guard !added.isEmpty || !removed.isEmpty else { continue }
+                edits.append((request.index, PhotoEdit(asset: request.asset, kind: .keywords(added: Array(added), removed: Array(removed)))))
+            }
+        }
+        var transactions = 0
+        for chunk in stride(from: 0, to: edits.count, by: Self.photosPerTransaction).map({ Array(edits[$0 ..< min($0 + Self.photosPerTransaction, edits.count)]) }) {
+            let batch = chunk.map(\.edit)
+            do {
+                try await PHPhotoLibrary.shared().performChanges { @Sendable in
+                    batch.forEach { $0.perform() }
+                }
+            } catch {
+                chunk.forEach { failures[$0.index] = error }
+            }
+            transactions += 1
+        }
+        // The observer drops them too, but only once Photos has told: a command that follows reads them before.
+        for edit in edits.map(\.edit) where edit.changesListedValues {
+            materialized[edit.asset.localIdentifier] = nil
+        }
+        logger.notice("Wrote \(edits.count) changes in \(transactions) transactions, \(failures.count) failed, in \((clock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
+        return failures
+    }
+
+    /// How many photos one Photos transaction changes at most.
+    private static let photosPerTransaction = 500
+
+    /// A change to one photo of Photos, as a change request performs it on PhotoKit's queue. PHAsset is an
+    /// immutable, Sendable snapshot, and CLLocation is immutable and Sendable: both are safe to hand over.
+    private nonisolated struct PhotoEdit: Sendable {
+        enum Kind: Sendable {
+            case rating(PHAsset.Rating)
+            case keywords(added: [String], removed: [String])
+            case captureDate(Date)
+            case location(CLLocation?)
+        }
+
+        var asset: PHAsset
+        var kind: Kind
+
+        /// The date and the place are read from the asset the cache holds; it must be read again.
+        var changesListedValues: Bool {
+            switch kind {
+            case .captureDate, .location: true
+            case .rating, .keywords: false
+            }
+        }
+
+        /// Only inside a `performChanges` block.
+        func perform() {
+            let request = PHAssetChangeRequest(for: asset)
+            switch kind {
+            case let .rating(rating): request.rating = rating
+            case let .keywords(added, removed):
+                added.forEach { request.addKeyword($0) }
+                removed.forEach { request.removeKeyword($0) }
+            case let .captureDate(date): request.creationDate = date
+            case let .location(place): request.location = place
+            }
+        }
     }
 
     /// Photos stores a RAW + JPEG pair as one asset with two resources. Listing them costs one request per
@@ -474,18 +559,7 @@ public final class PhotosLibrarySource: LibrarySource {
     }
 
     public func setKeywords(_ keywords: [String], for asset: LibraryAsset) async throws {
-        guard let phAsset = phAsset(for: asset.id) else { throw LibrarySourceError.assetUnavailable }
-        let current = await Set(self.keywords(for: asset))
-        let wanted = Set(keywords)
-        let added = wanted.subtracting(current)
-        let removed = current.subtracting(wanted)
-        guard !added.isEmpty || !removed.isEmpty else { return }
-        try await PHPhotoLibrary.shared().performChanges { @Sendable in
-            let request = PHAssetChangeRequest(for: phAsset)
-            added.forEach { request.addKeyword($0) }
-            removed.forEach { request.removeKeyword($0) }
-        }
-        logger.notice("Keywords of \(asset.id, privacy: .public): +\(added.count) -\(removed.count)")
+        try await writeBatched(.keywords(keywords), to: asset)
     }
 
     public func hasAlbums(for _: LibraryAsset) -> Bool {
@@ -1086,6 +1160,14 @@ public final class PhotosLibrarySource: LibrarySource {
     public func unorderedAssets(withIDs ids: some Collection<LibraryAsset.ID>) -> [LibraryAsset] {
         // Register the caller's dependency on the library: the cache below is not observed.
         _ = libraryVersion
+        let found = phAssets(for: ids)
+        let snapshot = listedSnapshot
+        return found.map { Self.makeAsset($0, snapshot) }
+    }
+
+    /// The PHAssets behind identifiers, in their order and each once; unknown ones are left out. Those
+    /// no earlier lookup cached are fetched in a single request.
+    private func phAssets(for ids: some Collection<LibraryAsset.ID>) -> [PHAsset] {
         let clock = ContinuousClock()
         let start = clock.now
         var fetchedCount = 0
@@ -1097,12 +1179,10 @@ public final class PhotosLibrarySource: LibrarySource {
             }
             return fetched
         }
-        let snapshot = listedSnapshot
-        let assets = found.map { Self.makeAsset($0, snapshot) }
         if fetchedCount > 0 {
             logger.notice("Looked up \(ids.count) photos, \(fetchedCount) fetched at once, in \((clock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
         }
-        return assets
+        return found
     }
 
     /// The PHAsset behind an identifier: from an earlier lookup (the thumbnail of a row shown, a
