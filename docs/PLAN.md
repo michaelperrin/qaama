@@ -3201,13 +3201,17 @@ Interface
         autres gains que tu proposes, même s'ils ne sont pas majeurs, si ce sont des quick wins
         tu peux. » Boucles par couleur et par pixel optimisées en Debug aussi : le cube du
         mélangeur (33³) et celui des masques de couleur (17³) se construisent dans une petite
-        cible `ColorGrid` compilée en `-O` (avec sa propre copie des formules d'EditModel,
-        vérifiée couleur par couleur par un test), le cube du masque de couleur est mis en cache
+        cible `ColorGrid` compilée en `-O`, le cube du masque de couleur est mis en cache
         par plage, et les copies autour de `PatchFill` passent dans HealingFill (`FillPixels`).
         Debug : un cran du mélangeur de 21,4 à 1,3 ms, un rendu TSL de 27 à 3,5 ms, un curseur
         avec masque de couleur de 2,0 à 0,1 ms, une retouche de 707 à 141 ms (petite) et de
         3 347 à 726 ms (grande) ; Release inchangée. Ce qui reste d'une grande retouche
         (≈ 700 ms) est la recherche de `PatchFill` elle-même.
+        `ColorGrid` gardait d'abord sa propre copie des formules d'EditModel ; à la demande de
+        Michaël (« supprime la duplication de ColorGrid »), EditModel est désormais compilé en
+        `-O` en Debug lui aussi (données et formules seulement) et `ColorGrid` appelle
+        `HSL.Evaluator` et `ColorRange.weight` : même vitesse (cran du mélangeur 1,4 ms en
+        Debug), plus de copie.
       - Dates EXIF lues par `Date.ParseStrategy` au lieu d'un `DateFormatter` par appel :
         10 000 dates de 2 186 à 45 ms (550 ms avec un formateur gardé par fuseau) ; plus
         stricte, un 30 février ou « 24:00:00 » ne sont plus reportés au lendemain. Un seul

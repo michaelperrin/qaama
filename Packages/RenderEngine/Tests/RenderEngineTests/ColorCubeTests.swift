@@ -3,8 +3,8 @@ import Foundation
 @testable import RenderEngine
 import Testing
 
-/// The tables of `ColorGrid` (an optimized target with its own copy of the formulas) against the
-/// same tables built from EditModel's formulas, color by color.
+/// The tables of `ColorGrid` (an optimized target running EditModel's formulas over the grid)
+/// against the same tables built through the generic `ColorCube.data(transform:)`, color by color.
 struct ColorCubeTests {
     /// Settings that exercise every branch: several ranges at once, both ends of each slider,
     /// shifts that wrap the hue around 0 and 360, a range set to zero but kept in the values.
