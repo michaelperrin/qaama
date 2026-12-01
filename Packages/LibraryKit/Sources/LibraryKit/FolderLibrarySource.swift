@@ -172,8 +172,11 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
         observation = Task { [weak self] in
             do {
                 for try await items in stream {
-                    guard let self else { return }
-                    apply(items)
+                    guard let query = self?.query else { return }
+                    let listing = await FolderDelivery.make(items, query: query)
+                    // A query of the catalog changed meanwhile: its own observation answers.
+                    guard let self, !Task.isCancelled else { return }
+                    apply(listing)
                     if listedFolderPath != path {
                         listedFolderPath = path
                     }
@@ -223,31 +226,29 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
     }
 
     private func apply(_ all: [CatalogItem]) {
-        delivered = all
-        itemsByID = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
-        // The map shows the photos whatever group of it is open, but never those outside the
-        // photos this view is about (an import's).
-        let located = all.compactMap { item -> LocatedAsset? in
-            if let fixed = query.fixedAssetIDs, !fixed.contains(item.id.uuidString) {
-                return nil
-            }
-            return item.effectiveLocation.map { LocatedAsset(id: item.id.uuidString, coordinate: $0, captureDate: item.effectiveCaptureDate) }
+        apply(FolderDelivery(all, query: query))
+    }
+
+    /// Shows a listing; one made for an earlier query (a group of the map picked while it was
+    /// being made) is made again for the current one.
+    private func apply(_ listing: FolderDelivery) {
+        guard listing.query == query else {
+            apply(listing.all)
+            return
         }
-        if located != placed {
-            placed = located
+        delivered = listing.all
+        itemsByID = listing.itemsByID
+        if listing.located != placed {
+            placed = listing.located
             placesVersion += 1
         }
-        let items = query.scopedAssetIDs.map { only in all.filter { only.contains($0.id.uuidString) } } ?? all
-        rowsByID = Dictionary(uniqueKeysWithValues: items.enumerated().map { ($0.element.id, $0.offset) })
-        let byModification = query.sort == .modificationDate
-        listedDates = items.map { byModification ? $0.sidecarModified ?? $0.contentModified : $0.effectiveCaptureDate }
-        assets = AssetCollection(items.map(LibraryAsset.init))
-        // The items are in memory: a pass over their dates takes a few milliseconds for a large folder.
-        let timeline = query.sort == .captureDate ? DateTimeline(dates: items.lazy.map(\.effectiveCaptureDate)) : nil
-        if timeline != self.timeline {
-            self.timeline = timeline
+        rowsByID = listing.rowsByID
+        listedDates = listing.listedDates
+        assets = AssetCollection(listing.assets)
+        if listing.timeline != timeline {
+            timeline = listing.timeline
         }
-        prioritized.subtract(items.filter { !$0.needsMetadata }.map(\.id))
+        prioritized = prioritized.filter { listing.itemsByID[$0]?.needsMetadata ?? true }
     }
 
     public func asset(id: LibraryAsset.ID) -> LibraryAsset? {
@@ -693,6 +694,46 @@ private nonisolated extension LibraryQuery {
         query.onlyAssetIDs = nil
         query.fixedAssetIDs = nil
         return query
+    }
+}
+
+/// What a delivery of the catalog becomes for the grid and the map, for one query. Made off the
+/// main actor: for 5,000 photos it takes 11 ms in Release and 30 to 90 ms in Debug, at every
+/// delivery (each batch of headers read, each decision written).
+private nonisolated struct FolderDelivery: Sendable {
+    /// The query it was made for, the sort and the scopes of `assets`.
+    let query: LibraryQuery
+    /// What the catalog delivered, whatever group of the map `assets` is cut down to.
+    let all: [CatalogItem]
+    let itemsByID: [UUID: CatalogItem]
+    let located: [LocatedAsset]
+    let rowsByID: [UUID: Int]
+    let listedDates: [Date?]
+    let assets: [LibraryAsset]
+    let timeline: DateTimeline?
+
+    @concurrent static func make(_ all: [CatalogItem], query: LibraryQuery) async -> FolderDelivery {
+        FolderDelivery(all, query: query)
+    }
+
+    init(_ all: [CatalogItem], query: LibraryQuery) {
+        self.query = query
+        self.all = all
+        itemsByID = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
+        // The map shows the photos whatever group of it is open, but never those outside the
+        // photos this view is about (an import's).
+        located = all.compactMap { item -> LocatedAsset? in
+            if let fixed = query.fixedAssetIDs, !fixed.contains(item.id.uuidString) {
+                return nil
+            }
+            return item.effectiveLocation.map { LocatedAsset(id: item.id.uuidString, coordinate: $0, captureDate: item.effectiveCaptureDate) }
+        }
+        let items = query.scopedAssetIDs.map { only in all.filter { only.contains($0.id.uuidString) } } ?? all
+        rowsByID = Dictionary(uniqueKeysWithValues: items.enumerated().map { ($0.element.id, $0.offset) })
+        let byModification = query.sort == .modificationDate
+        listedDates = items.map { byModification ? $0.sidecarModified ?? $0.contentModified : $0.effectiveCaptureDate }
+        assets = items.map(LibraryAsset.init)
+        timeline = query.sort == .captureDate ? DateTimeline(dates: items.lazy.map(\.effectiveCaptureDate)) : nil
     }
 }
 

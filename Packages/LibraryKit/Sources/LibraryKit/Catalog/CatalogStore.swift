@@ -389,18 +389,37 @@ public final nonisolated class CatalogStore: Sendable {
         }
     }
 
-    /// Emits the items of a folder matching `query` (current first, then after every change) until the
-    /// consumer stops.
+    /// Emits the items of a folder matching `query` (current first, then after every change that
+    /// alters them) until the consumer stops.
+    ///
+    /// The listing is read again beside the writer, never on it: the statement of a query always
+    /// reads the same columns of `item`, a constant region, so GRDB fetches on a reader of the
+    /// pool while the next write goes ahead (one read of 5,000 items takes 60 to 110 ms, which every
+    /// write used to wait for). Writes made during a read are gathered into one more read, and a
+    /// consumer busy with a listing only gets the latest one, not each in between. An in-memory
+    /// catalog (a queue) delivers the same values, reading on its writer.
     public func observeItems(inFolder folderID: UUID, query: LibraryQuery = .default) -> AsyncThrowingStream<[CatalogItem], Error> {
+        observeItems(inFolder: folderID, query: query, beforeEachFetch: nil)
+    }
+
+    /// The same, calling `beforeEachFetch` on the queue that fetches, before each fetch: for tests
+    /// that hold a fetch back.
+    func observeItems(inFolder folderID: UUID, query: LibraryQuery,
+                      beforeEachFetch: (@Sendable () -> Void)?) -> AsyncThrowingStream<[CatalogItem], Error>
+    {
         let statement = Self.statement(folderID: folderID, query: query)
-        let observation = ValueObservation.tracking { db in
-            try Self.refined(CatalogItem.fetchAll(db, sql: statement.sql, arguments: statement.arguments), for: query)
+        let observation = ValueObservation.trackingConstantRegion { db in
+            beforeEachFetch?()
+            return try Self.refined(CatalogItem.fetchAll(db, sql: statement.sql, arguments: statement.arguments), for: query)
         }
+        // Any write to `item` reads the listing again, one in another folder or one that changed
+        // nothing too: what comes out the same isn't delivered.
+        .removeDuplicates()
         let writer = writer
-        return AsyncThrowingStream { continuation in
+        return AsyncThrowingStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
             let task = Task {
                 do {
-                    for try await items in observation.values(in: writer) {
+                    for try await items in observation.values(in: writer, bufferingPolicy: .bufferingNewest(1)) {
                         continuation.yield(items)
                     }
                     continuation.finish()

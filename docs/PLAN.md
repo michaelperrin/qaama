@@ -3233,6 +3233,21 @@ Interface
         `NSSharingServicePicker` et ne fait les éléments qu'au clic, c'est-à-dire contourner le
         composant système : à trancher par Michaël. Le Partager du menu Fichier est aussi un
         `ShareLink` sur la sélection : à vérifier dans l'appli.
+      - L'observation du catalogue ne bloque plus les écritures. `ValueObservation.tracking`
+        relisait le dossier sur la file de l'écrivain : à 5 000 photos, chaque écriture
+        attendait une relecture complète (60 à 120 ms), une note mettait 90 à 125 ms à
+        s'écrire, et la phase des en-têtes, observée comme dans l'appli, prenait 7,7 s en
+        Release et 14,7 s en Debug au lieu de 1,4 et 2,2 s. La requête d'un dossier lisant
+        toujours les mêmes colonnes, `trackingConstantRegion` relit sur un lecteur du
+        `DatabasePool` pendant que l'écriture suivante passe ; `removeDuplicates` écarte les
+        listages identiques et `bufferingNewest(1)` ne donne que le dernier. La note s'écrit en
+        1 ms, la phase observée tombe à 1,1 s en Release et 1,9 s en Debug. Le `apply` de
+        `FolderLibrarySource` (11 ms en Release, 30 à 90 ms en Debug à 5 000) est préparé hors
+        de l'acteur principal (`FolderDelivery`) : plus de blocage de plus de 16 ms pendant une
+        rafale de 100 lots, contre 20 en Debug avant (1,2 s au total). Reste la relecture
+        elle-même, 64 ms en Release et 117 ms en Debug pour 5 000 lignes, qui fait la latence
+        d'affichage d'une note (80 ms en Release) ; piste : décoder `CatalogItem` sans Codable,
+        ou ne relire que les lignes écrites.
 - [ ] Extension d'édition pour Photos (`PHEditingExtension`) et extension de partage.
 - [ ] HDR (gain map, EDR sur écran compatible), vidéo courte peut‑être.
 - [ ] iCloud (si compte développeur), puis déclinaison iPad si le cœur reste portable.
