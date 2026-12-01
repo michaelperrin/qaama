@@ -72,9 +72,9 @@ public enum Runner {
 
     static var configuration: String {
         #if DEBUG
-            "debug"
+        "debug"
         #else
-            "release"
+        "release"
         #endif
     }
 
