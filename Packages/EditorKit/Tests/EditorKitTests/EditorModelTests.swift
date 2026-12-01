@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreImage
 import EditModel
 @testable import EditorKit
 import Foundation
@@ -30,6 +31,8 @@ final class StubSource: LibrarySource {
     var savedRecipes: [String: Data] = [:]
     /// How long a save takes.
     var saveDuration: Duration = .zero
+    /// Photos whose editing input can't be read.
+    var unreadableIDs: Set<String> = []
 
     /// `count` photos sharing the one file: "stub", then "stub-1", "stub-2"…
     init(imageURL: URL, recipeData: Data? = nil, count: Int = 1) {
@@ -66,6 +69,9 @@ final class StubSource: LibrarySource {
 
     func editingInput(for asset: LibraryAsset) async throws -> EditingInput {
         inputRequests.append(asset.id)
+        if unreadableIDs.contains(asset.id) {
+            throw LibrarySourceError.assetUnavailable
+        }
         return EditingInput(imageURL: imageURL, recipeData: savedRecipes[asset.id] ?? recipeData)
     }
 
@@ -619,6 +625,45 @@ struct EditorModelTests {
         #expect(try EditRecipe(jsonData: saved).global.exposure == 0.4)
     }
 
+    /// Counts the masks asked for.
+    private actor MaskCalls {
+        var count = 0
+        func next() -> Int {
+            count += 1
+            return count
+        }
+    }
+
+    @Test func aMaskComputedBeforeTheImageWasTurnedIsThrownAwayAndComputedAgain() async throws {
+        let url = try makeImage()
+        defer { try? FileManager.default.removeItem(at: url) }
+        var saved = EditRecipe()
+        saved.layers.append(AdjustmentLayer(mask: Mask(.sky)))
+        let source = try StubSource(imageURL: url, recipeData: saved.jsonData())
+        let model = EditorModel(assetID: "stub", source: source, renderer: nil)
+        // The first mask comes late, after the turn; each mask tells which request made it by its width.
+        let calls = MaskCalls()
+        model.resolveMask = { _, _ in
+            let call = await calls.next()
+            if call == 1 {
+                try? await Task.sleep(for: .milliseconds(300))
+            }
+            return CIImage(color: CIColor(red: 1, green: 1, blue: 1)).cropped(to: CGRect(x: 0, y: 0, width: call, height: call))
+        }
+        await model.open()
+        let id = try #require(model.recipe.layers.lazy.compactMap { $0.mask?.components.first { $0.kind.needsModel } }.first?.id)
+        await eventually { model.pendingMaskCount == 1 }
+
+        model.geometry.quarterTurns = 1
+        await eventually { model.maskImages[id] != nil }
+        #expect(model.maskImages[id]?.extent.width == 2, "computed in the new frame")
+        // The late one, from the old frame, lands nowhere.
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(model.maskImages[id]?.extent.width == 2)
+        #expect(model.pendingMaskCount == 0)
+        #expect(await calls.count == 2)
+    }
+
     @Test func decisionsGoThroughTheSource() async throws {
         let url = try makeImage()
         defer { try? FileManager.default.removeItem(at: url) }
@@ -700,6 +745,36 @@ struct BatchEditingTests {
         #expect(source.asset(id: untouched.id)?.hasEdit == false)
         #expect(try await saved(edited)?.geometry == nil)
         #expect(try await saved(edited)?.global.exposure == 0.8)
+    }
+
+    @Test func aPhotoThatCantBeReadIsSkippedAndEachPhotoIsReadOnce() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("batch-\(UUID().uuidString).png")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let context = try #require(CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil))
+        try CGImageDestinationAddImage(destination, #require(context.makeImage()), nil)
+        #expect(CGImageDestinationFinalize(destination))
+        let source = StubSource(imageURL: url, count: 3)
+        source.unreadableIDs = ["stub-1"]
+        let clipboard = AdjustmentsClipboard()
+        clipboard.copy(AdjustmentSet(exposure: 0.6))
+
+        let manager = UndoManager()
+        manager.groupsByEvent = false
+        manager.beginUndoGrouping()
+        let count = try await BatchEditing.pasteAdjustments(to: Array(source.assets), in: source, from: clipboard, undoManager: manager)
+        manager.endUndoGrouping()
+        #expect(count == 2)
+        #expect(source.inputRequests == ["stub", "stub-1", "stub-2"], "one read per photo")
+        #expect(Set(source.savedRecipes.keys) == ["stub", "stub-2"])
+        #expect(manager.undoActionName == "Paste Adjustments")
+
+        // The undo goes back over the photos written only.
+        manager.undo()
+        await eventually { source.savedOutputs.count == 4 }
+        #expect(source.savedOutputs.suffix(2).map(\.isReset) == [true, true])
+        #expect(source.inputRequests.suffix(2) == ["stub", "stub-2"])
     }
 
     @Test func copiesAndPastesSavedAdjustmentsFromTheGrid() async throws {

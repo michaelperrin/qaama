@@ -134,6 +134,18 @@ struct ExportModelTests {
         #expect(model.isUpscaling)
     }
 
+    @Test func aCancelledPreviewLoadShowsNothing() async {
+        let (defaults, cleanup) = makeDefaults()
+        defer { cleanup() }
+        let model = ExportModel(items: [item], defaults: defaults, watermarks: store, presets: ExportPresetStore(directory: presetDirectory))
+        // As the view's `.task(id:)` does when the photo or the look changes.
+        let load = Task { await model.loadPreview() }
+        load.cancel()
+        await load.value
+        #expect(model.preview == nil)
+        #expect(model.errorMessage == nil, "a cancellation is no error")
+    }
+
     @Test func encodingHonorsTheFormat() async {
         let (defaults, cleanup) = makeDefaults()
         defer { cleanup() }

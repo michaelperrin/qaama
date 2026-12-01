@@ -398,6 +398,8 @@ public final class EditorModel {
     /// Geometry the current masks were computed in; straightening changes invalidate them.
     private var maskReferenceGeometry: (angle: Double, turns: Int, flipped: Bool)?
     private var maskResolution: Task<Void, Never>?
+    /// What computes a model-based mask from the straightened image; Vision, or a fake in tests.
+    @ObservationIgnored var resolveMask: @Sendable (MaskKind, CIImage) async throws -> CIImage? = ModelMasks.resolve(_:reference:)
 
     private var selectedLayerIndex: Int? {
         guard let selectedLayerID else { return nil }
@@ -977,6 +979,11 @@ public final class EditorModel {
         let frame = (geometry.angle, geometry.quarterTurns, geometry.isFlippedHorizontally)
         if let previous = maskReferenceGeometry, previous != frame {
             maskImages.removeAll()
+            // A resolution in flight looks at the image in the old frame: its masks would land as
+            // current, and nothing would compute them again.
+            maskResolution?.cancel()
+            maskResolution = nil
+            pendingMaskCount = 0
         }
         maskReferenceGeometry = frame
         let missing = recipe.layers.flatMap { $0.mask?.components ?? [] }.filter { $0.kind.needsModel && maskImages[$0.id] == nil }
@@ -984,19 +991,24 @@ public final class EditorModel {
         // On the proxy when there is one: the models look at a much smaller copy anyway, and the
         // full resolution would be decoded for that alone.
         let reference = GeometryRenderer.straighten(sourceImage.proxy ?? sourceImage.image, with: geometry)
+        let resolveMask = resolveMask
         pendingMaskCount = missing.count
         maskResolution = Task { [weak self] in
             for component in missing {
                 do {
-                    if let image = try await ModelMasks.resolve(component.kind, reference: reference) {
+                    let image = try await resolveMask(component.kind, reference)
+                    // Cancelled: the frame changed, and a newer resolution owns the masks.
+                    guard !Task.isCancelled else { return }
+                    if let image {
                         self?.maskImages[component.id] = image
                     }
                 } catch {
+                    guard !Task.isCancelled else { return }
                     self?.statusMessage = error.localizedDescription
                 }
                 self?.pendingMaskCount -= 1
             }
-            guard let self else { return }
+            guard let self, !Task.isCancelled else { return }
             maskResolution = nil
             renderPreview()
             // Components added meanwhile.

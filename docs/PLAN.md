@@ -3121,6 +3121,15 @@ Interface
         pas être remis (seule une annulation empile un Rétablir) : on retire seulement
         l'action vide. Leçon : `UndoManager` ne garde pas ses cibles, le gestionnaire d'action
         doit capturer la sienne (sinon plantage).
+      - Travaux en arrière-plan de l'éditeur : un changement de redressement, de quart de
+        tour ou de miroir annule la résolution des masques de modèle en cours, et une tâche
+        annulée n'écrit plus rien (avant, des masques calculés sur l'ancien cadre restaient
+        comme s'ils étaient à jour). Le collage de réglages et les rotations depuis la grille
+        lisent chaque photo une seule fois ; une photo illisible est consignée et ignorée au
+        lieu de faire échouer tout le lot, et seules les photos écrites entrent dans
+        l'annulation. L'aperçu d'export transmet l'annulation de `.task(id:)` à ses rendus
+        détachés et n'affiche son résultat que si la photo et le rendu demandés sont toujours
+        les mêmes (`previewKey`).
 - [ ] Extension d'édition pour Photos (`PHEditingExtension`) et extension de partage.
 - [ ] HDR (gain map, EDR sur écran compatible), vidéo courte peut‑être.
 - [ ] iCloud (si compte développeur), puis déclinaison iPad si le cœur reste portable.

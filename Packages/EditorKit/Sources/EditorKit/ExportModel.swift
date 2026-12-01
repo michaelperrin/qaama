@@ -189,9 +189,11 @@ public final class ExportModel {
     }
 
     /// Renders the selected photo at preview size: the edit once per photo, then the frame and
-    /// watermark on that reduced image each time they change.
+    /// watermark on that reduced image each time they change. A load cancelled, or overtaken by a
+    /// change of photo or look, shows nothing: the newer load does.
     public func loadPreview() async {
         guard let item = selectedItem else { return }
+        let key = previewKey
         _ = await name(for: item)
         do {
             let edited: (image: CIImage, fullSize: CGSize)
@@ -199,27 +201,44 @@ public final class ExportModel {
                 edited = cached
             } else {
                 let input = try await input(for: item)
-                edited = try await Task.detached(priority: .userInitiated) { () throws -> (CIImage, CGSize) in
+                edited = try await Self.offMainActor { () throws -> (CIImage, CGSize) in
                     let full = await EditRenderer.render(source: input.source, recipe: input.recipe, masks: input.masks, fills: input.fills)
+                    try Task.checkCancellation()
                     // Small photos stay at their size: an enlarged preview would only blur them.
                     let edge = min(Self.previewLongEdge, Int(max(full.extent.width, full.extent.height)))
                     let reduced = ExportRenderer.resize(full, to: .longEdge(edge))
                     let context = CIContext(options: [.cacheIntermediates: false])
                     guard let rendered = context.createCGImage(reduced, from: reduced.extent) else { throw ExportRenderer.ExportError.renderingFailed }
                     return (CIImage(cgImage: rendered), full.extent.size)
-                }.value
+                }
+                // The edit is the photo's whatever the look: kept even when this load is overtaken.
                 editedPreviews[item.id] = edited
             }
-            guard item.id == selectedItemID else { return }
+            guard !Task.isCancelled, key == previewKey else { return }
             let settings = settings
             let base = edited.image
             let picture = watermarkPicture
-            preview = await Task.detached(priority: .userInitiated) {
+            let composed = try await Self.offMainActor { () throws -> CGImage? in
+                try Task.checkCancellation()
                 let composed = ExportRenderer.compose(base, settings: settings, watermarkPicture: picture)
                 return CIContext(options: [.cacheIntermediates: false]).createCGImage(composed, from: composed.extent)
-            }.value
+            }
+            guard !Task.isCancelled, key == previewKey else { return }
+            preview = composed
         } catch {
+            guard !Task.isCancelled, key == previewKey else { return }
             errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Runs blocking work off the main actor, cancelled with the calling task: a detached task
+    /// doesn't inherit the cancellation of the view's `.task(id:)`.
+    private static func offMainActor<T: Sendable>(_ work: @escaping @Sendable () async throws -> T) async throws -> T {
+        let task = Task.detached(priority: .userInitiated, operation: work)
+        return try await withTaskCancellationHandler {
+            try await task.value
+        } onCancel: {
+            task.cancel()
         }
     }
 

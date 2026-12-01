@@ -29,15 +29,14 @@ public nonisolated enum BatchEditing {
                                         undoManager: UndoManager? = nil) async throws -> Int
     {
         guard let adjustments = clipboard.adjustments else { throw BatchError.clipboardEmpty }
-        var targets: [(LibraryAsset, Data)] = []
-        for asset in assets {
-            let input = try await source.editingInput(for: asset)
-            source.endEditing(asset)
-            var recipe = input.recipeData.flatMap { try? EditRecipe(jsonData: $0) } ?? EditRecipe()
-            recipe.global = adjustments
-            try targets.append((asset, recipe.jsonData()))
+        let changes = assets.map { asset -> (LibraryAsset, RecipeChange) in
+            (asset, { saved in
+                var recipe = recipe(from: saved)
+                recipe.global = adjustments
+                return try recipe.jsonData()
+            })
         }
-        return await write(targets, in: source, undoManager: undoManager, actionName: "Paste Adjustments")
+        return await write(changes, in: source, undoManager: undoManager, actionName: "Paste Adjustments")
     }
 
     /// Turns or mirrors each photo as it is seen, keeping its adjustments and its crop, and saves, as
@@ -47,45 +46,55 @@ public nonisolated enum BatchEditing {
     public static func apply(_ change: GeometryChange, to assets: [LibraryAsset], in source: any LibrarySource,
                              undoManager: UndoManager? = nil) async throws -> Int
     {
-        var targets: [(LibraryAsset, Data?)] = []
-        for asset in assets {
-            let input = try await source.editingInput(for: asset)
-            source.endEditing(asset)
-            var recipe = input.recipeData.flatMap { try? EditRecipe(jsonData: $0) } ?? EditRecipe()
-            let geometry = (recipe.geometry ?? Geometry()).applying(change)
-            // Back to untouched (four turns, two flips): no geometry, so the photo reverts if nothing else is edited.
-            recipe.geometry = geometry.isIdentity ? nil : geometry
-            try targets.append((asset, recipe.jsonData()))
+        let changes = assets.map { asset -> (LibraryAsset, RecipeChange) in
+            (asset, { saved in
+                var recipe = recipe(from: saved)
+                let geometry = (recipe.geometry ?? Geometry()).applying(change)
+                // Back to untouched (four turns, two flips): no geometry, so the photo reverts if nothing else is edited.
+                recipe.geometry = geometry.isIdentity ? nil : geometry
+                return try recipe.jsonData()
+            })
         }
-        return await write(targets, in: source, undoManager: undoManager, actionName: change.actionName)
+        return await write(changes, in: source, undoManager: undoManager, actionName: change.actionName)
     }
 
-    /// Saves a recipe (nil = revert) per photo, after recording the previous recipes so the whole
-    /// step can be undone; the undo registers the redo the same way.
+    /// What a photo's recipe becomes, given the one it has (nil: none, and nil back reverts it).
+    typealias RecipeChange = @MainActor (Data?) throws -> Data?
+
+    /// The saved recipe, or a neutral one when there is none (or one in a format no longer read).
+    private static func recipe(from data: Data?) -> EditRecipe {
+        data.flatMap { try? EditRecipe(jsonData: $0) } ?? EditRecipe()
+    }
+
+    /// Changes and saves the recipe of each photo, reading each photo once, and records the recipes
+    /// they had so the whole step can be undone; the undo registers the redo the same way. Returns
+    /// the number of photos updated; a photo that fails is logged and skipped, and left out of the
+    /// undo.
     @MainActor
     @discardableResult
-    static func write(_ recipes: [(LibraryAsset, Data?)], in source: any LibrarySource, undoManager: UndoManager?, actionName: String) async -> Int {
+    static func write(_ changes: [(LibraryAsset, RecipeChange)], in source: any LibrarySource, undoManager: UndoManager?, actionName: String) async -> Int {
         var previous: [(LibraryAsset, Data?)] = []
-        var updated = 0
-        for (asset, recipeData) in recipes {
+        var written: [(LibraryAsset, Data?)] = []
+        for (asset, change) in changes {
             do {
                 let input = try await source.editingInput(for: asset)
                 defer { source.endEditing(asset) }
-                previous.append((asset, input.recipeData))
+                let recipeData = try change(input.recipeData)
                 let recipe = try recipeData.map { try EditRecipe(jsonData: $0) } ?? EditRecipe()
                 let rendered = recipe.isIdentity ? Data() : try await Task.detached(priority: .userInitiated) {
                     try await EditRenderer.jpeg(imageURL: input.imageURL, image: input.image, recipe: recipe)
                 }.value
                 try await source.saveEdit(EditingOutput(recipeData: recipe.jsonData(), renderedJPEG: rendered, isReset: recipe.isIdentity), for: asset)
-                updated += 1
+                previous.append((asset, input.recipeData))
+                written.append((asset, recipeData))
             } catch {
                 logger.error("Writing adjustments failed for \(asset.id, privacy: .public): \(error.localizedDescription, privacy: .public)")
             }
         }
-        if let undoManager, !previous.isEmpty {
-            register(with: undoManager, restore: previous, redo: recipes, in: source, actionName: actionName)
+        if let undoManager, !written.isEmpty {
+            register(with: undoManager, restore: previous, redo: written, in: source, actionName: actionName)
         }
-        return updated
+        return written.count
     }
 
     /// Registers an undo that restores `restore`. Performed by the manager, it first registers its own
@@ -100,7 +109,7 @@ public nonisolated enum BatchEditing {
                 register(with: undoManager, restore: redo, redo: restore, in: source, actionName: actionName)
             }
             Task { @MainActor in
-                await write(restore, in: source, undoManager: nil, actionName: actionName)
+                await write(restore.map { asset, data in (asset, { _ in data }) }, in: source, undoManager: nil, actionName: actionName)
             }
         }
         undoManager.setActionName(actionName)
