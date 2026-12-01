@@ -3091,6 +3091,23 @@ Interface
         pour le débruitage ; un intermédiaire ne se met en cache qu'à petite taille ou sur
         une image stable. Des tests le vérifient en lisant les nœuds `intermediate-cached` de
         la description du graphe Core Image (pas une API : peut changer avec le système).
+      - Photos : les lectures PhotoKit quittent l'acteur principal. `refetch()` et la
+        première liste de `load()` listaient de façon synchrone sur l'acteur principal (100 à
+        200 ms mesurés pour une recherche ou un lieu) : elles listent désormais hors de
+        l'acteur principal, comme la recherche. Un `ListingGate` numérote chaque liste lancée
+        et seule la dernière s'applique ; la recherche note ses correspondances avant de
+        lister, pour qu'une liste relancée entre-temps (une suppression) les reprenne ; une
+        suppression ou une restauration attend sa liste et ne liste qu'une fois. Les commandes
+        sur la sélection (note, drapeau, rotation, lieu, date, suppression) passent par
+        `LibrarySource.unorderedAssets(withIDs:)` : pour Photos, une seule requête
+        `fetchAssets(withLocalIdentifiers:)` pour tous les identifiants pas encore lus, au lieu
+        d'une par photo. L'audit disait que le cache `materialized` ne se remplissait jamais :
+        à moitié vrai, il se remplit par les vignettes, pas par les lignes de la grille (le
+        commentaire disait l'inverse). Les requêtes de vignettes sont annulées avec la tâche
+        de leur cellule. Rien de mesuré dans l'appli : relever « Refetched … off the main
+        actor in » et « Looked up N photos, M fetched at once, in » (⌘A sur 5 000 photos).
+        Reste à mesurer `PHFetchResult.index(of:)` par photo pour les exports dans l'ordre de
+        la grille.
 - [ ] Extension d'édition pour Photos (`PHEditingExtension`) et extension de partage.
 - [ ] HDR (gain map, EDR sur écran compatible), vidéo courte peut‑être.
 - [ ] iCloud (si compte développeur), puis déclinaison iPad si le cœur reste portable.

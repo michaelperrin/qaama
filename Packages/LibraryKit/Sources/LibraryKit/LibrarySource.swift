@@ -15,6 +15,10 @@ public protocol LibrarySource: AnyObject, Observable {
     func asset(id: LibraryAsset.ID) -> LibraryAsset?
     /// Position of a photo in `assets`, or nil when the current query doesn't list it.
     func index(of id: LibraryAsset.ID) -> Int?
+    /// The photos with these identifiers, in no particular order; unknown identifiers are left out.
+    /// What a command run on the selection resolves it with: a source whose lookups cost something
+    /// apiece (Photos) answers the whole set at once. `assets(withIDs:)` gives them in the grid's order.
+    func unorderedAssets(withIDs ids: some Collection<LibraryAsset.ID>) -> [LibraryAsset]
     /// What this source can store about a photo.
     var capabilities: Set<LibraryCapability> { get }
     /// Sorting and filtering of `assets`. Setting it refreshes the collection.
@@ -202,9 +206,14 @@ public extension LibrarySource {
     /// exports) must not come out in the set's arbitrary order. Photos the current query no longer
     /// lists come last; unknown identifiers are left out.
     func assets(withIDs ids: some Collection<LibraryAsset.ID>) -> [LibraryAsset] {
-        ids.compactMap { id in asset(id: id).map { (row: index(of: id) ?? Int.max, asset: $0) } }
+        unorderedAssets(withIDs: ids).map { (row: index(of: $0.id) ?? Int.max, asset: $0) }
             .sorted { ($0.row, $0.asset.id) < ($1.row, $1.asset.id) }
             .map(\.asset)
+    }
+
+    /// One lookup per identifier; sources whose lookups cost something apiece override it.
+    func unorderedAssets(withIDs ids: some Collection<LibraryAsset.ID>) -> [LibraryAsset] {
+        ids.compactMap { asset(id: $0) }
     }
 
     /// A thumbnail that fills its square, for the places that show one photo at a fixed size.

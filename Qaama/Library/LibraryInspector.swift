@@ -52,7 +52,7 @@ struct LibraryInspector: View {
                             .font(.callout)
                             .foregroundStyle(.secondary)
                         if let adjustDate {
-                            Button("Adjust Date & Time…") { adjustDate(selection.compactMap { source.asset(id: $0) }) }
+                            Button("Adjust Date & Time…") { adjustDate(source.unorderedAssets(withIDs: selection)) }
                                 .controlSize(.small)
                         }
                     }

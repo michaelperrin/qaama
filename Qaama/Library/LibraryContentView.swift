@@ -117,7 +117,7 @@ struct LibraryContentView: View {
             return AdjustDateAction { adjustDate(of: [editorSession.model.asset].compactMap(\.self)) }
         }
         guard !selection.isEmpty else { return nil }
-        return AdjustDateAction { adjustDate(of: selection.compactMap { source.asset(id: $0) }) }
+        return AdjustDateAction { adjustDate(of: source.unorderedAssets(withIDs: selection)) }
     }
 
     /// Image › Rotate and Flip, and the toolbar's Rotate Left, on the selection; nil without one, in
@@ -125,7 +125,7 @@ struct LibraryContentView: View {
     private var geometryChangeAction: GeometryChangeAction? {
         guard editorSession == nil, source.capabilities.contains(.editing), !selection.isEmpty else { return nil }
         return GeometryChangeAction { change in
-            let assets = selection.compactMap { source.asset(id: $0) }
+            let assets = source.unorderedAssets(withIDs: selection)
             Task {
                 do {
                     try await BatchEditing.apply(change, to: assets, in: source, undoManager: undoManager)
@@ -349,7 +349,7 @@ struct LibraryContentView: View {
             isInspectorVisible = true
             locationRequest.ask(for: ids)
         case .remove, .revert:
-            let assets = ids.compactMap { source.asset(id: $0) }
+            let assets = source.unorderedAssets(withIDs: ids)
             Task {
                 do {
                     if command == .remove {
@@ -366,7 +366,7 @@ struct LibraryContentView: View {
 
     /// Writes a decision to every selected photo, as one undoable step.
     private func decide(_ decision: LibraryDecision) {
-        let assets = selection.compactMap { source.asset(id: $0) }
+        let assets = source.unorderedAssets(withIDs: selection)
         Task {
             do {
                 try await MetadataEditing.apply(assets.map { ($0, decision) }, in: source, undoManager: undoManager)
@@ -593,7 +593,7 @@ struct LibraryContentView: View {
     /// Deletes photos once it is confirmed: by this window's alert, or by the system's own where
     /// the library has one (Photos), which a second question before it would only double.
     private func askToDelete(_ assetIDs: [LibraryAsset.ID]) {
-        askToDelete(assetIDs.compactMap { source.asset(id: $0) })
+        askToDelete(source.unorderedAssets(withIDs: assetIDs))
     }
 
     /// Delete All, next to what Recently Deleted says of itself: every photo listed there, the

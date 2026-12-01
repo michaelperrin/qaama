@@ -176,8 +176,9 @@ public final class PhotosLibrarySource: LibrarySource {
     }
 
     private var fetchResult: PHFetchResult<PHAsset>?
-    /// PHAssets fetched by identifier, kept for image requests and edits. Not observed: it is filled
-    /// while views are being built, and mutating observed state there would invalidate them in a loop.
+    /// PHAssets fetched by identifier, kept for image requests and edits: filled by the lookups
+    /// themselves (a thumbnail's, a command's on the selection), not by building rows. Not observed: it
+    /// is filled while views are being built, and mutating observed state there would invalidate them in a loop.
     @ObservationIgnored private var materialized: [String: PHAsset] = [:]
     /// Resource kinds per asset, found once per session; PhotoKit has no predicate for them.
     @ObservationIgnored private var resourceInfos: [String: AssetResourceInfo] = [:]
@@ -221,6 +222,11 @@ public final class PhotosLibrarySource: LibrarySource {
     public let listsTrash: Bool
     /// The version of the trash the current listing was built with; another triggers a refetch.
     @ObservationIgnored private var listedTrashVersion = 0
+    /// The version of the trash the latest listing started was built with, applied or not yet: a
+    /// deletion tells twice (the caller, then the trash), and the second needs no other listing.
+    @ObservationIgnored private var requestedTrashVersion = 0
+    /// Numbers the listings started (the first, refetches, searches): only the latest is applied.
+    @ObservationIgnored private var listingGate = ListingGate()
 
     /// `listsTrash` makes the source of the photos in `trash`: the app's Recently Deleted.
     public init(album: PhotosAlbum? = nil, index: PhotosIndex? = nil, trash: PhotosTrash? = nil, listsTrash: Bool = false) {
@@ -253,9 +259,14 @@ public final class PhotosLibrarySource: LibrarySource {
         }
         let clock = ContinuousClock()
         let start = clock.now
-        let listing = listing(indexMatches: found?.matches)
-        apply(listing.fetch(), for: listing)
+        let (listing, ticket) = startListing(indexMatches: found?.matches)
+        let result = await Self.fetch(listing)
+        // Nothing else lists before the first listing is in place; a second load may have, though.
+        if listingGate.admits(ticket) {
+            apply(result, for: listing)
+        }
         logger.notice("Fetched \(self.assets.count) photos in \((clock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
+        catchUp(after: listing)
 
         if changeRelay == nil {
             changeRelay = PhotoLibraryChangeRelay { [weak self] change in
@@ -659,7 +670,7 @@ public final class PhotosLibrarySource: LibrarySource {
             editingInputs[id] = nil
         }
         // Now rather than once the trash has told: the caller acts on the listing next.
-        trashChanged()
+        await trashChangedAndListed()
         return true
     }
 
@@ -669,7 +680,7 @@ public final class PhotosLibrarySource: LibrarySource {
         let ids = withHiddenTwins(assets.map(\.id))
         trash.restore(ids, undoManager: undoManager)
         logger.notice("Restored \(ids.count) photos from Recently Deleted")
-        trashChanged()
+        await trashChangedAndListed()
     }
 
     /// The copy is a new photo made from the original's files, edit included, added to the album
@@ -830,11 +841,12 @@ public final class PhotosLibrarySource: LibrarySource {
                     return
                 }
                 let asked = clock.now
-                let listing = listing(indexMatches: matches)
-                let result = await Task.detached(priority: .userInitiated) { listing.fetch() }.value
-                // The query moved on while PhotoKit was listing: a newer search or refetch takes over.
-                guard !Task.isCancelled else { return }
+                // Before listing: a refetch started while PhotoKit lists (a deletion) lists these matches.
                 found = (lookup, matches)
+                let (listing, ticket) = startListing(indexMatches: matches)
+                let result = await Self.fetch(listing)
+                // The query moved on while PhotoKit was listing: a newer search or refetch takes over.
+                guard !Task.isCancelled, listingGate.admits(ticket) else { return }
                 apply(result, for: listing)
                 logger.notice("Search: \(matches.count) matches in \((asked - start).formatted(.units(allowed: [.milliseconds])), privacy: .public), \(self.assets.count) photos listed in \((clock.now - asked).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
             } catch {
@@ -884,8 +896,14 @@ public final class PhotosLibrarySource: LibrarySource {
     /// A few photos came or went among those in place: the months stay until the new ones are read,
     /// as for a change of the library, so the grid stays where it is.
     private func trashChanged() {
-        guard let trash, fetchResult != nil, trash.version != listedTrashVersion else { return }
+        guard let trash, fetchResult != nil, trash.version != requestedTrashVersion else { return }
         refetch(showingFirstRows: false)
+    }
+
+    /// `trashChanged`, waiting for the listing: after a deletion or a restore, the caller acts on it next.
+    private func trashChangedAndListed() async {
+        guard let trash, fetchResult != nil, trash.version != requestedTrashVersion else { return }
+        await relist(showingFirstRows: false)
     }
 
     /// Drops from the trash the photos that left the Photos library: deleted in Photos, or from
@@ -915,14 +933,52 @@ public final class PhotosLibrarySource: LibrarySource {
     }
 
     /// `showingFirstRows` as for `rebuildTimeline`: false when the listing is the one in place,
-    /// a few photos apart.
+    /// a few photos apart. The listing in place stays until the new one is there.
     private func refetch(showingFirstRows: Bool = true) {
-        probeNativeQueries()
+        Task { [weak self] in
+            await self?.relist(showingFirstRows: showingFirstRows)
+        }
+    }
+
+    /// Lists again with the current query, index answers and trash, and applies the answer unless a
+    /// newer listing was started meanwhile.
+    private func relist(showingFirstRows: Bool) async {
         let clock = ContinuousClock()
         let start = clock.now
-        let listing = listing(indexMatches: found?.matches)
-        apply(listing.fetch(), for: listing, showingFirstRows: showingFirstRows)
-        logger.notice("Refetched \(self.assets.count) photos in \((clock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
+        let (listing, ticket) = startListing(indexMatches: found?.matches)
+        let result = await Self.fetch(listing)
+        guard listingGate.admits(ticket) else {
+            logger.debug("Dropped a refetch a newer listing outdated")
+            return
+        }
+        apply(result, for: listing, showingFirstRows: showingFirstRows)
+        logger.notice("Refetched \(self.assets.count) photos off the main actor in \((clock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
+    }
+
+    /// The listing for the current state, and its ticket: starting it outdates every listing under way.
+    private func startListing(indexMatches: [String]?) -> (PhotosListing, Int) {
+        let listing = listing(indexMatches: indexMatches)
+        requestedTrashVersion = listing.trashVersion
+        return (listing, listingGate.issue())
+    }
+
+    /// PhotoKit lists off the main actor: a search or a place makes it slow (see `PhotosListing`), and
+    /// so does leaving out the deleted photos or the JPEG twins (`NOT IN`, 80 ms measured).
+    private nonisolated static func fetch(_ listing: PhotosListing) async -> PHFetchResult<PHAsset> {
+        await Task.detached(priority: .userInitiated) { listing.fetch() }.value
+    }
+
+    /// Lists again what moved while the first listing was under way: until it is in place, a change of
+    /// the query, the index or the trash lists nothing.
+    private func catchUp(after listing: PhotosListing) {
+        let snapshot = index?.snapshot ?? PhotosIndexSnapshot()
+        if query != listing.query {
+            queryChanged()
+        } else if snapshot != listedSnapshot, found != nil {
+            runSearch()
+        } else if snapshot != listedSnapshot || (trash?.version ?? 0) != listedTrashVersion {
+            refetch()
+        }
     }
 
     private func apply(_ result: PHFetchResult<PHAsset>, for listing: PhotosListing, showingFirstRows: Bool = true) {
@@ -1025,7 +1081,32 @@ public final class PhotosLibrarySource: LibrarySource {
         return index == NSNotFound ? nil : index
     }
 
-    /// The PHAsset behind an identifier: from the rows already shown, or fetched on its own (a few ms).
+    /// One PhotoKit fetch for every identifier not looked up yet, rather than one each (a few ms
+    /// apiece, on the main actor): a command on a selection of thousands of photos resolves it here.
+    public func unorderedAssets(withIDs ids: some Collection<LibraryAsset.ID>) -> [LibraryAsset] {
+        // Register the caller's dependency on the library: the cache below is not observed.
+        _ = libraryVersion
+        let clock = ContinuousClock()
+        let start = clock.now
+        var fetchedCount = 0
+        let found = BatchLookup.resolve(ids, cache: &materialized) { missing in
+            fetchedCount = missing.count
+            var fetched: [String: PHAsset] = [:]
+            PhotosFetchEnumeration.forEachAsset(in: PHAsset.fetchAssets(withLocalIdentifiers: missing, options: nil)) {
+                fetched[$0.localIdentifier] = $0
+            }
+            return fetched
+        }
+        let snapshot = listedSnapshot
+        let assets = found.map { Self.makeAsset($0, snapshot) }
+        if fetchedCount > 0 {
+            logger.notice("Looked up \(ids.count) photos, \(fetchedCount) fetched at once, in \((clock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
+        }
+        return assets
+    }
+
+    /// The PHAsset behind an identifier: from an earlier lookup (the thumbnail of a row shown, a
+    /// command on the selection), or fetched on its own (a few ms).
     private func phAsset(for id: String) -> PHAsset? {
         if let cached = materialized[id] {
             return cached
@@ -1054,15 +1135,30 @@ public final class PhotosLibrarySource: LibrarySource {
     private func requestImage(for asset: LibraryAsset, targetSize: CGSize, contentMode: PHImageContentMode) async -> CGImage? {
         guard let phAsset = phAsset(for: asset.id) else { return nil }
         let options = Self.requestOptions()
-        return await withCheckedContinuation { continuation in
-            // Delivered on an arbitrary queue: the handler must stay out of the main-actor isolation this module defaults to.
-            imageManager.requestImage(for: phAsset, targetSize: targetSize, contentMode: contentMode, options: options) { @Sendable image, info in
-                // In high-quality delivery mode PhotoKit calls this block once, unless the request is cancelled.
-                if let cancelled = info?[PHImageCancelledKey] as? Bool, cancelled {
-                    continuation.resume(returning: nil)
-                    return
+        let manager = imageManager
+        let requestID = OSAllocatedUnfairLock<PHImageRequestID?>(initialState: nil)
+        // Cancelling the task cancels the request: a tile scrolled away no longer has its high-quality
+        // image made, iCloud download included, ahead of the tiles coming on screen.
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                // Delivered on an arbitrary queue: the handler must stay out of the main-actor isolation this module defaults to.
+                let id = manager.requestImage(for: phAsset, targetSize: targetSize, contentMode: contentMode, options: options) { @Sendable image, info in
+                    // In high-quality delivery mode PhotoKit calls this block once, cancelled or not.
+                    if let cancelled = info?[PHImageCancelledKey] as? Bool, cancelled {
+                        continuation.resume(returning: nil)
+                        return
+                    }
+                    continuation.resume(returning: image?.asCGImage)
                 }
-                continuation.resume(returning: image?.asCGImage)
+                requestID.withLock { $0 = id }
+                // Cancelled before the request had an identifier to cancel.
+                if Task.isCancelled {
+                    manager.cancelImageRequest(id)
+                }
+            }
+        } onCancel: {
+            if let id = requestID.withLock({ $0 }) {
+                manager.cancelImageRequest(id)
             }
         }
     }
