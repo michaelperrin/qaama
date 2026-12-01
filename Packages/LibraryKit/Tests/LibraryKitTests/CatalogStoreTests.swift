@@ -209,4 +209,102 @@ struct CatalogStoreTests {
         let afterInsert = try await iterator.next()
         #expect(afterInsert?.count == 1)
     }
+
+    // MARK: - Writers own their columns
+
+    @Test func everyColumnHasOneOwner() async throws {
+        let (store, _) = try makeStore()
+        // SQLite names columns without case ("folderId" in the schema, `folderID` in the record).
+        let columns = try await store.writer.read { db in try db.columns(in: "item").map { $0.name.lowercased() } }
+        // Identity, and what `reconcile` and `markMissing` write on rows they read in the same transaction.
+        let others = ["id", "folderID", "isMissing", "missingSince"]
+        let owned = (CatalogItem.fileColumns + CatalogItem.headerColumns + CatalogItem.decisionColumns + others).map { $0.lowercased() }
+        #expect(owned.count == Set(owned).count)
+        #expect(Set(owned).symmetricDifference(columns).isEmpty)
+    }
+
+    /// A rating saved while a batch of headers is read survives the batch.
+    @Test func headersReadMeanwhileLeaveTheDecisionsAlone() async throws {
+        let (store, folder) = try makeStore()
+        try await store.save(folder)
+        try await store.save(item(in: folder, path: "a.jpg"))
+        var read = try #require(try await store.itemsNeedingMetadata(inFolder: folder.id, limit: 10).first)
+
+        var rated = read
+        rated.rating = 4
+        rated.hasEdit = true
+        rated.sidecarModified = Date(timeIntervalSince1970: 3000)
+        try await store.saveDecisions(of: rated)
+
+        read.pixelWidth = 6000
+        read.fingerprint = "abc"
+        read.metadataRead = Date(timeIntervalSince1970: 2000)
+        try await store.saveMetadata([read])
+
+        let reloaded = try #require(try await store.item(id: read.id))
+        #expect(reloaded.rating == 4 && reloaded.hasEdit && reloaded.sidecarModified == Date(timeIntervalSince1970: 3000))
+        #expect(reloaded.pixelWidth == 6000 && reloaded.fingerprint == "abc" && !reloaded.needsMetadata)
+    }
+
+    /// A header read before its file changed is not stored: the new file still needs reading.
+    @Test func headersOfAFileChangedMeanwhileAreDropped() async throws {
+        let (store, folder) = try makeStore()
+        try await store.save(folder)
+        try await store.save(item(in: folder, path: "a.jpg"))
+        var read = try #require(try await store.itemsNeedingMetadata(inFolder: folder.id, limit: 10).first)
+
+        var changed = read
+        changed.contentModified = Date(timeIntervalSince1970: 5000)
+        try await store.saveListing([changed], decisionsRead: [:])
+
+        read.pixelWidth = 6000
+        read.metadataRead = Date(timeIntervalSince1970: 2000)
+        try await store.saveMetadata([read])
+        let reloaded = try #require(try await store.item(id: read.id))
+        #expect(reloaded.pixelWidth == nil && reloaded.needsMetadata)
+    }
+
+    /// A scan that read the sidecar before the app wrote it again keeps the app's decisions, and never
+    /// puts back the header it listed the file without.
+    @Test func aListingKeepsDecisionsAndHeadersWrittenMeanwhile() async throws {
+        let (store, folder) = try makeStore()
+        try await store.save(folder)
+        let listed = item(in: folder, path: "a.jpg")
+        try await store.save(listed)
+
+        var meanwhile = listed
+        meanwhile.rating = 5
+        meanwhile.sidecarModified = Date(timeIntervalSince1970: 4000)
+        try await store.saveDecisions(of: meanwhile)
+        meanwhile.pixelWidth = 6000
+        meanwhile.metadataRead = Date(timeIntervalSince1970: 2000)
+        try await store.saveMetadata([meanwhile])
+
+        var scanned = listed
+        scanned.relativePath = "renamed.jpg"
+        scanned.rating = 2
+        scanned.sidecarModified = Date(timeIntervalSince1970: 3000)
+        try await store.saveListing([scanned], decisionsRead: [listed.id: listed.sidecarModified])
+
+        let reloaded = try #require(try await store.item(id: listed.id))
+        #expect(reloaded.relativePath == "renamed.jpg")
+        #expect(reloaded.rating == 5 && reloaded.sidecarModified == Date(timeIntervalSince1970: 4000))
+        #expect(reloaded.pixelWidth == 6000 && !reloaded.needsMetadata)
+    }
+
+    @Test func aListingTakesTheSidecarItReadWhenNothingWroteSince() async throws {
+        let (store, folder) = try makeStore()
+        try await store.save(folder)
+        let listed = item(in: folder, path: "a.jpg")
+        try await store.save(listed)
+
+        var scanned = listed
+        scanned.rating = 2
+        scanned.sidecarModified = Date(timeIntervalSince1970: 3000)
+        let new = item(in: folder, path: "b.jpg")
+        try await store.saveListing([scanned, new], decisionsRead: [listed.id: nil])
+
+        #expect(try await store.item(id: listed.id)?.rating == 2)
+        #expect(try await store.item(id: new.id) != nil)
+    }
 }

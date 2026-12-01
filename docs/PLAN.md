@@ -3130,6 +3130,17 @@ Interface
         l'annulation. L'aperçu d'export transmet l'annulation de `.task(id:)` à ses rendus
         détachés et n'affiche son résultat que si la photo et le rendu demandés sont toujours
         les mêmes (`previewKey`).
+      - Décisions des dossiers jamais perdues : les indexeurs réécrivaient des lignes entières
+        lues avant leur travail, si bien qu'une note, un drapeau ou une retouche enregistrés
+        entre-temps revenaient en arrière dans le catalogue, et `updateSidecar` pouvait effacer
+        des en-têtes tout juste lus. Chaque écrivain ne met plus à jour que ses colonnes (le
+        fichier pour le listage, l'en-tête pour la phase B, les décisions pour le sidecar ; un
+        test vérifie que chaque colonne a un propriétaire). La phase B laisse de côté un
+        en-tête lu avant un changement du fichier, le listage garde les décisions écrites
+        depuis sa lecture du sidecar. Les écritures de sidecars d'un dossier passent l'une
+        après l'autre (`SerialAccess`), pour que deux changements rapprochés ne s'écrasent
+        plus (reproduit par un test), et ont quitté l'acteur principal avec la lecture de leur
+        date.
 - [ ] Extension d'édition pour Photos (`PHEditingExtension`) et extension de partage.
 - [ ] HDR (gain map, EDR sur écran compatible), vidéo courte peut‑être.
 - [ ] iCloud (si compte développeur), puis déclinaison iPad si le cœur reste portable.

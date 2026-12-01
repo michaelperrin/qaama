@@ -103,6 +103,8 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
     /// Items recently shown on screen, read first by the metadata phase.
     private var prioritized: Set<UUID> = []
     private var previewsInProgress: Set<LibraryAsset.ID> = []
+    /// Sidecar writes one after the other, shared with the views of this folder (`makeView()`).
+    @ObservationIgnored private var sidecarWrites = SerialAccess()
     private let logger = Logger(subsystem: "fr.michaelperrin.qaama", category: "FolderLibrarySource")
 
     /// With `scans` false the source only follows the catalog: for a second view of a folder (the
@@ -128,6 +130,7 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
     public func makeView() -> FolderLibrarySource {
         let view = FolderLibrarySource(folder: folder, url: folderURL, store: store, previewCache: previewCache, scans: false, trash: trash)
         view.previewRenderer = previewRenderer
+        view.sidecarWrites = sidecarWrites
         return view
     }
 
@@ -401,10 +404,10 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
             logger.notice("Removed recipe of \(asset.id, privacy: .public)")
             return
         }
-        let updated = try await updateSidecar(for: asset) { sidecar, item in
+        let updated = try await LibraryAsset(updateSidecar(for: asset) { sidecar, item in
             sidecar.recipeData = output.recipeData
             item.hasEdit = true
-        }
+        })
         do {
             try await Task.detached { try cache.store(renderedJPEG: output.renderedJPEG, for: updated) }.value
         } catch {
@@ -542,26 +545,40 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
     }
 
     /// Reads the sidecar (or starts one carrying the item's identifier), lets `change` edit it together
-    /// with the catalog item, writes the sidecar, then saves the item with the sidecar's new date.
+    /// with the catalog item, writes the sidecar, then saves the item's decisions with the sidecar's
+    /// new date.
+    ///
+    /// One write at a time: two changes close together (a rating then a flag, an undo while a keyword
+    /// is saved) would otherwise both read the sidecar as it was, and the second write lose the first.
+    /// The item is read once the turn comes, for the same reason. Files are read and written off the
+    /// main actor.
     @discardableResult
-    private func updateSidecar(for asset: LibraryAsset, change: (inout Sidecar, inout CatalogItem) -> Void) async throws -> LibraryAsset {
+    private func updateSidecar(for asset: LibraryAsset, change: (inout Sidecar, inout CatalogItem) -> Void) async throws -> CatalogItem {
+        await sidecarWrites.acquire()
+        defer { sidecarWrites.release() }
         guard let uuid = UUID(uuidString: asset.id), var item = itemsByID[uuid], let url = fileURL(for: asset) else {
             throw LibrarySourceError.assetUnavailable
         }
         // An unreadable sidecar (older format) is replaced rather than migrated.
         var sidecar = await Task.detached { try? Sidecar.read(forImageAt: url) }.value ?? Sidecar(id: uuid)
         change(&sidecar, &item)
+        let written = sidecar
         do {
-            try sidecar.write(forImageAt: url)
+            // The sidecar's own date is what the indexer compares against.
+            item.sidecarModified = try await Task.detached { try Self.write(written, forImageAt: url) }.value
         } catch {
             throw LibrarySourceError.editingFailed(error.localizedDescription)
         }
-        // The sidecar's own date is the key of the preview cache and what the indexer compares against.
-        item.sidecarModified = sidecar.isEmpty ? nil
-            : try? Sidecar.url(for: url).resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
-        try await store.save(item)
+        try await store.saveDecisions(of: item)
         itemsByID[uuid] = item
-        return LibraryAsset(item)
+        return item
+    }
+
+    /// Writes (or removes) the sidecar of an image and returns its new date, nil when there is none.
+    private nonisolated static func write(_ sidecar: Sidecar, forImageAt url: URL) throws -> Date? {
+        try sidecar.write(forImageAt: url)
+        guard !sidecar.isEmpty else { return nil }
+        return try? Sidecar.url(for: url).resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
     }
 
     /// Renders and stores the preview of an edited photo whose cache entry is missing. Returns false when
@@ -614,5 +631,28 @@ nonisolated extension LibraryAsset {
             pairedAssetID: item.pairedItemID?.uuidString,
             location: item.effectiveLocation
         )
+    }
+}
+
+/// Lets async work through one caller at a time, in the order they asked, without blocking a thread.
+private final class SerialAccess {
+    private var isBusy = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    func acquire() async {
+        guard isBusy else {
+            isBusy = true
+            return
+        }
+        await withCheckedContinuation { waiting.append($0) }
+    }
+
+    /// Hands the turn to the next caller, which then holds it.
+    func release() {
+        if waiting.isEmpty {
+            isBusy = false
+        } else {
+            waiting.removeFirst().resume()
+        }
     }
 }

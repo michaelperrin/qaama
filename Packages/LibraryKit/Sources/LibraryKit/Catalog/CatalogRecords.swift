@@ -180,4 +180,24 @@ nonisolated extension CatalogItem: FetchableRecord, PersistableRecord {
         static let rating = Column(CodingKeys.rating)
         static let flag = Column(CodingKeys.flag)
     }
+
+    // Each writer of an item updates only the columns it owns, so that one working from a row read
+    // a while ago (a scan, a batch of headers) never puts back what another wrote meanwhile.
+
+    /// What the listing phase knows of the file (`FolderIndexer`).
+    static let fileColumns: [String] = [
+        CodingKeys.relativePath, .fileName, .foldedName, .fileType, .fileSize, .contentModified, .fileIdentifier, .isRAW, .pairedItemID,
+    ].map(\.stringValue)
+
+    /// What the metadata phase reads in the file (`MetadataIndexer`).
+    static let headerColumns: [String] = [
+        CodingKeys.pixelWidth, .pixelHeight, .orientation, .captureDate, .cameraMake, .cameraModel, .lens, .iso, .exposureTime,
+        .aperture, .focalLength, .latitude, .longitude, .fingerprint, .metadataRead,
+    ].map(\.stringValue)
+
+    /// What the sidecar says (`CatalogItem.apply(_:modified:)`, and the source when it writes one).
+    static let decisionColumns: [String] = [
+        CodingKeys.rating, .flag, .keywords, .foldedKeywords, .hasEdit, .captureDateOverride, .latitudeOverride, .longitudeOverride,
+        .locationRemoved, .sidecarModified,
+    ].map(\.stringValue)
 }

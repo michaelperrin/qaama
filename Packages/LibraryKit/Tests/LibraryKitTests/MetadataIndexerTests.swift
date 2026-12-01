@@ -64,4 +64,27 @@ struct MetadataIndexerTests {
         let item = try #require(try await store.items(inFolder: folder.id).first)
         #expect(!item.needsMetadata && item.pixelWidth == nil)
     }
+
+    /// A rating saved while a batch is being read survives the batch.
+    @Test func aRatingSavedDuringABatchSurvivesIt() async throws {
+        let root = try makeFolder(fileCount: 2)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try CatalogStore.inMemory()
+        let folder = CatalogFolder(bookmark: Data(), displayName: "Interleaved")
+        _ = try await FolderIndexer(store: store).index(folder: folder, at: root)
+        let indexer = MetadataIndexer(store: store)
+
+        // What `run` does for one batch, with the rating saved between the read and the write.
+        let batch = try await store.itemsNeedingMetadata(inFolder: folder.id, limit: 10)
+        let read = await indexer.read(batch, root: root)
+        var rated = try #require(batch.first)
+        rated.rating = 3
+        rated.flag = .picked
+        try await store.saveDecisions(of: rated)
+        try await store.saveMetadata(read)
+
+        let item = try #require(try await store.item(id: rated.id))
+        #expect(item.rating == 3 && item.flag == .picked)
+        #expect(!item.needsMetadata && item.pixelWidth != nil)
+    }
 }

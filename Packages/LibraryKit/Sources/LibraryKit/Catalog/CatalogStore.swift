@@ -87,6 +87,44 @@ public final nonisolated class CatalogStore: Sendable {
         }
     }
 
+    /// Writes the decisions of an item, mirrored from the sidecar just written, and nothing else: the
+    /// item was read before the sidecar was, and a scan may have moved its other columns on since.
+    public func saveDecisions(of item: CatalogItem) async throws {
+        try await writer.write { db in try item.update(db, columns: CatalogItem.decisionColumns) }
+    }
+
+    /// Writes what the listing phase found (`FolderIndexer`): the file columns of every item, and the
+    /// decisions of those whose sidecar it read, `decisionsRead` giving the sidecar date the catalog
+    /// held when the scan decided to read it. Decisions written since (that date moved on) are newer
+    /// than the sidecar read and stay. An item new to the folder is written whole.
+    func saveListing(_ items: [CatalogItem], decisionsRead: [UUID: Date?]) async throws {
+        try await writer.write { db in
+            for item in items {
+                guard let current = try CatalogItem.fetchOne(db, key: item.id), current.folderID == item.folderID else {
+                    try item.save(db)
+                    continue
+                }
+                var columns = CatalogItem.fileColumns
+                if let basis = decisionsRead[item.id], current.sidecarModified == basis {
+                    columns += CatalogItem.decisionColumns
+                }
+                try item.update(db, columns: columns)
+            }
+        }
+    }
+
+    /// Writes what the metadata phase read of these items (`MetadataIndexer`): header, fingerprint, and
+    /// when it was read. An item whose file changed since, or which is gone, is left alone: it still
+    /// needs reading, and a later batch does it.
+    func saveMetadata(_ items: [CatalogItem]) async throws {
+        try await writer.write { db in
+            for item in items {
+                guard let current = try CatalogItem.fetchOne(db, key: item.id), current.contentModified == item.contentModified else { continue }
+                try item.update(db, columns: CatalogItem.headerColumns)
+            }
+        }
+    }
+
     public func deleteItem(id: UUID) async throws {
         _ = try await writer.write { db in try CatalogItem.deleteOne(db, key: id) }
     }

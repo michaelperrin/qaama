@@ -34,7 +34,7 @@ public nonisolated struct MetadataIndexer: Sendable {
                 break
             }
             let updated = await read(batch, root: root)
-            try await store.save(updated)
+            try await store.saveMetadata(updated)
             total += updated.count
         }
         if total > 0 {

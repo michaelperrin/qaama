@@ -56,6 +56,8 @@ public nonisolated struct FolderIndexer: Sendable {
         var toSave: [CatalogItem] = []
         var claimed: Set<UUID> = []
         var presentIDs: Set<UUID> = []
+        // The sidecar date the catalog held for each item whose sidecar this scan reads.
+        var decisionsRead: [UUID: Date?] = [:]
 
         for file in files {
             // A sidecar is read only when it is new to us or changed since the last scan.
@@ -96,8 +98,10 @@ public nonisolated struct FolderIndexer: Sendable {
             case .unchanged:
                 break
             case let .changed(date):
+                decisionsRead[item.id] = .some(item.sidecarModified)
                 item.apply(sidecar, modified: date)
             case .removed:
+                decisionsRead[item.id] = .some(item.sidecarModified)
                 item.apply(nil, modified: nil)
             }
             claimed.insert(item.id)
@@ -105,10 +109,10 @@ public nonisolated struct FolderIndexer: Sendable {
             toSave.append(item)
         }
 
-        reattachOrphanSidecars(listing.orphanSidecars, root: url, items: &toSave)
+        reattachOrphanSidecars(listing.orphanSidecars, root: url, items: &toSave, decisionsRead: &decisionsRead)
         Self.pairRAWAndJPEG(&toSave)
 
-        try await store.save(toSave)
+        try await store.saveListing(toSave, decisionsRead: decisionsRead)
         result.missing = try await store.reconcile(folderID: folder.id, presentIDs: presentIDs).count
         var updatedFolder = folder
         updatedFolder.lastScan = .now
@@ -119,7 +123,7 @@ public nonisolated struct FolderIndexer: Sendable {
 
     /// A sidecar left behind when its image was renamed or moved outside Qaama still carries the item's
     /// identifier: move it next to the image again and take its decisions.
-    private func reattachOrphanSidecars(_ orphans: [String], root: URL, items: inout [CatalogItem]) {
+    private func reattachOrphanSidecars(_ orphans: [String], root: URL, items: inout [CatalogItem], decisionsRead: inout [UUID: Date?]) {
         guard !orphans.isEmpty else { return }
         var indexByID: [UUID: Int] = [:]
         for (index, item) in items.enumerated() {
@@ -139,6 +143,9 @@ public nonisolated struct FolderIndexer: Sendable {
                 continue
             }
             let date = (try? destination.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .now
+            if decisionsRead[items[index].id] == nil {
+                decisionsRead[items[index].id] = .some(items[index].sidecarModified)
+            }
             items[index].apply(sidecar, modified: date)
             let target = items[index].relativePath
             logger.notice("Moved sidecar \(orphan, privacy: .public) next to \(target, privacy: .public)")

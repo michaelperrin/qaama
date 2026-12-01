@@ -447,6 +447,29 @@ struct FolderLibrarySourceTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: root.path).filter { $0.hasSuffix(".qaama") }.isEmpty)
     }
 
+    /// Changes to one photo close together all reach the sidecar and the catalog, whichever finishes
+    /// reading the sidecar first.
+    @Test func changesCloseTogetherAreAllKept() async throws {
+        let root = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = try makeSource(root: root)
+        await source.load()
+        await wait { source.assets.count == 2 && !source.isScanning }
+        let asset = try #require(source.assets.first)
+
+        async let rating: Void = source.setRating(4, for: asset)
+        async let flag: Void = source.setFlag(.picked, for: asset)
+        async let keywords: Void = source.setKeywords(["lapland"], for: asset)
+        _ = try await (rating, flag, keywords)
+
+        let image = try #require(source.fileURL(for: asset))
+        let sidecar = try #require(try Sidecar.read(forImageAt: image))
+        #expect(sidecar.rating == 4 && sidecar.flag == .picked && sidecar.keywords == ["lapland"])
+        await wait { source.asset(id: asset.id)?.keywords == ["lapland"] }
+        let listed = try #require(source.asset(id: asset.id))
+        #expect(listed.rating == 4 && listed.flag == .picked && listed.keywords == ["lapland"])
+    }
+
     @Test func flagsAndKeywordsRoundTripThroughTheSidecar() async throws {
         let root = try makeFolder()
         defer { try? FileManager.default.removeItem(at: root) }
