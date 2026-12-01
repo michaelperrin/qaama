@@ -285,13 +285,13 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
     public func thumbnail(for asset: LibraryAsset, pixelSize: CGSize, fit: ThumbnailFit) async -> CGImage? {
         guard let url = fileURL(for: asset) else { return nil }
         let pixelSize = fit.requestSize(forSquare: min(pixelSize.width, pixelSize.height), aspectRatio: asset.aspectRatio)
-        if asset.hasEdit {
+        if asset.hasEdit, let uuid = UUID(uuidString: asset.id), let item = itemsByID[uuid] {
             let cache = previewCache
-            let fromCache = { @Sendable in await Task.detached { cache.thumbnail(for: asset, pixelSize: pixelSize) }.value }
-            if let cached = await fromCache() {
+            let fromCache = { @Sendable (key: PreviewCache.Key) in await Task.detached { cache.thumbnail(for: key, pixelSize: pixelSize) }.value }
+            if let key = Self.previewKey(for: item), let cached = await fromCache(key) {
                 return cached
             }
-            if await rebuildPreview(for: asset), let rebuilt = await fromCache() {
+            if let key = await rebuildPreview(for: asset, originalModified: item.contentModified), let rebuilt = await fromCache(key) {
                 return rebuilt
             }
         }
@@ -392,7 +392,8 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
     }
 
     /// Writes the recipe into the sidecar and caches a preview of the render. The recipe is the edit;
-    /// the original stays the only pixel file in the folder.
+    /// the original stays the only pixel file in the folder. A preview that can't be stored doesn't fail
+    /// the save: the recipe is written, and the grid renders the preview again when it misses it.
     public func saveEdit(_ output: EditingOutput, for asset: LibraryAsset) async throws {
         let cache = previewCache
         if output.isReset {
@@ -404,16 +405,17 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
             logger.notice("Removed recipe of \(asset.id, privacy: .public)")
             return
         }
-        let updated = try await LibraryAsset(updateSidecar(for: asset) { sidecar, item in
+        let updated = try await updateSidecar(for: asset) { sidecar, item in
             sidecar.recipeData = output.recipeData
             item.hasEdit = true
-        })
-        do {
-            try await Task.detached { try cache.store(renderedJPEG: output.renderedJPEG, for: updated) }.value
-        } catch {
-            throw LibrarySourceError.editingFailed(error.localizedDescription)
         }
         logger.notice("Saved recipe of \(asset.id, privacy: .public)")
+        guard let key = Self.previewKey(for: updated) else { return }
+        do {
+            try await Task.detached { try cache.store(renderedJPEG: output.renderedJPEG, for: key) }.value
+        } catch {
+            logger.error("Preview of \(asset.id, privacy: .public) not stored: \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     // MARK: - Deleting and duplicating (the files first, the catalog follows)
@@ -562,6 +564,7 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
         // An unreadable sidecar (older format) is replaced rather than migrated.
         var sidecar = await Task.detached { try? Sidecar.read(forImageAt: url) }.value ?? Sidecar(id: uuid)
         change(&sidecar, &item)
+        item.recipeDigest = sidecar.recipeDigest
         let written = sidecar
         do {
             // The sidecar's own date is what the indexer compares against.
@@ -581,23 +584,30 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
         return try? Sidecar.url(for: url).resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
     }
 
-    /// Renders and stores the preview of an edited photo whose cache entry is missing. Returns false when
-    /// no renderer is available, the render fails, or a rebuild is already running.
-    private func rebuildPreview(for asset: LibraryAsset) async -> Bool {
-        guard let previewRenderer, !previewsInProgress.contains(asset.id) else { return false }
+    /// Where the preview of an item's edit is cached; nil for a photo without one.
+    private static func previewKey(for item: CatalogItem) -> PreviewCache.Key? {
+        item.recipeDigest.map { PreviewCache.Key(assetID: item.id.uuidString, originalModified: item.contentModified, recipeDigest: $0) }
+    }
+
+    /// Renders and stores the preview of an edited photo whose cache entry is missing, under the recipe
+    /// the sidecar holds now. Returns where it was stored, or nil when no renderer is available, the
+    /// render fails, or a rebuild is already running.
+    private func rebuildPreview(for asset: LibraryAsset, originalModified: Date) async -> PreviewCache.Key? {
+        guard let previewRenderer, !previewsInProgress.contains(asset.id) else { return nil }
         previewsInProgress.insert(asset.id)
         defer { previewsInProgress.remove(asset.id) }
         let cache = previewCache
         do {
             let input = try await editingInput(for: asset)
-            guard let recipeData = input.recipeData else { return false }
+            guard let recipeData = input.recipeData else { return nil }
+            let key = PreviewCache.Key(assetID: asset.id, originalModified: originalModified, recipeDigest: Sidecar.recipeDigest(of: recipeData))
             let jpeg = try await previewRenderer(input, recipeData)
-            try await Task.detached { try cache.store(renderedJPEG: jpeg, for: asset) }.value
+            try await Task.detached { try cache.store(renderedJPEG: jpeg, for: key) }.value
             logger.notice("Rebuilt preview of \(asset.id, privacy: .public)")
-            return true
+            return key
         } catch {
             logger.error("Preview rebuild failed: \(error.localizedDescription, privacy: .public)")
-            return false
+            return nil
         }
     }
 }

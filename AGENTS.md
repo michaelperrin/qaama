@@ -114,8 +114,8 @@ site/             The website: a standalone Astro project (its own package.json)
   each fill depends on the retouches before it, and on the noise reduction of the original it
   was computed on.
 - Thumbnails of edited folder photos come from `PreviewCache` (2048 px JPEG of the real
-  render, keyed by asset id and modification date), never from re-applying the recipe on a
-  small image.
+  render, keyed by asset id, the original's date and a digest of the recipe, so a rating leaves
+  it be), never from re-applying the recipe on a small image.
 
 ## Swift and concurrency
 

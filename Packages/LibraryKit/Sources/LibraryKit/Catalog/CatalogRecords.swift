@@ -73,6 +73,9 @@ public nonisolated struct CatalogItem: Codable, Hashable, Sendable, Identifiable
     }
 
     public var hasEdit: Bool
+    /// The sidecar's `recipeDigest`. The preview of the edit is cached under it rather than under the
+    /// sidecar's date, which a rating or a flag moves too.
+    public var recipeDigest: String?
     /// The capture date the user corrected; `captureDate` stays what the header says.
     public var captureDateOverride: Date?
     /// Where the user said the photo was taken, mirrored from the sidecar; `latitude` and `longitude`
@@ -197,7 +200,7 @@ nonisolated extension CatalogItem: FetchableRecord, PersistableRecord {
 
     /// What the sidecar says (`CatalogItem.apply(_:modified:)`, and the source when it writes one).
     static let decisionColumns: [String] = [
-        CodingKeys.rating, .flag, .keywords, .foldedKeywords, .hasEdit, .captureDateOverride, .latitudeOverride, .longitudeOverride,
+        CodingKeys.rating, .flag, .keywords, .foldedKeywords, .hasEdit, .recipeDigest, .captureDateOverride, .latitudeOverride, .longitudeOverride,
         .locationRemoved, .sidecarModified,
     ].map(\.stringValue)
 }

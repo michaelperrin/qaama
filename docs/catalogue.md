@@ -89,6 +89,10 @@ item
   flag: Int                      0 aucun, 1 retenue, -1 rejetée
   keywords: [String]
   hasEdit: Bool
+  recipeDigest: String?          empreinte SHA-256 de la recette, clés triées (1/12/2026, migration
+                                 v11) : clé de `PreviewCache` avec la date de l'original, pour
+                                 qu'une note ou un drapeau, qui réécrivent le sidecar, gardent
+                                 l'aperçu ; la migration fait relire les sidecars des photos retouchées
   captureDateOverride: Date?     date de prise de vue corrigée (6/11/2026) ; captureDate reste
                                  celle de l'en-tête, le tri par date prend la correction d'abord
   latitudeOverride, longitudeOverride: Double?
@@ -106,6 +110,10 @@ item
   foldedName: String             fileName sans casse ni accents
   foldedKeywords: String         mots-clés sans casse ni accents, un par ligne
 ```
+
+Écritures (1/12/2026) : chaque écrivain ne met à jour que ses colonnes (`CatalogItem.fileColumns`
+pour le listage, `headerColumns` pour la phase B, `decisionColumns` pour le sidecar), pour qu'un
+scan parti d'une ligne lue plus tôt ne remette pas en arrière une note enregistrée entre-temps.
 
 Index : `(folderID, relativePath)` unique, `fileIdentifier`, `captureDate`, `rating`, `flag`.
 

@@ -190,6 +190,16 @@ nonisolated enum CatalogSchema {
                 t.add(column: "hasAdjustments", .boolean).notNull().defaults(to: false)
             }
         }
+
+        migrator.registerMigration("v11-recipe-digest") { db in
+            // The preview of an edit is cached under a digest of its recipe, not under the sidecar's
+            // date, which a rating moves too. The sidecars of edited photos are read again at the next
+            // scan of their folder to fill it.
+            try db.alter(table: "item") { t in
+                t.add(column: "recipeDigest", .text)
+            }
+            try db.execute(sql: "UPDATE item SET sidecarModified = NULL WHERE hasEdit")
+        }
         return migrator
     }
 }

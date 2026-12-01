@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import ImageIOKit
 
@@ -37,6 +38,19 @@ public nonisolated struct Sidecar: Hashable, Sendable {
         self.captureDate = captureDate.map(Self.wholeSeconds)
         self.location = location
         self.recipeData = recipeData
+    }
+
+    /// What tells this recipe from another (`recipeDigest(of:)`), nil without an edit.
+    public var recipeDigest: String? {
+        recipeData.map(Self.recipeDigest)
+    }
+
+    /// A digest of a recipe as the sidecar spells it, keys sorted: equal recipes give equal digests,
+    /// whether read from a file or just made by the editor.
+    public static func recipeDigest(of recipeData: Data) -> String {
+        let object = try? JSONSerialization.jsonObject(with: recipeData) as? [String: Any]
+        let bytes = object.flatMap { try? canonical($0) } ?? recipeData
+        return SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
     }
 
     /// True when nothing is worth keeping: the file should then be deleted, not written.

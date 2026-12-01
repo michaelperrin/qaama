@@ -214,6 +214,7 @@ nonisolated extension CatalogItem {
         flag = sidecar?.flag ?? .none
         keywords = sidecar?.keywords ?? []
         hasEdit = sidecar?.recipeData != nil
+        recipeDigest = sidecar?.recipeDigest
         captureDateOverride = sidecar?.captureDate
         locationCorrection = sidecar?.location
         sidecarModified = modified

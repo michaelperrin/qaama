@@ -144,4 +144,30 @@ struct CatalogMigrationTests {
             #expect(found == ["DSCF1234.RAF"])
         }
     }
+
+    /// Edited photos have their sidecar read again at the next scan, which fills the digest; the
+    /// others keep the date of the sidecar they have.
+    @Test func recipeDigestMigrationHasTheSidecarsOfEditedPhotosReadAgain() throws {
+        let queue = try DatabaseQueue()
+        try CatalogSchema.migrator.migrate(queue, upTo: "v10-photos-edited")
+        let folderID = UUID(), edited = UUID(), rated = UUID()
+        let sidecarDate = Date(timeIntervalSince1970: 20)
+        try queue.write { db in
+            try db.execute(sql: "INSERT INTO folder (id, bookmark, displayName) VALUES (?, ?, ?)", arguments: [folderID, Data([1]), "Trip"])
+            for (id, name, hasEdit) in [(edited, "a.jpg", true), (rated, "b.jpg", false)] {
+                try db.execute(sql: """
+                INSERT INTO item (id, folderID, relativePath, fileName, fileType, fileSize, contentModified, hasEdit, rating, sidecarModified)
+                VALUES (?, ?, ?, ?, 'public.jpeg', 1, ?, ?, 3, ?)
+                """, arguments: [id, folderID, name, name, Date(timeIntervalSince1970: 10), hasEdit, sidecarDate])
+            }
+        }
+        try CatalogSchema.migrator.migrate(queue)
+
+        try queue.read { db in
+            let editedItem = try #require(try CatalogItem.fetchOne(db, key: edited))
+            let ratedItem = try #require(try CatalogItem.fetchOne(db, key: rated))
+            #expect(editedItem.sidecarModified == nil && editedItem.recipeDigest == nil && editedItem.rating == 3)
+            #expect(ratedItem.sidecarModified == sidecarDate)
+        }
+    }
 }

@@ -26,15 +26,14 @@ struct PreviewCacheTests {
         return data as Data
     }
 
-    private func asset(date: Date) -> LibraryAsset {
-        LibraryAsset(id: "/photos/a.jpg", pixelWidth: 4000, pixelHeight: 2000, creationDate: nil, isFavorite: false,
-                     modificationDate: date, hasEdit: true)
+    private func key(recipe: String = "exposure", originalModified: Date = Date(timeIntervalSince1970: 1000)) -> PreviewCache.Key {
+        PreviewCache.Key(assetID: "A1B2", originalModified: originalModified, recipeDigest: Sidecar.recipeDigest(of: Data(recipe.utf8)))
     }
 
     @Test func storesADownscaledPreviewAndServesThumbnails() throws {
         let (cache, directory) = makeCache()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let edited = asset(date: Date(timeIntervalSince1970: 1000))
+        let edited = key()
 
         #expect(cache.previewURL(for: edited) == nil)
         try cache.store(renderedJPEG: jpeg(width: 4000, height: 2000), for: edited)
@@ -52,8 +51,8 @@ struct PreviewCacheTests {
     @Test func newEditReplacesOlderPreviews() throws {
         let (cache, directory) = makeCache()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let first = asset(date: Date(timeIntervalSince1970: 1000))
-        let second = asset(date: Date(timeIntervalSince1970: 2000))
+        let first = key(recipe: "exposure")
+        let second = key(recipe: "contrast")
 
         try cache.store(renderedJPEG: jpeg(width: 40, height: 20), for: first)
         try cache.store(renderedJPEG: jpeg(width: 40, height: 20), for: second)
@@ -62,14 +61,18 @@ struct PreviewCacheTests {
         #expect(cache.previewURL(for: second) != nil)
         #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 1)
 
-        cache.removePreviews(for: second.id)
+        cache.removePreviews(for: second.assetID)
         #expect(cache.previewURL(for: second) == nil)
     }
 
-    @Test func ignoresAssetsWithoutModificationDate() {
-        let (cache, _) = makeCache()
-        let undated = LibraryAsset(id: "/photos/b.jpg", pixelWidth: 1, pixelHeight: 1, creationDate: nil, isFavorite: false)
-        #expect(cache.previewURL(for: undated) == nil)
-        #expect(cache.thumbnail(for: undated, pixelSize: CGSize(width: 10, height: 10)) == nil)
+    /// A preview shows the original through the recipe: a new original is a new preview too.
+    @Test func aChangedOriginalMissesThePreview() throws {
+        let (cache, directory) = makeCache()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try cache.store(renderedJPEG: jpeg(width: 40, height: 20), for: key())
+
+        #expect(cache.previewURL(for: key()) != nil)
+        #expect(cache.previewURL(for: key(originalModified: Date(timeIntervalSince1970: 5000))) == nil)
+        #expect(cache.thumbnail(for: key(recipe: "other"), pixelSize: CGSize(width: 10, height: 10)) == nil)
     }
 }

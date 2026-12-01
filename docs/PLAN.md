@@ -3141,6 +3141,14 @@ Interface
         après l'autre (`SerialAccess`), pour que deux changements rapprochés ne s'écrasent
         plus (reproduit par un test), et ont quitté l'acteur principal avec la lecture de leur
         date.
+      - Aperçus gardés à la notation : `PreviewCache` était indexé par la date du sidecar,
+        que déplace chaque note, drapeau ou mot-clé, si bien que noter une photo retouchée
+        relançait un rendu complet. La clé est désormais la photo, la date de l'original et
+        une empreinte de la recette aux clés triées (`recipeDigest`, nouvelle colonne ;
+        migration v11 qui fait relire les sidecars des photos retouchées). Un original
+        remplacé invalide aussi son aperçu, ce qui n'était pas le cas. Un aperçu impossible à
+        écrire ne fait plus échouer l'enregistrement (la recette est écrite, la grille refait
+        l'aperçu) ; `CacheError` est devenu `LocalizedError`.
 - [ ] Extension d'édition pour Photos (`PHEditingExtension`) et extension de partage.
 - [ ] HDR (gain map, EDR sur écran compatible), vidéo courte peut‑être.
 - [ ] iCloud (si compte développeur), puis déclinaison iPad si le cœur reste portable.

@@ -8,11 +8,26 @@ import UniformTypeIdentifiers
 /// Disk cache of rendered previews for edited photos, so thumbnails show the real edit scaled down
 /// instead of re-applying the recipe on a small image.
 ///
-/// One JPEG per (asset, modification date), long edge `maxPixelSize`, in the app's Caches folder.
-/// Storing a new preview for an asset deletes its older ones. Thumbnails are cut from the preview
-/// with ImageIO, which is fast and uses the embedded size hints.
+/// One JPEG per `Key` (the photo, its original's date and its recipe), long edge `maxPixelSize`, in
+/// the app's Caches folder. Storing a new preview for an asset deletes its older ones. Thumbnails are
+/// cut from the preview with ImageIO, which is fast and uses the embedded size hints.
 public nonisolated struct PreviewCache: Sendable {
     public static let maxPixelSize = 2048
+
+    /// What a preview depends on: the original's pixels and the recipe, nothing else the sidecar holds
+    /// (a rating, a flag, keywords), so deciding on an edited photo never renders it again.
+    public struct Key: Hashable, Sendable {
+        public let assetID: String
+        /// `<original's date in seconds>-<recipe digest>`: seconds are stable across file systems and
+        /// launches, where sub-second precision isn't.
+        let version: String
+
+        /// `recipeDigest` is the sidecar's (`Sidecar.recipeDigest(of:)`).
+        public init(assetID: String, originalModified: Date, recipeDigest: String) {
+            self.assetID = assetID
+            version = "\(Int(originalModified.timeIntervalSince1970))-\(recipeDigest)"
+        }
+    }
 
     private let directory: URL
     private let logger = Logger(subsystem: "fr.michaelperrin.qaama", category: "PreviewCache")
@@ -25,15 +40,14 @@ public nonisolated struct PreviewCache: Sendable {
 
     // MARK: - Lookup
 
-    public func previewURL(for asset: LibraryAsset) -> URL? {
-        guard let date = asset.modificationDate else { return nil }
-        let url = fileURL(assetID: asset.id, date: date)
+    public func previewURL(for key: Key) -> URL? {
+        let url = fileURL(for: key)
         return FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) ? url : nil
     }
 
     /// Thumbnail fitting `pixelSize`, cut from the cached preview, or nil when there is no preview.
-    public func thumbnail(for asset: LibraryAsset, pixelSize: CGSize) -> CGImage? {
-        guard let url = previewURL(for: asset),
+    public func thumbnail(for key: Key, pixelSize: CGSize) -> CGImage? {
+        guard let url = previewURL(for: key),
               let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -45,12 +59,11 @@ public nonisolated struct PreviewCache: Sendable {
 
     // MARK: - Storage
 
-    /// Downscales a full-size rendered JPEG to the preview size and stores it for `asset` at its
-    /// current modification date. Older previews of the same asset are removed.
-    public func store(renderedJPEG: Data, for asset: LibraryAsset) throws {
-        guard let date = asset.modificationDate else { return }
+    /// Downscales a full-size rendered JPEG to the preview size and stores it under `key`. Older
+    /// previews of the same asset are removed.
+    public func store(renderedJPEG: Data, for key: Key) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        removePreviews(for: asset.id)
+        removePreviews(for: key.assetID)
 
         guard let source = CGImageSourceCreateWithData(renderedJPEG as CFData, nil) else { throw CacheError.unreadableRender }
         let options: [CFString: Any] = [
@@ -60,7 +73,7 @@ public nonisolated struct PreviewCache: Sendable {
         ]
         guard let preview = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { throw CacheError.unreadableRender }
 
-        let url = fileURL(assetID: asset.id, date: date)
+        let url = fileURL(for: key)
         guard let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else {
             throw CacheError.writeFailed(url)
         }
@@ -80,15 +93,21 @@ public nonisolated struct PreviewCache: Sendable {
 
     // MARK: - Keys
 
-    public enum CacheError: Error {
+    public enum CacheError: Error, LocalizedError {
         case unreadableRender
         case writeFailed(URL)
+
+        public var errorDescription: String? {
+            switch self {
+            case .unreadableRender: "The rendered photo couldn't be read to make its preview."
+            case .writeFailed: "The preview couldn't be written to the cache."
+            }
+        }
     }
 
-    /// `<sha256 of the asset id>-<modification date in seconds>.jpg`; seconds are stable across
-    /// file systems and launches, where sub-second precision isn't.
-    func fileURL(assetID: String, date: Date) -> URL {
-        directory.appendingPathComponent("\(Self.hash(assetID))-\(Int(date.timeIntervalSince1970)).jpg")
+    /// `<sha256 of the asset id>-<version>.jpg`.
+    func fileURL(for key: Key) -> URL {
+        directory.appendingPathComponent("\(Self.hash(key.assetID))-\(key.version).jpg")
     }
 
     private static func hash(_ assetID: String) -> String {

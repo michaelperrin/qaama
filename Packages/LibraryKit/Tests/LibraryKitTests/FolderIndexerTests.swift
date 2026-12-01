@@ -101,6 +101,7 @@ struct FolderIndexerTests {
         _ = try await fixture.index()
         let item = try #require(try await fixture.store.item(id: sidecar.id))
         #expect(item.rating == 5 && item.flag == .picked && item.keywords == ["test"] && item.hasEdit)
+        #expect(item.recipeDigest == sidecar.recipeDigest && item.recipeDigest != nil)
         #expect(item.sidecarModified != nil)
 
         // The sidecar changes on disk: decisions follow on the next scan.
@@ -115,7 +116,7 @@ struct FolderIndexerTests {
         try FileManager.default.removeItem(at: Sidecar.url(for: image))
         _ = try await fixture.index()
         let cleared = try #require(try await fixture.store.item(id: sidecar.id))
-        #expect(cleared.rating == 0 && !cleared.hasEdit && cleared.sidecarModified == nil)
+        #expect(cleared.rating == 0 && !cleared.hasEdit && cleared.recipeDigest == nil && cleared.sidecarModified == nil)
     }
 
     @Test func movesTheSidecarAlongWithARenamedImage() async throws {

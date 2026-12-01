@@ -29,6 +29,22 @@ struct SidecarTests {
         #expect(recipeObject?["saturation"] as? Double == -0.2)
     }
 
+    /// The preview cache is keyed by the digest: the recipe the editor hands over and the one read back
+    /// from the file must give the same, and the decisions none of it.
+    @Test func theRecipeDigestFollowsTheRecipeAlone() throws {
+        let sidecar = Sidecar(rating: 4, recipeData: recipe)
+        let reloaded = try Sidecar(data: sidecar.jsonData())
+        #expect(reloaded.recipeDigest == sidecar.recipeDigest)
+
+        var rated = reloaded
+        rated.rating = 1
+        rated.flag = .rejected
+        #expect(rated.recipeDigest == sidecar.recipeDigest)
+        rated.recipeData = Data(#"{"version":1,"exposure":0.6}"#.utf8)
+        #expect(rated.recipeDigest != sidecar.recipeDigest)
+        #expect(Sidecar().recipeDigest == nil)
+    }
+
     @Test func aCorrectedCaptureDateIsKeptToTheSecondAsAUTCInstant() throws {
         let corrected = try #require(ISO8601DateFormatter().date(from: "2026-10-29T13:03:12Z"))
         var sidecar = Sidecar(captureDate: corrected.addingTimeInterval(0.7))

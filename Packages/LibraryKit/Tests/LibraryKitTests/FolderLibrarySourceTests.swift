@@ -512,6 +512,56 @@ struct FolderLibrarySourceTests {
         let reset = try #require(source.assets.first { $0.id == asset.id })
         #expect(!reset.hasEdit && reset.rating == 3)
     }
+
+    /// A rating or a flag rewrites the sidecar, not the edit: the thumbnail keeps coming from the
+    /// preview already rendered. A new recipe is a new preview.
+    @Test func decidingOnAnEditedPhotoKeepsItsPreview() async throws {
+        let root = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = try makeSource(root: root)
+        await source.load()
+        await wait { source.assets.count == 2 && !source.isScanning }
+        let asset = try #require(source.assets.first)
+        let jpeg = try #require(CGImageSourceCreateWithURL(root.appendingPathComponent("a.png") as CFURL, nil)).makeJPEG()
+        let renders = RenderCount()
+        source.previewRenderer = { _, _ in
+            await renders.add()
+            return jpeg
+        }
+        let previews = root.appendingPathComponent(".previews")
+        func previewFiles() throws -> [String] {
+            try FileManager.default.contentsOfDirectory(atPath: previews.path)
+        }
+
+        try await source.saveEdit(EditingOutput(recipeData: Data(#"{"exposure":1}"#.utf8), renderedJPEG: jpeg), for: asset)
+        let stored = try previewFiles()
+        #expect(stored.count == 1)
+
+        // Into the next second, so the sidecar written by the rating has another date to the second
+        // (what a key made of its date would see).
+        let fraction = Date.now.timeIntervalSince1970.truncatingRemainder(dividingBy: 1)
+        try await Task.sleep(for: .seconds(1.05 - fraction))
+        try await source.setRating(4, for: asset)
+        try await source.setFlag(.picked, for: asset)
+        let decided = try #require(source.asset(id: asset.id))
+        #expect(decided.hasEdit && decided.rating == 4)
+        #expect(await source.thumbnail(for: decided, pixelSize: CGSize(width: 64, height: 64), fit: .fit) != nil)
+        #expect(await renders.count == 0)
+        #expect(try previewFiles() == stored)
+
+        try await source.saveEdit(EditingOutput(recipeData: Data(#"{"exposure":2}"#.utf8), renderedJPEG: jpeg), for: decided)
+        let replaced = try previewFiles()
+        #expect(replaced.count == 1 && replaced != stored)
+    }
+}
+
+/// How many times a test's preview renderer was called.
+private actor RenderCount {
+    private(set) var count = 0
+
+    func add() {
+        count += 1
+    }
 }
 
 @MainActor
