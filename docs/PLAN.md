@@ -3248,6 +3248,23 @@ Interface
         elle-même, 64 ms en Release et 117 ms en Debug pour 5 000 lignes, qui fait la latence
         d'affichage d'une note (80 ms en Release) ; piste : décoder `CatalogItem` sans Codable,
         ou ne relire que les lignes écrites.
+      - Inspecteur des réglages découpé en cartes (`CardReader`, `Qaama/Editor/InspectorCard.swift`) :
+        l'observation suit `recipe` en entier, donc chaque carte lit sa part du modèle dans un
+        petit lecteur et la reçoit en valeurs simples ; la carte et ses curseurs (`CardSlider`)
+        sont `Equatable`, et une position de curseur ne refait plus que les lecteurs et la carte
+        touchée, l'arrivée de l'histogramme seulement l'histogramme. Piège : `.equatable()`
+        autour d'une vue dont le corps est une `Section` fait perdre au `Form` ses sections ; on
+        laisse SwiftUI appeler `==` de lui-même. Ancienne et nouvelle version lancées l'une
+        après l'autre (Release, machine environ deux fois plus lente qu'au moment de la
+        référence) : cran de l'inspecteur 51,8 → 35,1 ms, arrivée de l'histogramme 44,1 →
+        16,9 ms, glissé à 60 Hz 14,6 → 8,9 ms par tour, éditeur entier en glissé 30,8 → 12,5 ms
+        (p95 141 → 15 ms). Le cran isolé reste au-dessus du budget de 16 ms : il reste une
+        quinzaine de lecteurs refaits à chaque position et le calcul des différences du `Form` ;
+        piste suivante, une observation plus fine dans EditorKit (valeurs par carte rangées dans
+        `recipe.didSet`). Nouveau scénario `editor-display` : après chaque changement (curseurs,
+        interrupteurs, annuler, calque, autre photo), l'inspecteur qui l'a vécu doit dessiner au
+        pixel près ce que dessine un inspecteur neuf ; il a détecté une carte volontairement
+        rendue périmée, et les 18 états sont identiques à l'ancien inspecteur.
 - [ ] Extension d'édition pour Photos (`PHEditingExtension`) et extension de partage.
 - [ ] HDR (gain map, EDR sur écran compatible), vidéo courte peut‑être.
 - [ ] iCloud (si compte développeur), puis déclinaison iPad si le cœur reste portable.

@@ -8,6 +8,7 @@ TurnMonitor.shared.install()
 Task {
     let status = await Runner.main(executable: "qaama-view-bench", scenarios: [
         EditorScenarios.scenario,
+        InspectorDisplayCheck.scenario,
         GridScenarios.scenario,
         GridOnlyScenarios.scenario,
         SelectionScenarios.scenario,

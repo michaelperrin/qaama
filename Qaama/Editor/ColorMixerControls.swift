@@ -5,21 +5,26 @@ import SwiftUI
 
 /// The controls of the Color Mixer: the hues of the photo as a small histogram, one swatch per
 /// color range under it, and the hue, saturation and luminance of the range that is picked.
+///
+/// Given the mixer's values rather than reading them, as the cards of `AdjustmentsInspector` are:
+/// its body reads nothing of the recipe, and the hues, which land after each render, are read by
+/// a view of their own.
 struct ColorMixerControls: View {
-    @Bindable var model: EditorModel
+    let model: EditorModel
+    let hsl: HSL?
     @State private var range = HSL.ColorRange.red
 
     var body: some View {
         VStack(spacing: 6) {
-            HueHistogramView(histogram: model.hueHistogram)
-            ColorRangePicker(selection: $range, edited: Set((model.adjustments.hsl?.values ?? [:]).keys))
+            HueHistogramReader(model: model)
+            ColorRangePicker(selection: $range, edited: Set((hsl?.values ?? [:]).keys))
         }
         SliderStack {
             slider("Hue", \.hue, gradient: SliderGradients.hue(of: range))
             slider("Saturation", \.saturation, gradient: SliderGradients.saturation(of: range))
             slider("Luminance", \.luminance, gradient: SliderGradients.luminance(of: range))
         }
-        if model.adjustments.hsl != nil {
+        if hsl != nil {
             Button("Reset Color Mixer") {
                 model.adjustments.hsl = nil
                 model.commitChange(named: "Reset Color Mixer")
@@ -27,20 +32,20 @@ struct ColorMixerControls: View {
         }
     }
 
-    /// A slider on one component of the picked range; a mixer left with no value is stored as absent.
-    private func slider(_ title: LocalizedStringKey, _ keyPath: WritableKeyPath<HSLValue, Double>, gradient: Gradient) -> some View {
-        let range = range
-        let value = Binding(
-            get: { (model.adjustments.hsl?[range] ?? HSLValue())[keyPath: keyPath] },
-            set: { newValue in
-                var hsl = model.adjustments.hsl ?? HSL()
-                var value = hsl[range]
-                value[keyPath: keyPath] = newValue
-                hsl[range] = value
-                model.adjustments.hsl = hsl.isIdentity ? nil : hsl
-            }
-        )
-        return AdjustmentSlider(title: title, value: value, range: HSLValue.range, gradient: gradient, onEditingEnded: model.commitChange)
+    /// A slider on one component of the picked range.
+    private func slider(_ title: LocalizedStringKey, _ keyPath: WritableKeyPath<HSLValue, Double> & Sendable, gradient: Gradient) -> some View {
+        CardSlider(title, model: model, keyPath: \AdjustmentSet.[hsl: range, keyPath], value: (hsl?[range] ?? HSLValue())[keyPath: keyPath],
+                   range: HSLValue.range, gradient: gradient)
+            .equatable()
+    }
+}
+
+/// The hues of the photo, read apart from the controls around them: they land after each render.
+private struct HueHistogramReader: View {
+    let model: EditorModel
+
+    var body: some View {
+        HueHistogramView(histogram: model.hueHistogram)
     }
 }
 

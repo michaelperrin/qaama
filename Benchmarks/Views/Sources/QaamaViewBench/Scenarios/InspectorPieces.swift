@@ -72,7 +72,7 @@ private struct PieceForm: View {
                 }
             case .colorMixer:
                 Section {
-                    ColorMixerControls(model: model)
+                    ColorMixerControls(model: model, hsl: model.adjustments.hsl)
                 }
             case .lut:
                 LUTSection(model: model, luts: luts)

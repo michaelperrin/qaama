@@ -4,10 +4,41 @@ import SwiftUI
 
 /// The layer list and the selected mask's controls. Every change goes through the model's recipe,
 /// so it is undoable like any adjustment.
-struct MasksSection: View {
+///
+/// A card of `AdjustmentsInspector` (see `CardReader`): given the masked layers, read as it is made,
+/// so that its body reads nothing of the recipe and a slider of the adjustments leaves it be.
+struct MasksSection: View, Equatable {
+    /// What the section shows of a masked layer; its adjustments are the other cards'.
+    nonisolated struct Layer: Equatable, Identifiable {
+        let id: UUID
+        let mask: Mask?
+        let isEnabled: Bool
+
+        var name: String {
+            mask?.displayName ?? "Layer"
+        }
+    }
+
     @Bindable var model: EditorModel
+    let layers: [Layer]
+    private nonisolated let identity: ObjectIdentifier
     @State private var renamingLayerID: UUID?
     @State private var newName = ""
+
+    init(model: EditorModel) {
+        _model = Bindable(model)
+        layers = model.recipe.maskedLayers.map { Layer(id: $0.id, mask: $0.mask, isEnabled: $0.isEnabled) }
+        identity = ObjectIdentifier(model)
+    }
+
+    nonisolated static func == (lhs: MasksSection, rhs: MasksSection) -> Bool {
+        lhs.identity == rhs.identity && lhs.layers == rhs.layers
+    }
+
+    /// The masked layer the sliders edit, if one is.
+    private var selectedLayer: Layer? {
+        layers.first { $0.id == model.selectedLayerID }
+    }
 
     /// Kinds offered in the menus; sky and scene classes arrive with the segmentation model.
     static let availableKinds: [(title: LocalizedStringKey, kind: MaskKind)] = [
@@ -24,8 +55,8 @@ struct MasksSection: View {
     var body: some View {
         Section {
             layerRow(id: nil, name: "Whole Photo", isEnabled: nil)
-            ForEach(model.recipe.maskedLayers) { layer in
-                layerRow(id: layer.id, name: layer.mask?.displayName ?? "Layer", isEnabled: layer.isEnabled)
+            ForEach(layers) { layer in
+                layerRow(id: layer.id, name: layer.name, isEnabled: layer.isEnabled)
                     .contextMenu { layerMenu(layer) }
             }
             HStack {
@@ -45,10 +76,10 @@ struct MasksSection: View {
                 Toggle("Show Mask", isOn: $model.showsMaskOverlay)
                     .toggleStyle(.button)
                     .keyboardShortcut("o", modifiers: [])
-                    .disabled(model.selectedLayer == nil)
+                    .disabled(selectedLayer == nil)
             }
             .controlSize(.small)
-            if let layer = model.selectedLayer, let mask = layer.mask {
+            if let layer = selectedLayer, let mask = layer.mask {
                 maskControls(layer: layer, mask: mask)
                 if model.brushTool != nil {
                     brushControls
@@ -88,10 +119,10 @@ struct MasksSection: View {
     private func layerRow(id: UUID?, name: String, isEnabled: Bool?) -> some View {
         HStack {
             if let isEnabled, let id {
-                Toggle("", isOn: Binding(get: { isEnabled }, set: { enabled in
+                Toggle("", isOn: .snapshot(isEnabled) { enabled in
                     model.updateLayer(id) { $0.isEnabled = enabled }
                     model.commitChange()
-                }))
+                })
                 .labelsHidden()
             } else {
                 Image(systemName: "photo").foregroundStyle(.secondary).frame(width: 20)
@@ -101,9 +132,9 @@ struct MasksSection: View {
             if model.selectedLayerID == id {
                 Image(systemName: "checkmark").foregroundStyle(.tint)
             }
-            if let id {
+            if let id, let layer = layers.first(where: { $0.id == id }) {
                 Menu {
-                    layerMenu(model.recipe.layers.first { $0.id == id }!)
+                    layerMenu(layer)
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
@@ -116,7 +147,7 @@ struct MasksSection: View {
     }
 
     @ViewBuilder
-    private func layerMenu(_ layer: AdjustmentLayer) -> some View {
+    private func layerMenu(_ layer: Layer) -> some View {
         Menu("Add") {
             ForEach(Self.availableKinds.indices, id: \.self) { index in
                 Button(Self.availableKinds[index].title) { model.addComponent(Self.availableKinds[index].kind, operation: .add, toLayer: layer.id) }
@@ -182,29 +213,29 @@ struct MasksSection: View {
     // MARK: - Selected mask
 
     @ViewBuilder
-    private func maskControls(layer: AdjustmentLayer, mask: Mask) -> some View {
+    private func maskControls(layer: Layer, mask: Mask) -> some View {
         ForEach(mask.components) { component in
-            componentRow(component, layer: layer)
+            componentRow(component, layer: layer, mask: mask)
         }
-        AdjustmentSlider(title: "Feather", value: maskValue(layer.id, \.feather), range: 0 ... 1, onEditingEnded: model.commitChange)
-        AdjustmentSlider(title: "Density", value: maskValue(layer.id, \.density), range: 0 ... 1, onEditingEnded: model.commitChange)
-        Toggle("Invert", isOn: Binding(get: { mask.isInverted }, set: { inverted in
+        AdjustmentSlider(title: "Feather", value: maskValue(layer.id, mask, \.feather), range: 0 ... 1, onEditingEnded: model.commitChange)
+        AdjustmentSlider(title: "Density", value: maskValue(layer.id, mask, \.density), range: 0 ... 1, onEditingEnded: model.commitChange)
+        Toggle("Invert", isOn: .snapshot(mask.isInverted) { inverted in
             model.updateMask(layer.id) { $0.isInverted = inverted }
             model.commitChange()
-        }))
+        })
     }
 
     @ViewBuilder
-    private func componentRow(_ component: MaskComponent, layer: AdjustmentLayer) -> some View {
+    private func componentRow(_ component: MaskComponent, layer: Layer, mask: Mask) -> some View {
         HStack {
-            Picker("", selection: Binding(get: { component.operation }, set: { operation in
+            Picker("", selection: Binding<MaskComponent.Operation>.snapshot(component.operation) { operation in
                 model.updateMask(layer.id) { mask in
                     if let index = mask.components.firstIndex(where: { $0.id == component.id }) {
                         mask.components[index].operation = operation
                     }
                 }
                 model.commitChange()
-            })) {
+            }) {
                 Text("Add").tag(MaskComponent.Operation.add)
                 Text("Subtract").tag(MaskComponent.Operation.subtract)
                 Text("Intersect").tag(MaskComponent.Operation.intersect)
@@ -220,14 +251,14 @@ struct MasksSection: View {
                 Image(systemName: "minus.circle")
             }
             .buttonStyle(.plain)
-            .disabled(mask(of: layer).components.count <= 1)
+            .disabled(mask.components.count <= 1)
         }
         .controlSize(.small)
         componentParameters(component, layer: layer)
     }
 
     @ViewBuilder
-    private func componentParameters(_ component: MaskComponent, layer: AdjustmentLayer) -> some View {
+    private func componentParameters(_ component: MaskComponent, layer: Layer) -> some View {
         switch component.kind {
         case .luminosity:
             parameterSlider("Low", layer: layer, component: component, range: 0 ... 1) { kind in
@@ -407,34 +438,20 @@ struct MasksSection: View {
         }
     }
 
-    private func parameterSlider(_ title: LocalizedStringKey, layer: AdjustmentLayer, component: MaskComponent, range: ClosedRange<Double>,
-                                 unit: String = "", get: @escaping (MaskKind) -> Double, set: @escaping (MaskKind, Double) -> MaskKind) -> some View
+    private func parameterSlider(_ title: LocalizedStringKey, layer: Layer, component: MaskComponent, range: ClosedRange<Double>,
+                                 unit: String = "", get: (MaskKind) -> Double, set: @escaping (MaskKind, Double) -> MaskKind) -> some View
     {
-        AdjustmentSlider(title: title, value: Binding(
-            get: { get(currentKind(component, layer: layer)) },
-            set: { value in
-                model.updateMask(layer.id) { mask in
-                    if let index = mask.components.firstIndex(where: { $0.id == component.id }) {
-                        mask.components[index].kind = set(mask.components[index].kind, value)
-                    }
+        AdjustmentSlider(title: title, value: .snapshot(get(component.kind)) { value in
+            model.updateMask(layer.id) { mask in
+                if let index = mask.components.firstIndex(where: { $0.id == component.id }) {
+                    mask.components[index].kind = set(mask.components[index].kind, value)
                 }
             }
-        ), range: range, unit: unit, onEditingEnded: model.commitChange)
+        }, range: range, unit: unit, onEditingEnded: model.commitChange)
             .padding(.leading, 16)
     }
 
-    private func currentKind(_ component: MaskComponent, layer: AdjustmentLayer) -> MaskKind {
-        mask(of: layer).components.first { $0.id == component.id }?.kind ?? component.kind
-    }
-
-    private func mask(of layer: AdjustmentLayer) -> Mask {
-        model.recipe.layers.first { $0.id == layer.id }?.mask ?? layer.mask ?? Mask()
-    }
-
-    private func maskValue(_ layerID: UUID, _ keyPath: WritableKeyPath<Mask, Double>) -> Binding<Double> {
-        Binding(
-            get: { model.recipe.layers.first { $0.id == layerID }?.mask?[keyPath: keyPath] ?? 0 },
-            set: { value in model.updateMask(layerID) { $0[keyPath: keyPath] = value } }
-        )
+    private func maskValue(_ layerID: UUID, _ mask: Mask, _ keyPath: WritableKeyPath<Mask, Double>) -> Binding<Double> {
+        .snapshot(mask[keyPath: keyPath]) { value in model.updateMask(layerID) { $0[keyPath: keyPath] = value } }
     }
 }

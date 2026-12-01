@@ -5,9 +5,14 @@ import UniformTypeIdentifiers
 
 /// The LUT card of the Adjustments tab: its switch, the menu of the library's tables, which shows
 /// each on the canvas as the pointer passes over it, the library's commands, and the intensity.
-struct LUTSection: View {
+///
+/// A card of `AdjustmentsInspector` (see `CardReader`): given the LUT of the edited layer, read
+/// as it is made, so that its body reads nothing of the recipe.
+struct LUTSection: View, Equatable {
     let model: EditorModel
     let luts: LUTStore
+    let lut: LUT?
+    private nonisolated let identities: [ObjectIdentifier]
 
     @State private var isImporting = false
     /// What went wrong with the library, for the alert.
@@ -15,8 +20,15 @@ struct LUTSection: View {
     /// The table the user asked to delete, until they confirm.
     @State private var pendingDeletion: String?
 
-    private var lut: LUT? {
-        model.adjustments.lut
+    init(model: EditorModel, luts: LUTStore) {
+        self.model = model
+        self.luts = luts
+        lut = model.adjustments.lut
+        identities = [ObjectIdentifier(model), ObjectIdentifier(luts)]
+    }
+
+    nonisolated static func == (lhs: LUTSection, rhs: LUTSection) -> Bool {
+        lhs.lut == rhs.lut && lhs.identities == rhs.identities
     }
 
     var body: some View {
@@ -58,8 +70,9 @@ struct LUTSection: View {
             } message: { _ in
                 Text("Photos that use this LUT will be shown without it. This can't be undone.")
             }
-            AdjustmentSlider(title: "Intensity", value: intensity, range: LUT.intensityRange, resetValue: 1,
-                             onEditingEnded: model.commitChange)
+            CardSlider("Intensity", model: model, keyPath: \AdjustmentSet.lutIntensity, value: lut?.intensity ?? 1, range: LUT.intensityRange,
+                       resetValue: 1)
+                .equatable()
                 // Nothing to mix while the LUT is off or has no table.
                 .disabled(lut?.isEnabled != true || lut?.name == nil)
         }
@@ -105,22 +118,12 @@ struct LUTSection: View {
     /// Off until a table is chosen or the switch is first turned on; switching it off afterwards
     /// keeps the table and its intensity.
     private var isEnabled: Binding<Bool> {
-        Binding(
-            get: { lut?.isEnabled ?? false },
-            set: { enabled in
-                var lut = lut ?? LUT()
-                lut.isEnabled = enabled
-                model.adjustments.lut = lut
-                model.commitChange()
-            }
-        )
-    }
-
-    private var intensity: Binding<Double> {
-        Binding(
-            get: { lut?.intensity ?? 1 },
-            set: { model.adjustments.lut?.intensity = $0 }
-        )
+        .snapshot(lut?.isEnabled ?? false) { enabled in
+            var lut = model.adjustments.lut ?? LUT()
+            lut.isEnabled = enabled
+            model.adjustments.lut = lut
+            model.commitChange()
+        }
     }
 
     /// Copies the files into the library. One file is a look to try: it goes on the photo, which
