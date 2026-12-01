@@ -88,7 +88,7 @@ public nonisolated enum RetouchRenderer {
         let work = bounds.insetBy(dx: -margin, dy: -margin).intersection(whole).integral
         let scale = min(1, (maximumWorkPixels / (work.width * work.height)).squareRoot())
         let hole = region(points, radius: radius, in: work, scale: scale)
-        guard let holeBounds = tightBounds(of: hole.mask, width: hole.width, height: hole.height) else { return nil }
+        guard let holeBounds = FillPixels.tightBounds(of: hole.mask, width: hole.width, height: hole.height) else { return nil }
 
         // The pixels of the work area, as display-encoded floats: patches are compared the way they
         // look, and values beyond 0…1 (a RAW's highlights) survive the round trip.
@@ -100,12 +100,7 @@ public nonisolated enum RetouchRenderer {
         var rgba = [Float](repeating: 0, count: hole.width * hole.height * 4)
         (context ?? ownContext).render(reduced, toBitmap: &rgba, rowBytes: hole.width * 16, bounds: CGRect(x: 0, y: 0, width: hole.width, height: hole.height),
                                        format: .RGBAf, colorSpace: colorSpace)
-        var bitmap = FillBitmap(width: hole.width, height: hole.height)
-        for index in 0 ..< hole.width * hole.height {
-            bitmap.rgb[index * 3] = rgba[index * 4]
-            bitmap.rgb[index * 3 + 1] = rgba[index * 4 + 1]
-            bitmap.rgb[index * 3 + 2] = rgba[index * 4 + 2]
-        }
+        let bitmap = FillPixels.bitmap(fromRGBA: rgba, width: hole.width, height: hole.height)
         let read = clock.now
         guard let filled = PatchFill.fill(bitmap, hole: hole.mask) else {
             logger.notice("Retouch: nothing around a \(Int(bounds.width))x\(Int(bounds.height)) region to fill it from")
@@ -113,23 +108,12 @@ public nonisolated enum RetouchRenderer {
         }
 
         // Only the region comes back: premultiplied, transparent where nothing was painted.
-        let width = Int(holeBounds.width), height = Int(holeBounds.height)
-        var patch = [Float](repeating: 0, count: width * height * 4)
-        for y in 0 ..< height {
-            for x in 0 ..< width {
-                let source = (Int(holeBounds.minY) + y) * hole.width + Int(holeBounds.minX) + x
-                guard hole.mask[source] != 0 else { continue }
-                let target = (y * width + x) * 4
-                patch[target] = filled.rgb[source * 3]
-                patch[target + 1] = filled.rgb[source * 3 + 1]
-                patch[target + 2] = filled.rgb[source * 3 + 2]
-                patch[target + 3] = 1
-            }
-        }
+        let width = holeBounds.width, height = holeBounds.height
+        let patch = FillPixels.patch(of: filled, hole: hole.mask, in: holeBounds)
         let data = patch.withUnsafeBufferPointer { Data(buffer: $0) }
         let fill = CIImage(bitmapData: data, bytesPerRow: width * 16, size: CGSize(width: width, height: height), format: .RGBAf, colorSpace: colorSpace)
             // From the work bitmap (rows from the top) back to the original's coordinates.
-            .transformed(by: CGAffineTransform(translationX: holeBounds.minX, y: CGFloat(hole.height) - holeBounds.maxY))
+            .transformed(by: CGAffineTransform(translationX: CGFloat(holeBounds.x), y: CGFloat(hole.height - holeBounds.y - holeBounds.height)))
             .transformed(by: CGAffineTransform(scaleX: 1 / scaleX, y: 1 / scaleY))
             .transformed(by: CGAffineTransform(translationX: workRect.minX, y: workRect.minY))
         let format = Duration.UnitsFormatStyle.units(allowed: [.milliseconds])
@@ -176,20 +160,12 @@ public nonisolated enum RetouchRenderer {
                 context.strokePath()
             }
         }
-        for index in mask.indices {
-            mask[index] = mask[index] > 127 ? 1 : 0
-        }
+        FillPixels.threshold(&mask)
         return (mask, width, height)
     }
 
     /// The smallest rectangle holding every set pixel of a mask, rows from the top; nil for an empty one.
     static func tightBounds(of mask: [UInt8], width: Int, height: Int) -> CGRect? {
-        var minX = width, minY = height, maxX = -1, maxY = -1
-        for y in 0 ..< height {
-            for x in 0 ..< width where mask[y * width + x] != 0 {
-                minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
-            }
-        }
-        return maxX < 0 ? nil : CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1)
+        FillPixels.tightBounds(of: mask, width: width, height: height).map { CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height) }
     }
 }

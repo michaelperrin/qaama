@@ -59,7 +59,7 @@ enum RenderCPUScenarios {
             _ = RenderPipeline.apply(adjustments, to: tiny)
         }
         let colorMask = Bench.measure("cpu/color-mask-cube", iterations: iterations, budget: 16,
-                                      detail: "MaskRenderer.render of a color range mask: a 17^3 cube built at every call, whether the range changed or not")
+                                      detail: "MaskRenderer.render of a color range mask with a new range each time: a 17^3 cube built (cache miss)")
         { index in
             _ = MaskRenderer.render(Mask(components: [MaskComponent(kind: .color(ColorRange(hue: value(index, 180 ... 260))))]), reference: tiny)
         }

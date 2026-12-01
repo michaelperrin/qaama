@@ -5,9 +5,9 @@ import Foundation
 import RenderEngine
 
 /// Scenario 4: the fill of one retouch stroke on the 24 MP photo, as `EditorModel` asks for it
-/// when a stroke ends (off the main actor, once per stroke). `PatchFill` is in a target compiled
-/// with -O in Debug too; the copies into and out of it are loops in RenderEngine, which are not:
-/// the difference between the Debug and Release runs is theirs. Also the model masks of the
+/// when a stroke ends (off the main actor, once per stroke). `PatchFill` and the copies into and
+/// out of it (`FillPixels`) are in a target compiled with -O in Debug too, so Debug and Release
+/// should match. Also the model masks of the
 /// subject, the other thing a save during a gesture computes again.
 enum RetouchScenarios {
     static var all: [Scenario] {

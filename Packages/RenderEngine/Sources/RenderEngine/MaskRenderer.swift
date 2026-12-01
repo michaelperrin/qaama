@@ -121,14 +121,12 @@ public nonisolated enum MaskRenderer {
         return filter.outputImage ?? gray
     }
 
+    /// Points per axis of the color range cube: a mask is soft, 17 is plenty.
+    static let colorCubeDimension = 17
+
     /// Hue and saturation window evaluated through a 3D cube: each color maps to its gray weight.
     static func color(_ range: ColorRange, reference: CIImage) -> CIImage {
-        let cube = ColorCube.data(dimension: 17) { r, g, b in
-            let (h, s, _) = HSL.rgbToHSL(r, g, b)
-            let weight = range.weight(hue: h, saturation: s)
-            return (weight, weight, weight)
-        }
-        return ColorCube.apply(cube, dimension: 17, to: reference)
+        ColorCube.apply(ColorCube.data(for: range, dimension: colorCubeDimension), dimension: colorCubeDimension, to: reference)
     }
 
     // MARK: - Combination

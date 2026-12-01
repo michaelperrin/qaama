@@ -3197,6 +3197,17 @@ Interface
           position, en 24 Mpx comme sur le proxy, sans mémoire qui grimpe ; la sélection de 50
           photos lue plusieurs fois, `OutgoingPhoto` en double, la fermeture d'un menu, le
           défilement de la grille, `itemsNeedingMetadata`, l'export.
+      - Gains rapides (1/12/2026), Michaël : « Et pourquoi pas appliquer quelques uns des
+        autres gains que tu proposes, même s'ils ne sont pas majeurs, si ce sont des quick wins
+        tu peux. » Boucles par couleur et par pixel optimisées en Debug aussi : le cube du
+        mélangeur (33³) et celui des masques de couleur (17³) se construisent dans une petite
+        cible `ColorGrid` compilée en `-O` (avec sa propre copie des formules d'EditModel,
+        vérifiée couleur par couleur par un test), le cube du masque de couleur est mis en cache
+        par plage, et les copies autour de `PatchFill` passent dans HealingFill (`FillPixels`).
+        Debug : un cran du mélangeur de 21,4 à 1,3 ms, un rendu TSL de 27 à 3,5 ms, un curseur
+        avec masque de couleur de 2,0 à 0,1 ms, une retouche de 707 à 141 ms (petite) et de
+        3 347 à 726 ms (grande) ; Release inchangée. Ce qui reste d'une grande retouche
+        (≈ 700 ms) est la recherche de `PatchFill` elle-même.
 - [ ] Extension d'édition pour Photos (`PHEditingExtension`) et extension de partage.
 - [ ] HDR (gain map, EDR sur écran compatible), vidéo courte peut‑être.
 - [ ] iCloud (si compte développeur), puis déclinaison iPad si le cœur reste portable.

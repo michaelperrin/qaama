@@ -1,3 +1,4 @@
+import ColorGrid
 import CoreImage
 import CoreImage.CIFilterBuiltins
 import EditModel
@@ -36,8 +37,7 @@ nonisolated enum ColorCube {
         if let cached = cache.withLock({ $0.first { $0.key == hsl }?.data }) {
             return cached
         }
-        let evaluator = HSL.Evaluator(hsl)
-        let built = data { evaluator.apply(red: $0, green: $1, blue: $2) }
+        let built = ColorGrid.selectiveColor(selectiveColor(hsl), dimension: dimension)
         cache.withLock { entries in
             entries.insert((hsl, built), at: 0)
             if entries.count > 4 {
@@ -48,6 +48,36 @@ nonisolated enum ColorCube {
     }
 
     private static let cache = Mutex<[(key: HSL, data: Data)]>([])
+
+    /// An `HSL` as `ColorGrid` takes it: the same values `HSL.Evaluator` precomputes.
+    static func selectiveColor(_ hsl: HSL) -> ColorGrid.SelectiveColor {
+        let ranges = HSL.ColorRange.allCases
+        let values = ranges.map { hsl.values[$0] }
+        return ColorGrid.SelectiveColor(centers: ranges.map(\.hue),
+                                        hueShifts: values.map { ($0?.hue ?? 0) * HSL.hueSpan },
+                                        saturationShifts: values.map { $0?.saturation ?? 0 },
+                                        luminanceShifts: values.map { $0?.luminance ?? 0 },
+                                        active: values.indices.filter { values[$0] != nil })
+    }
+
+    /// Cube for a color range mask, kept for the last few ranges like the selective color one:
+    /// every render of a recipe with a color mask asks for it, whichever slider moved.
+    static func data(for range: ColorRange, dimension: Int) -> Data {
+        if let cached = maskCache.withLock({ $0.first { $0.key == range && $0.dimension == dimension }?.data }) {
+            return cached
+        }
+        let window = ColorGrid.HueWindow(hue: range.hue, hueRange: range.hueRange, saturationMinimum: range.saturationMinimum, softness: range.softness)
+        let built = ColorGrid.hueWindow(window, dimension: dimension)
+        maskCache.withLock { entries in
+            entries.insert((range, dimension, built), at: 0)
+            if entries.count > 8 {
+                entries.removeLast()
+            }
+        }
+        return built
+    }
+
+    private static let maskCache = Mutex<[(key: ColorRange, dimension: Int, data: Data)]>([])
 
     static func apply(_ cube: Data, dimension: Int = dimension, to image: CIImage) -> CIImage {
         let filter = CIFilter.colorCubeWithColorSpace()

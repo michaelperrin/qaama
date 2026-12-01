@@ -31,9 +31,19 @@ let package = Package(
                 .enableUpcomingFeature("MemberImportVisibility"),
             ]
         ),
+        // The lookup tables built per color setting (selective color, color range masks): tens of
+        // thousands of colors through a formula on the main actor at each slider move, optimized
+        // in Debug too for the same reason. Pure Swift, no actor isolation.
+        .target(
+            name: "ColorGrid",
+            swiftSettings: [
+                .unsafeFlags(["-O"], .when(configuration: .debug)),
+                .enableUpcomingFeature("MemberImportVisibility"),
+            ]
+        ),
         .target(
             name: "RenderEngine",
-            dependencies: ["EditModel", "ImageIOKit", "HealingFill", "CubeLUT"],
+            dependencies: ["EditModel", "ImageIOKit", "HealingFill", "CubeLUT", "ColorGrid"],
             swiftSettings: [
                 .defaultIsolation(MainActor.self),
                 .enableUpcomingFeature("MemberImportVisibility"),
