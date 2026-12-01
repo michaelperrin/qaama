@@ -18,16 +18,35 @@ public final class CanvasRenderer: NSObject, MTKViewDelegate {
     /// Image to display, already filtered. Setting it schedules a redraw.
     public var image: CIImage? {
         didSet {
+            let extent = image?.extent
+            if extent != imageExtent {
+                imageExtent = extent
+            }
             // A crop changes the photo's shape, and so where its edges are.
             reclampPan()
             view?.setNeedsDisplay(view?.bounds ?? .zero)
         }
     }
 
+    /// The extent of `image`, assigned only when it changes. What is placed on the photo (the zoom
+    /// slider, the overlays, the drag surface) reads this: a slider of the editor gives a new image
+    /// at each position, of the same extent, and would otherwise build all of them again each time.
+    public private(set) var imageExtent: CGRect?
+
     /// Pixels of `image` per pixel of the photo it shows: 1 unless it is a reduced copy
     /// (`SourceImage.proxy`), which is drawn in the same place, the image being fitted to the view
-    /// whatever its size. Set it before the image it describes.
-    public var imageScale: CGFloat = 1
+    /// whatever its size. Set it before the image it describes; setting the same value again, as
+    /// each render does, notifies no one.
+    public var imageScale: CGFloat {
+        get { currentImageScale }
+        set {
+            if newValue != currentImageScale {
+                currentImageScale = newValue
+            }
+        }
+    }
+
+    private var currentImageScale: CGFloat = 1
 
     /// 1 = fit the whole image in the view. Setting it schedules a redraw.
     public var zoom: CGFloat = 1 {
@@ -67,8 +86,8 @@ public final class CanvasRenderer: NSObject, MTKViewDelegate {
     /// The zoom at which one pixel of the photo is one pixel of the screen, or nil without an image
     /// or a view to show it in. Above `maximumZoom` for a photo much larger than the view.
     public var actualSizeZoom: CGFloat? {
-        guard let image, imageScale > 0 else { return nil }
-        let fit = Self.fitScale(imageSize: image.extent.size, in: drawableSize) * imageScale
+        guard let imageExtent, imageScale > 0 else { return nil }
+        let fit = Self.fitScale(imageSize: imageExtent.size, in: drawableSize) * imageScale
         return fit > 0 ? 1 / fit : nil
     }
 
@@ -90,7 +109,7 @@ public final class CanvasRenderer: NSObject, MTKViewDelegate {
     /// top-left: fitted, zoomed and panned as `draw(in:)` does. Nil without an image. What an overlay
     /// needs to convert between its own coordinates and the image's.
     public func imageRect(inViewOfSize size: CGSize) -> CGRect? {
-        guard let extent = image?.extent, !extent.isInfinite, extent.width > 0, extent.height > 0, size.width > 0, size.height > 0 else { return nil }
+        guard let extent = imageExtent, !extent.isInfinite, extent.width > 0, extent.height > 0, size.width > 0, size.height > 0 else { return nil }
         let scale = Self.fitScale(imageSize: extent.size, in: size) * zoom
         let scaled = CGSize(width: extent.width * scale, height: extent.height * scale)
         return CGRect(x: (size.width - scaled.width) / 2 + panOffset.x, y: (size.height - scaled.height) / 2 + panOffset.y,
@@ -132,7 +151,7 @@ public final class CanvasRenderer: NSObject, MTKViewDelegate {
     /// the photo is larger than the view, and centered along one where it is smaller: past an edge
     /// there is only black. Unchanged without an image or a view.
     private func clampedPan(_ offset: CGPoint) -> CGPoint {
-        guard let extent = image?.extent, !extent.isInfinite, let viewSize = view?.bounds.size else { return offset }
+        guard let extent = imageExtent, !extent.isInfinite, let viewSize = view?.bounds.size else { return offset }
         return Self.clampedPan(offset, imageSize: extent.size, viewSize: viewSize, zoom: zoom)
     }
 

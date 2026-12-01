@@ -5,19 +5,12 @@ import SwiftUI
 /// The layer list and the selected mask's controls. Every change goes through the model's recipe,
 /// so it is undoable like any adjustment.
 ///
-/// A card of `AdjustmentsInspector` (see `CardReader`): given the masked layers, read as it is made,
-/// so that its body reads nothing of the recipe and a slider of the adjustments leaves it be.
+/// A card of `AdjustmentsInspector` (see `CardReader`): given the masked layers, read from
+/// `model.inspector` as it is made, so that its body reads nothing of the recipe and a slider of
+/// the adjustments leaves it be.
 struct MasksSection: View, Equatable {
     /// What the section shows of a masked layer; its adjustments are the other cards'.
-    nonisolated struct Layer: Equatable, Identifiable {
-        let id: UUID
-        let mask: Mask?
-        let isEnabled: Bool
-
-        var name: String {
-            mask?.displayName ?? "Layer"
-        }
-    }
+    typealias Layer = InspectorState.MaskedLayer
 
     @Bindable var model: EditorModel
     let layers: [Layer]
@@ -27,7 +20,7 @@ struct MasksSection: View, Equatable {
 
     init(model: EditorModel) {
         _model = Bindable(model)
-        layers = model.recipe.maskedLayers.map { Layer(id: $0.id, mask: $0.mask, isEnabled: $0.isEnabled) }
+        layers = model.inspector.maskedLayers
         identity = ObjectIdentifier(model)
     }
 

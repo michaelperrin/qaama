@@ -97,8 +97,15 @@ public final class EditorModel {
 
     /// The masked layer the sliders edit; nil means the global layer.
     public var selectedLayerID: UUID? {
-        didSet { renderPreview() }
+        didSet {
+            inspector.update(recipe: recipe, selectedLayerID: selectedLayerID)
+            renderPreview()
+        }
     }
+
+    /// What each card of the adjustments inspector shows, kept from `recipe` and `selectedLayerID`:
+    /// the cards read it rather than the recipe, so a slider position invalidates only its card.
+    public let inspector = InspectorState()
 
     /// Shows the selected layer's mask as a red tint on the canvas.
     public var showsMaskOverlay = false {
@@ -130,8 +137,10 @@ public final class EditorModel {
     private var strokeTiming: (start: ContinuousClock.Instant, points: Int, model: Duration)?
 
     /// True while a masked layer is selected and shown: canvas gestures go to the mask, not to zoom/pan.
+    /// Read from the inspector's editing target rather than the recipe: the canvas asks it, and
+    /// would otherwise be built again at every slider position.
     public var isEditingMask: Bool {
-        selectedLayer != nil && showsMaskOverlay
+        showsMaskOverlay && inspector.editingTarget.layerID != nil
     }
 
     /// Adds a brush component to the selected layer (or a new layer) and starts painting with it.
@@ -402,8 +411,7 @@ public final class EditorModel {
     @ObservationIgnored var resolveMask: @Sendable (MaskKind, CIImage) async throws -> CIImage? = ModelMasks.resolve(_:reference:)
 
     private var selectedLayerIndex: Int? {
-        guard let selectedLayerID else { return nil }
-        return recipe.layers.firstIndex { $0.id == selectedLayerID }
+        InspectorState.layerIndex(of: selectedLayerID, in: recipe)
     }
 
     /// The adjustments the inspector edits: the selected masked layer's, or the global layer's.
@@ -420,7 +428,7 @@ public final class EditorModel {
 
     /// What the sliders currently edit, for the banner above them.
     public var editingTargetName: String {
-        selectedLayerIndex.map { recipe.layers[$0].mask?.displayName ?? "Layer" } ?? "Whole Photo"
+        inspector.editingTarget.name
     }
 
     public var selectedLayer: AdjustmentLayer? {
@@ -623,6 +631,7 @@ public final class EditorModel {
     /// ends so the undo history gets one entry per gesture, not one per pixel.
     public var recipe = EditRecipe.identity {
         didSet {
+            inspector.update(recipe: recipe, selectedLayerID: selectedLayerID)
             renderPreview()
             resolveModelMasksIfNeeded()
             resolveRetouchesIfNeeded()

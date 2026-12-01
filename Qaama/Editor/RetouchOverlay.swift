@@ -128,7 +128,7 @@ struct RetouchOverlay: View {
     /// A brush radius (a fraction of the original's long edge) in points of this view: geometry
     /// turns and crops the original but never resizes it, so its pixels are the displayed image's.
     private func viewRadius(_ radius: Double, imageRect: CGRect) -> CGFloat {
-        guard let size = model.sourceImage?.pixelSize, let displayed = renderer.image?.extent, displayed.width > 0 else { return 0 }
+        guard let size = model.sourceImage?.pixelSize, let displayed = renderer.imageExtent, displayed.width > 0 else { return 0 }
         return CGFloat(radius) * max(size.width, size.height) * imageRect.width / displayed.width
     }
 }

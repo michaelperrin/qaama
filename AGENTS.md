@@ -154,6 +154,10 @@ site/             The website: a standalone Astro project (its own package.json)
   `.equatable()`, its closures moved to one stable object (see `AssetGridCell` and
   `AssetGridActions`). Everything the view shows must then be one of its inputs or an observed
   value, or the display goes stale. Elsewhere, measure before adding it.
+- In the editor inspector, what moves during a gesture (a slider's value, the histogram) is read
+  by a leaf that takes no part in layout (an overlay, an offset), observed through
+  `EditorModel.inspector` (`InspectorState`), never passed as a value to a card: once a card of the
+  `Form` is evaluated again, SwiftUI lays out the whole `Form`, up to three times per tick.
 - While a key is held, SwiftUI calls the `onKeyPress` handler of the first press again for every
   repeat, and a `@Binding` it reads keeps the value of that first press (`@State` reads are
   current). Have the handler call through an object the view repoints at each update, as the

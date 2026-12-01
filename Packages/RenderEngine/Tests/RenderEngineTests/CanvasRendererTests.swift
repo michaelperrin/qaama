@@ -1,6 +1,7 @@
 import CoreImage
 import EditModel
 import Metal
+import Observation
 @testable import RenderEngine
 import Testing
 
@@ -31,6 +32,34 @@ struct CanvasRendererTests {
         texture.getBytes(&corner, bytesPerRow: 64 * 8, from: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0)
         #expect(corner[0] < 0.05, "corner outside the image should stay black, got \(corner)")
     }
+
+    /// A slider of the editor gives the canvas a new image of the same extent at each position, at
+    /// the same scale: what is placed on the photo must not be told.
+    @Test func aNewImageOfTheSameExtentAndScaleNotifiesNoGeometry() throws {
+        let renderer = try #require(CanvasRenderer())
+        let first = CIImage(color: CIColor(red: 1, green: 0, blue: 0)).cropped(to: CGRect(x: 0, y: 0, width: 32, height: 16))
+        renderer.image = first
+        renderer.imageScale = 0.5
+        #expect(renderer.imageExtent == first.extent)
+
+        let changed = ObservationFlag()
+        withObservationTracking {
+            _ = renderer.imageRect(inViewOfSize: CGSize(width: 100, height: 100))
+            _ = renderer.actualSizeZoom
+        } onChange: { changed.value = true }
+        renderer.image = CIImage(color: CIColor(red: 0, green: 1, blue: 0)).cropped(to: first.extent)
+        renderer.imageScale = 0.5
+        #expect(!changed.value)
+
+        renderer.image = first.cropped(to: CGRect(x: 0, y: 0, width: 16, height: 16))
+        #expect(changed.value && renderer.imageExtent == CGRect(x: 0, y: 0, width: 16, height: 16))
+    }
+}
+
+/// Whether an observation fired. Set from `withObservationTracking`'s `@Sendable` `onChange`, which
+/// runs synchronously on the thread that changes the property: the main actor here.
+private final class ObservationFlag: @unchecked Sendable {
+    var value = false
 }
 
 @MainActor

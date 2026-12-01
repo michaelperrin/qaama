@@ -7,9 +7,10 @@ import SwiftUI
 /// The Adjustments tab: histogram, presets, masks, then the sliders of the layer being edited,
 /// grouped as the engine applies them: light, then color.
 ///
-/// Each card reads its own part of the model through a `CardReader`, so that a slider position
-/// builds again only the card and the slider it changed, and a histogram landing only the
-/// histogram: this body reads nothing that changes while a slider moves.
+/// Each card reads what it lays out from `model.inspector` through a `CardReader`, and its sliders
+/// read their values there themselves, so that a slider position redraws only that slider's number
+/// and thumb (and the other sliders of its card, which share its values), and a histogram landing
+/// only the histogram: this body reads nothing that changes while a slider moves.
 struct AdjustmentsInspector: View {
     let model: EditorModel
     let presets: PresetStore
@@ -68,15 +69,27 @@ struct AdjustmentsInspector: View {
 }
 
 /// The histogram, alone in its card: it is the only one to read it, so its landing after each
-/// render builds nothing else again.
+/// render builds nothing else again. Read by a view drawn over a frame of the histogram's height,
+/// which lays the card out alone: a new histogram redraws itself, and the Form isn't laid out again.
 private struct HistogramSection: View {
-    @Bindable var model: EditorModel
+    let model: EditorModel
 
     var body: some View {
         Section {
-            HistogramView(histogram: model.histogram, clippingHighlight: $model.clippingHighlight)
+            Color.clear
+                .frame(height: HistogramView.height)
+                .overlay { HistogramReader(model: model) }
                 .listRowInsets(EdgeInsets())
         }
+    }
+}
+
+/// The histogram of the edit and its clipping indicators, as the model has them now.
+private struct HistogramReader: View {
+    @Bindable var model: EditorModel
+
+    var body: some View {
+        HistogramView(histogram: model.histogram, clippingHighlight: $model.clippingHighlight)
     }
 }
 
@@ -90,7 +103,7 @@ private struct PresetsCard: View, Equatable {
     init(model: EditorModel, presets: PresetStore) {
         self.model = model
         self.presets = presets
-        canSave = !model.recipe.global.isIdentity
+        canSave = model.inspector.canSavePreset
         identities = [ObjectIdentifier(model), ObjectIdentifier(presets)]
     }
 
@@ -136,19 +149,17 @@ private struct PresetsCard: View, Equatable {
 
 /// What the sliders below edit: the whole photo or a masked layer.
 private struct EditingTargetCard: View, Equatable {
-    let name: String
-    let isGlobal: Bool
+    let target: InspectorState.EditingTarget
 
     init(model: EditorModel) {
-        name = model.editingTargetName
-        isGlobal = model.selectedLayerID == nil
+        target = model.inspector.editingTarget
     }
 
     var body: some View {
         Section {
-            Label("Editing: \(name)", systemImage: isGlobal ? "photo" : "circle.lefthalf.filled")
+            Label("Editing: \(target.name)", systemImage: target.isGlobal ? "photo" : "circle.lefthalf.filled")
                 .font(.callout.weight(.semibold))
-                .foregroundStyle(isGlobal ? .secondary : Color.accentColor)
+                .foregroundStyle(target.isGlobal ? .secondary : Color.accentColor)
         }
     }
 }
@@ -176,18 +187,14 @@ private struct SliderGroupCard: View, Equatable {
     let group: AdjustmentGroup
     let sliders: [Slider]
     let isEnabled: Bool
-    /// The value of each slider, in order.
-    let values: [Double]
     private nonisolated let identity: ObjectIdentifier
 
     init(_ title: LocalizedStringKey, _ group: AdjustmentGroup, model: EditorModel, sliders: [Slider]) {
-        let adjustments = model.adjustments
         self.model = model
         self.title = title
         self.group = group
         self.sliders = sliders
-        isEnabled = adjustments.isEnabled(group)
-        values = sliders.map { adjustments[slider: $0.keyPath] }
+        isEnabled = model.inspector.switches.isEnabled(group)
         identity = ObjectIdentifier(model)
     }
 
@@ -197,7 +204,8 @@ private struct SliderGroupCard: View, Equatable {
             SliderStack {
                 ForEach(sliders.indices, id: \.self) { index in
                     let slider = sliders[index]
-                    CardSlider(slider.title, model: model, keyPath: \AdjustmentSet.[slider: slider.keyPath], value: values[index],
+                    CardSlider(slider.title, model: model, keyPath: \AdjustmentSet.[slider: slider.keyPath],
+                               read: { [model, group] in model.inspector.sliderValues(of: group)?[slider.keyPath] ?? 0 },
                                range: AdjustmentSet.range(of: slider.keyPath), unit: slider.unit, gradient: slider.gradient)
                         .equatable()
                 }
@@ -207,8 +215,9 @@ private struct SliderGroupCard: View, Equatable {
     }
 
     nonisolated static func == (lhs: SliderGroupCard, rhs: SliderGroupCard) -> Bool {
-        lhs.identity == rhs.identity && lhs.title == rhs.title && lhs.group == rhs.group && lhs.sliders == rhs.sliders
-            && lhs.isEnabled == rhs.isEnabled && lhs.values == rhs.values
+        // The title and the sliders are those of the group, fixed by the inspector: comparing the group
+        // compares them, and they can't be read here, off the main actor (not Sendable).
+        lhs.identity == rhs.identity && lhs.group == rhs.group && lhs.isEnabled == rhs.isEnabled
     }
 }
 
@@ -222,6 +231,7 @@ private extension SectionSwitch {
     }
 }
 
+/// The curves: the editor is the card's whole content, so the card reads them.
 private struct CurvesCard: View, Equatable {
     let model: EditorModel
     let curves: Curves
@@ -229,10 +239,9 @@ private struct CurvesCard: View, Equatable {
     private nonisolated let identity: ObjectIdentifier
 
     init(model: EditorModel) {
-        let adjustments = model.adjustments
         self.model = model
-        curves = adjustments.curves ?? Curves()
-        isEnabled = adjustments.isEnabled(.curves)
+        curves = model.inspector.curves ?? Curves()
+        isEnabled = model.inspector.switches.isEnabled(.curves)
         identity = ObjectIdentifier(model)
     }
 
@@ -253,28 +262,28 @@ private struct CurvesCard: View, Equatable {
 
 private struct ColorMixerCard: View, Equatable {
     let model: EditorModel
-    let hsl: HSL?
+    /// The ranges the mixer moved; nil when it is neutral.
+    let ranges: Set<HSL.ColorRange>?
     let isEnabled: Bool
     private nonisolated let identity: ObjectIdentifier
 
     init(model: EditorModel) {
-        let adjustments = model.adjustments
         self.model = model
-        hsl = adjustments.hsl
-        isEnabled = adjustments.isEnabled(.colorMixer)
+        ranges = model.inspector.colorMixerRanges
+        isEnabled = model.inspector.switches.isEnabled(.colorMixer)
         identity = ObjectIdentifier(model)
     }
 
     var body: some View {
         Section {
             SectionSwitch("Color Mixer", group: .colorMixer, isEnabled: isEnabled, model: model)
-            ColorMixerControls(model: model, hsl: hsl)
+            ColorMixerControls(model: model, ranges: ranges)
                 .disabled(!isEnabled)
         }
     }
 
     nonisolated static func == (lhs: ColorMixerCard, rhs: ColorMixerCard) -> Bool {
-        lhs.identity == rhs.identity && lhs.hsl == rhs.hsl && lhs.isEnabled == rhs.isEnabled
+        lhs.identity == rhs.identity && lhs.ranges == rhs.ranges && lhs.isEnabled == rhs.isEnabled
     }
 }
 
@@ -282,7 +291,6 @@ private struct ColorMixerCard: View, Equatable {
 /// moved, a double-click brings them back there, and an amount at its default is stored as absent.
 private struct DenoiseCard: View, Equatable {
     let model: EditorModel
-    let denoise: Denoise?
     /// What the photo is decoded with when nothing is asked: none, except for a RAW, which gets
     /// what its engine picks for the file.
     let standard: DenoiseAmounts
@@ -290,11 +298,9 @@ private struct DenoiseCard: View, Equatable {
     private nonisolated let identity: ObjectIdentifier
 
     init(model: EditorModel) {
-        let adjustments = model.adjustments
         self.model = model
-        denoise = adjustments.denoise
         standard = model.sourceImage?.defaultDenoise ?? .none
-        isEnabled = adjustments.isEnabled(.denoise)
+        isEnabled = model.inspector.switches.isEnabled(.denoise)
         identity = ObjectIdentifier(model)
     }
 
@@ -311,12 +317,12 @@ private struct DenoiseCard: View, Equatable {
 
     private func slider(_ title: LocalizedStringKey, _ keyPath: WritableKeyPath<Denoise, Double?> & Sendable, standard: Double) -> some View {
         CardSlider(title, model: model, keyPath: \AdjustmentSet.[denoise: keyPath, standard: standard],
-                   value: denoise?[keyPath: keyPath] ?? standard, range: Denoise.range, resetValue: standard)
+                   read: { [model] in model.inspector.denoise?[keyPath: keyPath] ?? standard }, range: Denoise.range, resetValue: standard)
             .equatable()
     }
 
     nonisolated static func == (lhs: DenoiseCard, rhs: DenoiseCard) -> Bool {
-        lhs.identity == rhs.identity && lhs.denoise == rhs.denoise && lhs.standard == rhs.standard && lhs.isEnabled == rhs.isEnabled
+        lhs.identity == rhs.identity && lhs.standard == rhs.standard && lhs.isEnabled == rhs.isEnabled
     }
 }
 
@@ -324,46 +330,46 @@ private struct DenoiseCard: View, Equatable {
 /// afterwards keeps the mix.
 private struct MonochromeCard: View, Equatable {
     let model: EditorModel
-    let monochrome: Monochrome?
+    /// Nil until black and white is first switched on.
+    let isOn: Bool?
     private nonisolated let identity: ObjectIdentifier
 
     init(model: EditorModel) {
         self.model = model
-        monochrome = model.adjustments.monochrome
+        isOn = model.inspector.monochromeSwitch
         identity = ObjectIdentifier(model)
     }
 
     var body: some View {
         Section {
-            SectionSwitch("Black & White", isOn: .snapshot(monochrome?.isEnabled ?? false) { enabled in
+            SectionSwitch("Black & White", isOn: .snapshot(isOn ?? false) { enabled in
                 var monochrome = model.adjustments.monochrome ?? Monochrome()
                 monochrome.isEnabled = enabled
                 model.adjustments.monochrome = monochrome
                 model.commitChange()
             })
             // Hidden until black and white is first switched on; afterwards its mix stays in view.
-            if let monochrome {
+            if let isOn {
                 SliderStack {
-                    slider("Red", \.red, monochrome, hue: 0)
-                    slider("Green", \.green, monochrome, hue: 120)
-                    slider("Blue", \.blue, monochrome, hue: 240)
+                    slider("Red", \.red, hue: 0)
+                    slider("Green", \.green, hue: 120)
+                    slider("Blue", \.blue, hue: 240)
                 }
-                .disabled(!monochrome.isEnabled)
+                .disabled(!isOn)
             }
         }
     }
 
     /// A slider on one channel of the mix, its track in that channel's color.
-    private func slider(_ title: LocalizedStringKey, _ keyPath: WritableKeyPath<Monochrome, Double> & Sendable, _ current: Monochrome,
-                        hue: Double) -> some View
-    {
-        CardSlider(title, model: model, keyPath: \AdjustmentSet.[mix: keyPath], value: current[keyPath: keyPath], range: Monochrome.range,
+    private func slider(_ title: LocalizedStringKey, _ keyPath: WritableKeyPath<Monochrome, Double> & Sendable, hue: Double) -> some View {
+        CardSlider(title, model: model, keyPath: \AdjustmentSet.[mix: keyPath],
+                   read: { [model] in (model.inspector.monochrome ?? Monochrome())[keyPath: keyPath] }, range: Monochrome.range,
                    gradient: SliderGradients.tone(hue: hue))
             .equatable()
     }
 
     nonisolated static func == (lhs: MonochromeCard, rhs: MonochromeCard) -> Bool {
-        lhs.identity == rhs.identity && lhs.monochrome == rhs.monochrome
+        lhs.identity == rhs.identity && lhs.isOn == rhs.isOn
     }
 }
 
@@ -371,18 +377,21 @@ private struct MonochromeCard: View, Equatable {
 /// it off afterwards keeps them.
 private struct VignetteCard: View, Equatable {
     let model: EditorModel
-    let vignette: Vignette?
+    let isOn: Bool
+    /// Highlights only resist a darkening vignette.
+    let darkens: Bool
     private nonisolated let identity: ObjectIdentifier
 
     init(model: EditorModel) {
         self.model = model
-        vignette = model.adjustments.vignette
+        isOn = model.inspector.vignetteSwitch
+        darkens = model.inspector.vignetteDarkens
         identity = ObjectIdentifier(model)
     }
 
     var body: some View {
         Section {
-            SectionSwitch("Vignette", isOn: .snapshot(vignette?.isEnabled ?? false) { enabled in
+            SectionSwitch("Vignette", isOn: .snapshot(isOn) { enabled in
                 var vignette = model.adjustments.vignette ?? Vignette()
                 vignette.isEnabled = enabled
                 model.adjustments.vignette = vignette
@@ -394,23 +403,23 @@ private struct VignetteCard: View, Equatable {
                 slider("Midpoint", \.midpoint, range: Vignette.unitRange)
                 slider("Feather", \.feather, range: Vignette.unitRange)
                 slider("Roundness", \.roundness, range: Vignette.roundnessRange)
-                // Highlights only resist a darkening vignette.
                 slider("Highlights", \.highlights, range: Vignette.unitRange)
-                    .disabled((vignette ?? Vignette()).amount >= 0)
+                    .disabled(!darkens)
             }
-            .disabled(!(vignette?.isEnabled ?? false))
+            .disabled(!isOn)
         }
     }
 
     /// A slider on one setting; a double-click brings back that setting's default.
     private func slider(_ title: LocalizedStringKey, _ keyPath: WritableKeyPath<Vignette, Double> & Sendable, range: ClosedRange<Double>) -> some View {
-        CardSlider(title, model: model, keyPath: \AdjustmentSet.[vignette: keyPath], value: (vignette ?? Vignette())[keyPath: keyPath],
-                   range: range, resetValue: Vignette()[keyPath: keyPath])
+        CardSlider(title, model: model, keyPath: \AdjustmentSet.[vignette: keyPath],
+                   read: { [model] in (model.inspector.vignette ?? Vignette())[keyPath: keyPath] }, range: range,
+                   resetValue: Vignette()[keyPath: keyPath])
             .equatable()
     }
 
     nonisolated static func == (lhs: VignetteCard, rhs: VignetteCard) -> Bool {
-        lhs.identity == rhs.identity && lhs.vignette == rhs.vignette
+        lhs.identity == rhs.identity && lhs.isOn == rhs.isOn && lhs.darkens == rhs.darkens
     }
 }
 
@@ -423,7 +432,7 @@ private struct HistoryCard: View, Equatable {
 
     init(model: EditorModel) {
         self.model = model
-        isIdentity = model.recipe.isIdentity
+        isIdentity = model.inspector.isIdentity
         identity = ObjectIdentifier(model)
     }
 

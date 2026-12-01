@@ -163,7 +163,7 @@ struct CropInspector: View {
         Binding(
             get: {
                 guard let ratio = model.geometry.aspectRatio else { return .free }
-                if let extent = model.renderer?.image?.extent, extent.height > 0, abs(ratio - extent.width / extent.height) < CropRatio.tolerance {
+                if let extent = model.renderer?.imageExtent, extent.height > 0, abs(ratio - extent.width / extent.height) < CropRatio.tolerance {
                     return .original
                 }
                 return .fixed(ratios.listed(matching: ratio)?.value ?? ratio)
@@ -173,7 +173,7 @@ struct CropInspector: View {
                 case .free: model.geometry.aspectRatio = nil
                 case let .fixed(ratio): model.geometry.aspectRatio = ratio
                 case .original:
-                    if let extent = model.renderer?.image?.extent, extent.height > 0 {
+                    if let extent = model.renderer?.imageExtent, extent.height > 0 {
                         model.geometry.aspectRatio = extent.width / extent.height
                     }
                 }
@@ -185,7 +185,7 @@ struct CropInspector: View {
 
     /// Re-fits the crop to a newly chosen aspect, centered on the current crop.
     private func applyAspectToCrop() {
-        guard let ratio = model.geometry.aspectRatio, let extent = model.renderer?.image?.extent, extent.height > 0 else { return }
+        guard let ratio = model.geometry.aspectRatio, let extent = model.renderer?.imageExtent, extent.height > 0 else { return }
         let imageAspect = extent.width / extent.height
         var crop = model.geometry.crop
         let unitAspect = ratio / imageAspect

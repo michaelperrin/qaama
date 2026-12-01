@@ -2,6 +2,12 @@ import SwiftUI
 
 /// One labelled slider of the inspector, with its value and a double-click reset (on the track or
 /// on the label).
+///
+/// The value is read by two small views only, the number and the thumb, and neither takes part in
+/// the layout: the number is drawn over a hidden copy of the widest one, the thumb is moved by an
+/// offset. A binding whose getter reads observed state (as `CardSlider`'s does) thus redraws those
+/// two at each position, while the slider and the Form around it are neither evaluated nor laid
+/// out again, which in a Form as long as the inspector's costs most of a frame.
 struct AdjustmentSlider: View {
     let title: LocalizedStringKey
     @Binding var value: Double
@@ -22,15 +28,12 @@ struct AdjustmentSlider: View {
                 Text(title)
                     .foregroundStyle(isEnabled ? .primary : .secondary)
                 Spacer()
-                // A value that was moved stands out from the ones left alone.
-                Group {
-                    Text(value, format: .number.precision(.fractionLength(2)).sign(strategy: .always(includingZero: false)))
-                        .monospacedDigit()
-                    if !unit.isEmpty {
-                        Text(unit)
+                SliderValueLabel(value: .constant(widestValue), unit: unit, resetValue: resetValue)
+                    .hidden()
+                    .overlay(alignment: .trailing) {
+                        SliderValueLabel(value: $value, unit: unit, resetValue: resetValue)
+                            .fixedSize()
                     }
-                }
-                .foregroundStyle(isEnabled && value != resetValue ? .primary : .secondary)
             }
             .font(.callout)
             .contentShape(Rectangle())
@@ -40,10 +43,16 @@ struct AdjustmentSlider: View {
             }
             SliderTrack(value: $value, range: range, gradient: gradient, resetValue: resetValue, onEditingEnded: onEditingEnded)
         }
-        // VoiceOver and keyboard users get the system slider the track stands for.
+        // VoiceOver and keyboard users get the system slider the track stands for, in a view of its
+        // own: the system slider reads its value as it is made.
         .accessibilityRepresentation {
-            Slider(value: committedValue, in: range) { Text(title) }
+            AccessibleSlider(title: title, value: committedValue, range: range)
         }
+    }
+
+    /// The value written widest: digits are all as wide, so the end of the range with a sign.
+    private var widestValue: Double {
+        abs(range.upperBound) >= abs(range.lowerBound) ? range.upperBound : range.lowerBound
     }
 
     /// The value as the accessible slider moves it: each increment, from VoiceOver or the keyboard,
@@ -54,6 +63,36 @@ struct AdjustmentSlider: View {
             value = newValue
             onEditingEnded()
         })
+    }
+}
+
+/// The system slider an `AdjustmentSlider` stands for, to VoiceOver and the keyboard.
+private struct AccessibleSlider: View {
+    let title: LocalizedStringKey
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+
+    var body: some View {
+        Slider(value: $value, in: range) { Text(title) }
+    }
+}
+
+/// The value of a slider and its unit. A value that was moved stands out from the ones left alone.
+private struct SliderValueLabel: View {
+    @Binding var value: Double
+    let unit: String
+    let resetValue: Double
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        HStack {
+            Text(value, format: .number.precision(.fractionLength(2)).sign(strategy: .always(includingZero: false)))
+                .monospacedDigit()
+            if !unit.isEmpty {
+                Text(unit)
+            }
+        }
+        .foregroundStyle(isEnabled && value != resetValue ? .primary : .secondary)
     }
 }
 

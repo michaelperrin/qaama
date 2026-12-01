@@ -65,7 +65,7 @@ struct CropOverlay: View {
 
     /// Where the renderer draws the image at zoom 1 with no pan: fitted and centered.
     private func displayedImageRect(in size: CGSize) -> CGRect {
-        guard let extent = model.renderer?.image?.extent, extent.width > 0, extent.height > 0 else {
+        guard let extent = model.renderer?.imageExtent, extent.width > 0, extent.height > 0 else {
             return CGRect(origin: .zero, size: size)
         }
         let fit = min(size.width / extent.width, size.height / extent.height)

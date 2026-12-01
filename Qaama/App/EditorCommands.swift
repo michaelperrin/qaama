@@ -472,7 +472,7 @@ struct EditorCommands: Commands {
                     .disabled(editor?.isOpen != true || AdjustmentsClipboard.shared.adjustments == nil)
                 Divider()
                 Button("Create Preset…") { editor?.requestPresetName() }
-                    .disabled(editor?.isOpen != true || editor?.recipe.global.isIdentity != false)
+                    .disabled(editor?.isOpen != true || editor?.inspector.canSavePreset != true)
             }
         }
     }

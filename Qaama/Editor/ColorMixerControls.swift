@@ -6,25 +6,26 @@ import SwiftUI
 /// The controls of the Color Mixer: the hues of the photo as a small histogram, one swatch per
 /// color range under it, and the hue, saturation and luminance of the range that is picked.
 ///
-/// Given the mixer's values rather than reading them, as the cards of `AdjustmentsInspector` are:
-/// its body reads nothing of the recipe, and the hues, which land after each render, are read by
-/// a view of their own.
+/// Given the ranges the mixer moved rather than reading the recipe, as the cards of
+/// `AdjustmentsInspector` are: its sliders read their values from `model.inspector` themselves,
+/// and the hues, which land after each render, are read by a view of their own.
 struct ColorMixerControls: View {
     let model: EditorModel
-    let hsl: HSL?
+    /// The ranges the mixer moved; nil when it is neutral.
+    let ranges: Set<HSL.ColorRange>?
     @State private var range = HSL.ColorRange.red
 
     var body: some View {
         VStack(spacing: 6) {
             HueHistogramReader(model: model)
-            ColorRangePicker(selection: $range, edited: Set((hsl?.values ?? [:]).keys))
+            ColorRangePicker(selection: $range, edited: ranges ?? [])
         }
         SliderStack {
             slider("Hue", \.hue, gradient: SliderGradients.hue(of: range))
             slider("Saturation", \.saturation, gradient: SliderGradients.saturation(of: range))
             slider("Luminance", \.luminance, gradient: SliderGradients.luminance(of: range))
         }
-        if hsl != nil {
+        if ranges != nil {
             Button("Reset Color Mixer") {
                 model.adjustments.hsl = nil
                 model.commitChange(named: "Reset Color Mixer")
@@ -34,8 +35,9 @@ struct ColorMixerControls: View {
 
     /// A slider on one component of the picked range.
     private func slider(_ title: LocalizedStringKey, _ keyPath: WritableKeyPath<HSLValue, Double> & Sendable, gradient: Gradient) -> some View {
-        CardSlider(title, model: model, keyPath: \AdjustmentSet.[hsl: range, keyPath], value: (hsl?[range] ?? HSLValue())[keyPath: keyPath],
-                   range: HSLValue.range, gradient: gradient)
+        CardSlider(title, model: model, keyPath: \AdjustmentSet.[hsl: range, keyPath],
+                   read: { [model, range] in (model.inspector.colorMixer?[range] ?? HSLValue())[keyPath: keyPath] }, range: HSLValue.range,
+                   gradient: gradient)
             .equatable()
     }
 }

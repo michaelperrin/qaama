@@ -3265,6 +3265,28 @@ Interface
         interrupteurs, annuler, calque, autre photo), l'inspecteur qui l'a vécu doit dessiner au
         pixel près ce que dessine un inspecteur neuf ; il a détecté une carte volontairement
         rendue périmée, et les 18 états sont identiques à l'ancien inspecteur.
+      - Inspecteur, observation plus fine (2/12/2026), à la demande de Michaël : « Fais
+        l'observation plus fine dans EditorKit pour l'inspecteur ». Mesure faite,
+        l'observation par carte seule ne changeait rien : dès qu'une carte du `Form` est
+        réévaluée, même à l'identique, SwiftUI remet en page tout le `Form`, qui n'est pas
+        paresseux, jusqu'à trois fois par cran (65 % du fil principal au profileur). EditorKit
+        tient donc `EditorModel.inspector` (`InspectorState`), mis à jour dans `recipe.didSet`
+        et `selectedLayerID.didSet` en n'assignant que ce qui a changé : ce que les cartes
+        mettent en page (interrupteurs, masques, cible), qui ne change qu'au clic, et les
+        valeurs des curseurs, lues seulement par le nombre (dessiné par-dessus une copie cachée
+        de la valeur la plus large) et par le pouce (déplacé par un décalage) ; un cran
+        redessine deux petites vues et ne remet rien en page. Idem pour l'histogramme (cadre de
+        hauteur fixe). Le profil de l'éditeur entier a aussi trouvé l'aperçu du glisser-déposer
+        du canevas, qui calculait une image de la photo sur le fil principal à chaque cran, et
+        le zoom et les surcouches reconstruits à chaque image (`CanvasRenderer.imageExtent`
+        n'est plus assignée que si elle change). Binaires ancien et nouveau en alternance,
+        machine 3 à 4 fois plus lente que la référence, Release : `inspector.tick` 31 → 8-13 ms
+        (p95 33-37 → 13-17 ms), éditeur entier 46 → 12-14 ms ; ramené à la vitesse de
+        référence, un cran coûte 3 à 5 ms, sous le budget. Le `didSet` coûte 5 à 10 µs de plus
+        par cran. Les 18 états d'`editor-display` sont identiques à l'octet à l'ancien
+        inspecteur. Leçon : dans un `Form` long, ce qui bouge pendant un geste vit dans une
+        feuille qui ne participe pas à la mise en page (surcouche, décalage), lue par
+        observation, jamais passée en valeur à la carte.
 - [ ] Extension d'édition pour Photos (`PHEditingExtension`) et extension de partage.
 - [ ] HDR (gain map, EDR sur écran compatible), vidéo courte peut‑être.
 - [ ] iCloud (si compte développeur), puis déclinaison iPad si le cœur reste portable.

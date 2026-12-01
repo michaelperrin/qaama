@@ -14,13 +14,9 @@ struct MetalCanvasView: View {
 
     private static let logger = Logger(subsystem: "fr.michaelperrin.qaama", category: "MetalCanvasView")
 
-    /// Points of the drag image's longer side.
-    private static let dragImageSide: CGFloat = 256
-
     /// The pan when the drag under way began; nil between drags. Read from the renderer at that
     /// moment rather than remembered, because the session resets the viewport when the photo changes.
     @State private var panAtGestureStart: CGPoint?
-    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         MetalViewRepresentable(renderer: renderer)
@@ -47,7 +43,7 @@ struct MetalCanvasView: View {
             Color.clear
                 .contentShape(Rectangle())
                 .frame(width: rect.width, height: rect.height)
-                .draggable(photoForDrag()) { dragImage }
+                .draggable(photoForDrag()) { CanvasDragPreview(renderer: renderer) }
                 .position(x: rect.midX, y: rect.midY)
         }
         .allowsHitTesting(dragsPhoto)
@@ -57,14 +53,6 @@ struct MetalCanvasView: View {
         Self.logger.notice("Drag from the canvas at zoom \(renderer.zoom, privacy: .public), photo dragged: \(dragsPhoto, privacy: .public)")
         // Without a photo the surface takes no hit, so this placeholder never leaves.
         return draggedPhoto?() ?? OutgoingPhoto(id: "", fileName: nil, file: nil, thumbnail: PhotoThumbnail { nil })
-    }
-
-    /// The photo as it is on screen, small, under the pointer during the drag.
-    @ViewBuilder
-    private var dragImage: some View {
-        if let image = renderer.snapshot(maxPixelSize: Self.dragImageSide * displayScale) {
-            Image(decorative: image, scale: displayScale)
-        }
     }
 
     private var drag: some Gesture {
@@ -164,3 +152,21 @@ private struct MetalViewRepresentable: UIViewRepresentable {
     func updateUIView(_: MTKView, context _: Context) {}
 }
 #endif
+
+/// The photo as it is on screen, small, under the pointer during a drag out of the canvas. A view
+/// of its own, so the snapshot is rendered when the drag shows it: `draggable` builds its preview
+/// with the surface, which is evaluated again at every new image of the canvas, and a snapshot
+/// there rendered the photo on the main thread at every slider position.
+private struct CanvasDragPreview: View {
+    let renderer: CanvasRenderer
+    @Environment(\.displayScale) private var displayScale
+
+    /// Points of the image's longer side.
+    private static let side: CGFloat = 256
+
+    var body: some View {
+        if let image = renderer.snapshot(maxPixelSize: Self.side * displayScale) {
+            Image(decorative: image, scale: displayScale)
+        }
+    }
+}

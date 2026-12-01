@@ -8,15 +8,22 @@ import Foundation
 public enum AdjustmentGroup: String, CaseIterable, Codable, Sendable {
     case whiteBalance, light, curves, color, colorMixer, detail, denoise, effects
 
-    /// The single-value adjustments of the group.
-    var values: [WritableKeyPath<AdjustmentSet, Double?> & Sendable] {
+    /// The single-value adjustments of the group, in the order of `AdjustmentSet.all`. Constant
+    /// lists, so reading them per slider position allocates nothing.
+    public var values: [WritableKeyPath<AdjustmentSet, Double?> & Sendable] {
         switch self {
-        case .whiteBalance: [\.temperature, \.tint]
-        case .light: [\.exposure, \.highlights, \.shadows, \.blackPoint, \.contrast]
-        case .color: [\.vibrance, \.saturation]
-        case .detail: [\.sharpness]
-        case .effects: [\.texture, \.clarity, \.dehaze, \.grain]
+        case .whiteBalance: Self.whiteBalanceValues
+        case .light: Self.lightValues
+        case .color: Self.colorValues
+        case .detail: Self.detailValues
+        case .effects: Self.effectsValues
         case .curves, .colorMixer, .denoise: []
         }
     }
+
+    private static let whiteBalanceValues: [WritableKeyPath<AdjustmentSet, Double?> & Sendable] = [\.temperature, \.tint]
+    private static let lightValues: [WritableKeyPath<AdjustmentSet, Double?> & Sendable] = [\.exposure, \.highlights, \.shadows, \.blackPoint, \.contrast]
+    private static let colorValues: [WritableKeyPath<AdjustmentSet, Double?> & Sendable] = [\.vibrance, \.saturation]
+    private static let detailValues: [WritableKeyPath<AdjustmentSet, Double?> & Sendable] = [\.sharpness]
+    private static let effectsValues: [WritableKeyPath<AdjustmentSet, Double?> & Sendable] = [\.texture, \.clarity, \.dehaze, \.grain]
 }

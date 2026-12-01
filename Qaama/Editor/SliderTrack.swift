@@ -7,6 +7,9 @@ import SwiftUI
 /// Drawn by hand because the system slider fills its track with the accent color from the left
 /// edge (a column of blue bars that says nothing for settings whose neutral point is the middle),
 /// takes no gradient, and keeps the double-click for itself.
+///
+/// Only the thumb reads the value (`SliderThumb`), and an offset moves it: a new value redraws the
+/// thumb, and lays nothing out again.
 struct SliderTrack: View {
     @Binding var value: Double
     let range: ClosedRange<Double>
@@ -17,7 +20,6 @@ struct SliderTrack: View {
     /// Called when a drag or a reset ends, so the owner can record one undo step per gesture.
     var onEditingEnded: () -> Void = {}
     @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.colorScheme) private var colorScheme
 
     static let thumbSize = CGSize(width: 8, height: 14)
     private static let trackHeight: CGFloat = 4
@@ -28,7 +30,7 @@ struct SliderTrack: View {
             let travel = max(proxy.size.width - Self.thumbSize.width, 1)
             ZStack(alignment: .leading) {
                 track
-                thumb.offset(x: fraction * travel)
+                SliderThumb(value: $value, range: range, travel: travel)
             }
             .frame(height: proxy.size.height)
             .overlay {
@@ -50,23 +52,31 @@ struct SliderTrack: View {
         .frame(height: Self.trackHeight)
         .opacity(isEnabled ? 1 : 0.5)
     }
+}
 
-    private var thumb: some View {
+/// The thumb of a `SliderTrack`, where the value puts it along the track.
+private struct SliderThumb: View {
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    /// The distance the thumb's center can cover.
+    let travel: CGFloat
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
         Capsule()
             .fill(colorScheme == .dark ? Color(white: 0.78) : .white)
             .overlay(Capsule().strokeBorder(.black.opacity(0.18), lineWidth: 0.5))
             .shadow(color: .black.opacity(0.22), radius: 1, y: 0.5)
-            .frame(width: Self.thumbSize.width, height: Self.thumbSize.height)
+            .frame(width: SliderTrack.thumbSize.width, height: SliderTrack.thumbSize.height)
             .opacity(isEnabled ? 1 : 0.6)
-    }
-
-    private var span: Double {
-        range.upperBound - range.lowerBound
+            .offset(x: fraction * travel)
     }
 
     /// Position of the value along the track, 0 to 1.
     private var fraction: Double {
-        span > 0 ? (min(max(value, range.lowerBound), range.upperBound) - range.lowerBound) / span : 0
+        let span = range.upperBound - range.lowerBound
+        return span > 0 ? (min(max(value, range.lowerBound), range.upperBound) - range.lowerBound) / span : 0
     }
 }
 

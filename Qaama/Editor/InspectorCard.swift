@@ -2,17 +2,21 @@ import EditModel
 import EditorKit
 import SwiftUI
 
-/// Reads from the model what one card of the adjustments inspector shows, and hands it to the card
-/// as plain values, so that a slider position only builds again the cards it changed.
+/// Reads from the model what one card of the adjustments inspector lays out, and hands it to the
+/// card as plain values, so that a change builds again only the cards it concerns.
 ///
 /// Observation tracks a stored property whole: every view whose body reads `model.recipe` (and
-/// `model.adjustments` reads it) is evaluated again at each position of any slider. Only this
-/// reader is: `card` runs here, reading the model in the card's initializer, and the card,
-/// `Equatable` over the values it was given, is skipped when they are the same. The card's own
-/// body must then read nothing of the recipe, or it is evaluated again anyway; what else it reads
-/// of the model (whether a photo is open, the selected layer, the undo history) changes rarely and
-/// may be read there, it keeps the card current. Measured by `Benchmarks/Views` (`editor/inspector`),
-/// and checked against stale display by its `editor-display` scenario.
+/// `model.adjustments` reads it) is evaluated again at each position of any slider, and re-evaluating
+/// a card lays the whole Form out again, which costs most of a frame. A card reads instead, in its
+/// initializer run here, what it lays out from `model.inspector` (`InspectorState`: switches,
+/// whether its sliders are shown, the masked layers), which changes with a click, never with a
+/// drag; the values its sliders show are read by each slider's number and thumb alone (`CardSlider`).
+/// The card, `Equatable` over what it was given, is skipped when that is the same. Neither the
+/// initializer nor the card's body may read the recipe or the sliders' values, or every slider
+/// position builds it again; what else they read of the model (whether a photo is open, the
+/// selected layer, the undo history) changes rarely and may be read there, it keeps the card
+/// current. Measured by `Benchmarks/Views` (`editor/inspector`), and checked against stale display
+/// by its `editor-display` scenario.
 struct CardReader<Card: View & Equatable>: View {
     let card: () -> Card
 
@@ -29,14 +33,17 @@ struct CardReader<Card: View & Equatable>: View {
 }
 
 /// A slider of an inspector card on one value of the adjustments the inspector edits, written
-/// through `keyPath` (see the subscripts below), given the value it shows rather than reading it:
-/// `Equatable`, it is evaluated again only when that value changes, while the other sliders of its
-/// card are skipped. Commits one undo step per gesture, keyboard and VoiceOver increments included
-/// (`AdjustmentSlider`).
+/// through `keyPath` (see the subscripts below) and read through `read`, which reads the value
+/// from `model.inspector`: only the slider's number and thumb call it (`AdjustmentSlider`), so a
+/// new value redraws those two and nothing else, the card included. `Equatable` on everything
+/// else, so its card's other changes leave it be. Commits one undo step per gesture, keyboard and
+/// VoiceOver increments included (`AdjustmentSlider`).
 struct CardSlider: View, Equatable {
     let model: EditorModel
     let keyPath: WritableKeyPath<AdjustmentSet, Double> & Sendable
-    let value: Double
+    /// Reads the value where the model keeps it for the inspector; what it reads is told by
+    /// `keyPath` and `resetValue`, which the comparison looks at.
+    let read: @MainActor @Sendable () -> Double
     let title: LocalizedStringKey
     let range: ClosedRange<Double>
     let unit: String
@@ -46,13 +53,13 @@ struct CardSlider: View, Equatable {
     /// model is another slider, even where the values are the same.
     private nonisolated let identity: ObjectIdentifier
 
-    init(_ title: LocalizedStringKey, model: EditorModel, keyPath: WritableKeyPath<AdjustmentSet, Double> & Sendable, value: Double,
+    init(_ title: LocalizedStringKey, model: EditorModel, keyPath: WritableKeyPath<AdjustmentSet, Double> & Sendable, read: @escaping @MainActor @Sendable () -> Double,
          range: ClosedRange<Double>, unit: String = "", resetValue: Double = 0, gradient: Gradient? = nil)
     {
         self.title = title
         self.model = model
         self.keyPath = keyPath
-        self.value = value
+        self.read = read
         self.range = range
         self.unit = unit
         self.resetValue = resetValue
@@ -61,13 +68,13 @@ struct CardSlider: View, Equatable {
     }
 
     var body: some View {
-        AdjustmentSlider(title: title, value: .snapshot(value) { model.adjustments[keyPath: keyPath] = $0 }, range: range, unit: unit, resetValue: resetValue,
-                         gradient: gradient, onEditingEnded: model.commitChange)
+        AdjustmentSlider(title: title, value: Binding(get: read, set: { model.adjustments[keyPath: keyPath] = $0 }), range: range, unit: unit,
+                         resetValue: resetValue, gradient: gradient, onEditingEnded: model.commitChange)
     }
 
     nonisolated static func == (lhs: CardSlider, rhs: CardSlider) -> Bool {
-        lhs.identity == rhs.identity && lhs.keyPath == rhs.keyPath && lhs.value == rhs.value && lhs.title == rhs.title && lhs.range == rhs.range
-            && lhs.unit == rhs.unit && lhs.resetValue == rhs.resetValue && lhs.gradient == rhs.gradient
+        lhs.identity == rhs.identity && lhs.keyPath == rhs.keyPath && lhs.title == rhs.title && lhs.range == rhs.range && lhs.unit == rhs.unit
+            && lhs.resetValue == rhs.resetValue && lhs.gradient == rhs.gradient
     }
 }
 

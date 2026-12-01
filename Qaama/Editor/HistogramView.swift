@@ -13,6 +13,7 @@ struct HistogramView: View {
     var clippingHighlight: Binding<ClippingHighlight>?
     /// Width of the clipping indicators at both edges, in points.
     private static let wallWidth: CGFloat = 5
+    static let height: CGFloat = 90
 
     var body: some View {
         Canvas { context, size in
@@ -33,7 +34,7 @@ struct HistogramView: View {
             }
         }
         .background(.black.opacity(0.85), in: .rect(cornerRadius: 6))
-        .frame(height: 90)
+        .frame(height: Self.height)
         .overlay {
             if histogram == nil {
                 Text("No histogram").font(.caption).foregroundStyle(.secondary)
