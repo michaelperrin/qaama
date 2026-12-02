@@ -8,9 +8,10 @@ import OSLog
 /// was taken, whichever library holds it.
 ///
 /// It holds no photo itself, and lists none until a group is picked on the map
-/// (`LibraryQuery.onlyAssetIDs`): each member then lists its photos of the group, their listings are
-/// woven by date (`ListingMerge`), and everything asked about a photo goes to the member that holds
-/// it. Identifiers are the members' own, so a photo is the same photo here and in its library.
+/// (`LibraryQuery.onlyAssetIDs`) or a period is opened under Dates (`LibraryQuery.capturePeriod`):
+/// each member then lists its photos of the group or of the period, their listings are woven by
+/// date (`ListingMerge`), and everything asked about a photo goes to the member that holds it.
+/// Identifiers are the members' own, so a photo is the same photo here and in its library.
 ///
 /// Weaving every photo of every member into one grid was tried and dropped (13/11/2026): it cost a
 /// reading of the whole Photos library's dates at each opening and each change (1.3 s for 74,000
@@ -25,6 +26,8 @@ public final class CombinedLibrarySource: LibrarySource {
     /// The photos of the group picked on the map; empty without one.
     public private(set) var assets: AssetCollection = .empty
     public private(set) var timeline: DateTimeline?
+    /// The period `assets` lists, which lags behind the query's while the next one is woven.
+    public private(set) var listedPeriod: Range<Date>?
     /// Duration of the last weaving, reading the members' dates included.
     /// True once the members are listed.
     public private(set) var isLoaded = false
@@ -100,10 +103,16 @@ public final class CombinedLibrarySource: LibrarySource {
         }
     }
 
-    /// A member's query is this library's, but for what belongs to one source: a folder's subdirectory.
+    /// A member's query is this library's, but for what belongs to one source (a folder's
+    /// subdirectory) and for the period, which a member is asked as dates: both spans at once when
+    /// the Filter panel asks dates too, which is nothing when they don't meet.
     private func applyQuery(to members: [any LibrarySource]) {
         var shared = query
         shared.folderPath = nil
+        if let period = shared.capturePeriod {
+            shared.filters.captureDates = shared.filters.captureDates.map { $0.clamped(to: period) } ?? period
+            shared.capturePeriod = nil
+        }
         for member in members where member.query != shared {
             member.query = shared
         }
@@ -139,20 +148,27 @@ public final class CombinedLibrarySource: LibrarySource {
         weaving = Task { [weak self] in await self?.weave(number: number) }
     }
 
-    /// Reads the dates of every member's listing of the group, weaves them off the main actor and
-    /// publishes the result, unless a newer weaving was asked meanwhile. The listing in place stays
-    /// until then. Without a group there is nothing to list, and nothing is read.
+    /// Whether there is something to list: a group or a period.
+    private var isScoped: Bool {
+        query.onlyAssetIDs != nil || query.capturePeriod != nil
+    }
+
+    /// Reads the dates of every member's listing of the group or the period, weaves them off the
+    /// main actor and publishes the result, unless a newer weaving was asked meanwhile. The listing
+    /// in place stays until then. Without either there is nothing to list, and nothing is read.
     private func weave(number: Int) async {
-        guard query.onlyAssetIDs != nil else {
+        guard isScoped else {
             if !merge.entries.isEmpty {
                 merge = ListingMerge()
                 woven = []
                 assets = .empty
                 timeline = nil
             }
+            listedPeriod = nil
             isLoaded = true
             return
         }
+        let period = query.capturePeriod
         let clock = ContinuousClock()
         let start = clock.now
         let members = members
@@ -170,7 +186,7 @@ public final class CombinedLibrarySource: LibrarySource {
         let ascending = query.ascending
         let merge = await Task.detached(priority: .userInitiated) { ListingMerge(dates: dates, ascending: ascending) }.value
         // The group was closed while it was being woven.
-        guard number == generation, query.onlyAssetIDs != nil else { return }
+        guard number == generation, isScoped else { return }
 
         self.merge = merge
         woven = listings
@@ -183,6 +199,9 @@ public final class CombinedLibrarySource: LibrarySource {
         let months = query.sort == .captureDate ? merge.timeline : nil
         if months != timeline {
             timeline = months
+        }
+        if listedPeriod != period {
+            listedPeriod = period
         }
         isLoaded = true
         logger.notice("Wove \(entries.count) photos of \(members.count) sources in \((clock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")

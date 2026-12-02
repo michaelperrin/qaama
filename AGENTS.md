@@ -57,6 +57,11 @@ site/             The website: a standalone Astro project (its own package.json)
   sidebar shows); identifiers are the members' own. Anything a source must tell for that goes
   into `LibrarySource` (`listingDates()`), never into a cast to a concrete source. One grid of
   every photo of every library was tried and dropped: see `docs/PLAN.md` before bringing it back.
+- Dates in the sidebar (`LibraryCatalog.byDate`) is the same mechanism with a period instead of a
+  group: `LibraryQuery.capturePeriod` is a scope, never a filter (the Filter panel rewrites
+  `filters`), which `CombinedLibrarySource` turns into its members' dates, crossed with the
+  panel's. The years and months come from the catalog and the Photos index (`CaptureYearList`),
+  never from PhotoKit.
 - A card or a camera plugged in (`CameraLibrarySource`, "Devices" in the sidebar) is a
   `LibrarySource` without any capability, so the grid browses it as it does a library; nothing is
   stored about its photos. What talks to the device is behind `CameraConnection` and

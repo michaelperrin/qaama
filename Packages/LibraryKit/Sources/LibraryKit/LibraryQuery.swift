@@ -30,6 +30,10 @@ public nonisolated struct LibraryQuery: Hashable, Sendable {
     /// import, shown through a source of their own. A scope too, but not the map's: nothing in
     /// the interface lifts it, and a group picked on the map is cut out of it.
     public var fixedAssetIDs: Set<LibraryAsset.ID>?
+    /// Restricts the listing to the photos taken in this span: a period opened under Dates. A scope
+    /// too, not a filter: the Filter panel's dates narrow it further, and "clear filters" keeps it.
+    /// `CombinedLibrarySource` honors it, asking its members for the photos of both spans.
+    public var capturePeriod: Range<Date>?
 
     public init() {}
 
@@ -55,6 +59,7 @@ public nonisolated struct LibraryQuery: Hashable, Sendable {
         cleared.includesPairedJPEGs = includesPairedJPEGs
         cleared.onlyAssetIDs = onlyAssetIDs
         cleared.fixedAssetIDs = fixedAssetIDs
+        cleared.capturePeriod = capturePeriod
         return cleared
     }
 

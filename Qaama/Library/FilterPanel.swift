@@ -61,7 +61,19 @@ struct FilterPanel: View {
     private static let width: CGFloat = 320
 
     private var settings: Binding<LibraryFilterSettings> {
-        Binding(get: { panels.settings(for: source) }, set: { panels.set($0, for: source) })
+        Binding(get: { insidePeriod(panels.settings(for: source)) }, set: { panels.set(insidePeriod($0), for: source) })
+    }
+
+    /// In a period opened under Dates, the days the panel shows and asks for stay inside it: the
+    /// panel's dates can only narrow the period.
+    private func insidePeriod(_ settings: LibraryFilterSettings) -> LibraryFilterSettings {
+        source.query.capturePeriod.map { settings.keepingDates(within: $0) } ?? settings
+    }
+
+    /// The days the date pickers offer: those of the period opened under Dates, else any.
+    private var pickableDays: ClosedRange<Date> {
+        guard let period = source.query.capturePeriod, !period.isEmpty else { return Date.distantPast ... Date.distantFuture }
+        return period.lowerBound ... period.upperBound.addingTimeInterval(-1)
     }
 
     var body: some View {
@@ -275,10 +287,10 @@ struct FilterPanel: View {
             .labelsHidden()
         } else {
             HStack(spacing: 8) {
-                DatePicker("From", selection: settings.firstDay, displayedComponents: .date)
+                DatePicker("From", selection: settings.firstDay, in: pickableDays, displayedComponents: .date)
                 Text("to")
                     .foregroundStyle(.secondary)
-                DatePicker("To", selection: settings.lastDay, displayedComponents: .date)
+                DatePicker("To", selection: settings.lastDay, in: pickableDays, displayedComponents: .date)
             }
             .datePickerStyle(.stepperField)
             .labelsHidden()

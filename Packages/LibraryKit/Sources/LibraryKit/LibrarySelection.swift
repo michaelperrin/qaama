@@ -4,6 +4,8 @@ import Foundation
 public nonisolated enum LibrarySelection: Hashable, Codable, Sendable {
     /// The map of the Photos library and every folder together.
     case map
+    /// The photos of every library taken in a year or a month, opened under Dates.
+    case capturePeriod(CapturePeriod)
     case photos
     case photosAlbum(PhotosAlbum.ID)
     /// The photos of the Photos library deleted in Qaama.
@@ -32,7 +34,7 @@ public nonisolated enum LibrarySelection: Hashable, Codable, Sendable {
     /// one only passes.
     public var isRemembered: Bool {
         switch self {
-        case .map, .photos, .photosAlbum, .folder, .subfolder, .filterPreset, .importRecord: true
+        case .map, .capturePeriod, .photos, .photosAlbum, .folder, .subfolder, .filterPreset, .importRecord: true
         case .recentlyDeleted, .device: false
         }
     }
@@ -134,7 +136,7 @@ public extension LibraryCatalog {
     /// A subdirectory is as its folder: whether it still exists takes a scan of the folder.
     func holds(_ selection: LibrarySelection) -> Bool? {
         switch selection {
-        case .map, .photos, .recentlyDeleted:
+        case .map, .capturePeriod, .photos, .recentlyDeleted:
             true
         case let .photosAlbum(id):
             photosAlbums.album(id: id) != nil ? true : photosAlbums.isPending ? nil : false

@@ -31,6 +31,13 @@ can feed a website one day. Dates are when the feature landed.
   woven by date whatever library they come from, where they can be rated, tagged, re-dated and
   edited; each change goes to the library the photo belongs to, and is undoable. Search and the
   filters both kinds of library know (rating, RAW, JPEG twins) narrow the map (2026-11-13).
+- Dates, under Map in the sidebar: the years photos were taken in, each opening onto its
+  months, newest first, for the Photos library and every folder together. A year or a month
+  shows only the photos taken in it, from every library, in one grid woven by date, where they
+  can be rated, tagged, re-dated and edited like anywhere else (each change goes to the library
+  the photo belongs to, and is undoable) or seen on a map. The Filter panel applies on top of
+  the period, its dates kept inside it. Photos deleted in Qaama, missing files and JPEG twins
+  are left out; the years are read from Qaama's own index, never from Photos (2026-12-02).
 - Devices, at the top of the sidebar while one is plugged in: an SD card in a reader, a camera
   or an iPhone shows there, and its photos in the same grid as a library, by month, newest
   first. While the device is read, the grid already shows as many empty thumbnails as it holds

@@ -73,6 +73,26 @@ public nonisolated struct LibraryFilterSettings: Hashable, Codable, Sendable {
         }
     }
 
+    /// The same settings with the two days inside `period` (a period opened under Dates, which the
+    /// panel's dates can only narrow): days that overlap it are cut to it, days that miss it
+    /// entirely become the whole period. A span of time ending today is left as it is.
+    public func keepingDates(within period: Range<Date>, calendar: Calendar = .current) -> LibraryFilterSettings {
+        guard !period.isEmpty else { return self }
+        let first = calendar.startOfDay(for: period.lowerBound)
+        let last = calendar.startOfDay(for: period.upperBound.addingTimeInterval(-1))
+        let from = calendar.startOfDay(for: min(firstDay, lastDay))
+        let to = calendar.startOfDay(for: max(firstDay, lastDay))
+        var kept = self
+        if to < first || from > last {
+            kept.firstDay = first
+            kept.lastDay = last
+        } else {
+            kept.firstDay = from < first ? first : min(firstDay, lastDay)
+            kept.lastDay = to > last ? last : max(firstDay, lastDay)
+        }
+        return kept
+    }
+
     /// True when a box is checked: there is something to reset.
     public var hasChoices: Bool {
         favoritesOnly || editedOnly || rawOnly || filtersRating || filtersFlag || filtersDates || filtersPlace

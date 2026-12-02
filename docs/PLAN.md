@@ -1050,6 +1050,73 @@ Bibliothèque
       - Pistes : cartes de mois avec photo de couverture façon Apple (favorite ou mieux notée,
         sinon une photo du jour le plus fourni), filtre par période, « mai 2017 » tapé dans la
         recherche, clic sur un en-tête pour sélectionner le mois.
+- [x] Hiérarchie de dates dans la barre latérale, proposée par Michaël le 02/12/2026 (« pouvoir
+      déplier une année, puis un mois, puis éventuellement un jour », à côté du choix de date de
+      la barre d'outils). Direction retenue le même jour : **une portée, pas un saut** (« c'est
+      comme un filtre ») : ouvrir « juin 2017 » ne montre que les photos de juin 2017, ce que le
+      sélecteur de mois ne fait pas ; un arbre qui ne ferait que défiler la grille doublerait
+      `MonthPicker`. Et **une seule entrée qui mêle les sources** plutôt qu'un arbre par
+      bibliothèque (« ça me va très bien de mêler les sources si c'est possible ») : les dossiers
+      sont souvent déjà rangés par date (`ImportLayout`), et un arbre par dossier racine
+      allongerait la barre latérale.
+      - Faisabilité vérifiée dans le code : c'est la mécanique de la carte.
+        `CombinedLibrarySource` ne liste rien sans groupe et tisse par date les listages de ses
+        membres ; une période remplace le groupe, chaque membre la filtrant lui-même par
+        `LibraryFilters.captureDates`, que les deux sources savent déjà faire (prédicat PhotoKit,
+        SQL du catalogue). Le tissage, abandonné pour toute la photothèque (1,3 s par lecture des
+        dates), ne porte que sur les photos de la période.
+      - L'arbre lui-même sans lire PhotoKit : les dates des dossiers sont dans le catalogue
+        (`item`), celles de Photos dans l'index (`photosAsset.captureSecond`). Années et mois
+        calculés à l'ouverture de l'entrée, hors acteur principal ; jours à l'ouverture d'un
+        mois. À exclure : la corbeille de Photos (`PhotosTrash`), les moitiés JPEG des paires.
+        Index de Photos incomplet : arbre partiel, à signaler comme le fait la timeline.
+      - Tranché par Michaël le 02/12/2026 :
+        - La période **s'ajoute** aux filtres du panneau (« ça me va d'additionner les 2 »).
+          Michaël propose de griser dans le calendrier du filtre ce qui sort de la période (2018
+          quand 2017 est ouvert) : oui, par le composant système, `DatePicker(in:)` sur From et
+          To bornés à la période, et les valeurs ramenées dans la période quand elle change. Le
+          mode « Last N days » croisé avec une année ancienne ne donne rien : à voir à l'usage
+          s'il faut le masquer dans Dates.
+        - **Pas de nombres** de photos dans l'arbre (« pas très utile »).
+        - Entrée nommée **Dates**, placée **près de Map**.
+        - **Années et mois d'abord** ; les jours « faut voir ». From / To bornés au mois ouvert
+          donnent déjà une plage de jours, ce qui couvre une partie du besoin.
+      - Fait le 02/12/2026 (années et mois) :
+        - `CapturePeriod` (LibraryKit) : une année ou un mois du calendrier grégorien, dans le
+          fuseau du Mac, quel que soit le calendrier affiché par le système (une année japonaise
+          repart à chaque ère : un numéro d'année n'y nomme pas une seule année).
+          `LibrarySelection.capturePeriod`, retenue au relancement comme les autres entrées.
+        - `LibraryQuery.capturePeriod`, une portée et non un filtre (le panneau Filtre réécrit
+          `filters`) : `CombinedLibrarySource` la change pour ses membres en dates, croisées avec
+          celles du panneau (`clamped(to:)`, vide quand elles ne se rencontrent pas), et ne liste
+          rien sans groupe ni période. `listedPeriod` dit quelle période la grille montre encore
+          pendant le tissage de la suivante (`listingIsCurrent`, comme les sous-dossiers).
+        - `LibraryCatalog.byDate` : troisième source combinée, avec ses propres vues de Photos et
+          des dossiers (elle règle leur requête, comme la carte). `DatesLibraryView` reste d'une
+          période à l'autre ; le titre de la fenêtre est celui de la période.
+        - `CaptureYearList` : les années et les mois, lus dans le catalogue (`item`, date corrigée
+          d'abord, sans jumeaux JPEG ni fichiers manquants) et dans l'index de Photos
+          (`photosAsset.captureSecond`, moins la corbeille de Qaama), suivis par une observation
+          GRDB à région constante (lue à côté de l'écrivain), relancée quand la corbeille change.
+          Démarrée quand Dates est ouvert dans la barre latérale ou qu'une période est à l'écran,
+          pas au lancement. Les jumeaux JPEG de Photos sont comptés : même seconde que leur RAW,
+          donc même mois. Mesuré sur 74 000 photos et 237 mois : 35 ms en Debug, 16 ms en
+          Release, hors acteur principal.
+        - Panneau Filtre : From et To bornés à la période (`DatePicker(in:)`), jours ramenés dans
+          la période à l'ouverture et à chaque changement
+          (`LibraryFilterSettings.keepingDates(within:)` : coupés s'ils la chevauchent, toute la
+          période s'ils la manquent). Pas de preset depuis Dates (aucun ne sait nommer une
+          période).
+        - Vérifié : tests (`CapturePeriodTests` : périodes, comptage des mois, lecture du catalogue
+          et de l'index, suivi de la corbeille, tissage d'une période croisée avec le filtre,
+          jours du panneau), sonde hors écran (arbre 2019 / 2018 › juin, février / 2017 ; grille
+          de novembre 2023 tissée de deux sources, titre « November 2023 » ; passage à octobre,
+          jours du panneau ramenés de 2026 à novembre puis à octobre). Non vérifié à l'écran : la
+          vraie photothèque, le défilement de l'arbre, la carte d'une période, le retour à une
+          période au relancement.
+        - Limites : les photos sans date n'ont pas de période. Tant que l'index de Photos n'a pas
+          tout lu (premier lancement), l'arbre ne montre que ce qu'il a lu. Les jours restent à
+          voir à l'usage.
 - [ ] Appariement RAW + JPEG, détection des sidecars, mise à jour en direct des
       changements (Photos et système de fichiers).
       Fait le 30/10/2026 : appariement par nom (un RAW + une image non RAW dans le même

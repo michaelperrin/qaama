@@ -1,9 +1,9 @@
 import LibraryKit
 import SwiftUI
 
-/// Lists the map of every photo, the cards and cameras plugged in, then the Apple Photos library
-/// with its album hierarchy, the folders the user added with their subdirectories, and the filter
-/// presets the user saved. The Photos and folder sections are outlines over `SidebarItem`, so every
+/// Lists the map of every photo and the years and months they were taken in (Dates), the cards
+/// and cameras plugged in, then the Apple Photos library with its album hierarchy, the folders the
+/// user added with their subdirectories, and the filter presets the user saved. The Photos and folder sections are outlines over `SidebarItem`, so every
 /// row selects the same way.
 ///
 /// Albums are managed from here: the context menus create albums and folders and delete albums,
@@ -36,16 +36,16 @@ struct SidebarView: View {
     @Environment(\.undoManager) private var undoManager
 
     var body: some View {
-        let photosItems = photosItems, folderItems = folderItems
+        let photosItems = photosItems, folderItems = folderItems, datesItem = datesItem
         ScrollViewReader { scroll in
-            list(photosItems: photosItems, folderItems: folderItems)
+            list(photosItems: photosItems, folderItems: folderItems, datesItem: datesItem)
                 // The rows above the selected one open when it is selected from elsewhere (the library the
                 // app opens on, an album named in an Info panel), and once it is listed: the subfolders
                 // come with the folder's scan, the albums with access to the library. Not again after
                 // that, so a row closed over its selection stays closed. The sidebar then scrolls
                 // to the row: to the middle the first time, as the app opens, then no further than
                 // it takes to show it, which leaves a row that was clicked where it is.
-                .onChange(of: selection.flatMap { SidebarItem.path(to: $0, in: photosItems + folderItems) }, initial: true) { _, path in
+                .onChange(of: selection.flatMap { SidebarItem.path(to: $0, in: [datesItem] + photosItems + folderItems) }, initial: true) { _, path in
                     guard let row = path?.last else { return }
                     expanded.formUnion(path?.dropLast() ?? [])
                     show(row, with: scroll)
@@ -58,6 +58,12 @@ struct SidebarView: View {
                 }
         }
         .onChange(of: expanded) { SidebarExpansion().rows = expanded }
+        // The years are read once Dates is opened, or a period of it is shown, not before.
+        .onChange(of: expanded.contains(SidebarItem.datesID) || isShowingPeriod, initial: true) { _, needed in
+            if needed {
+                catalog.captureYears.start()
+            }
+        }
         .alert("Rename Import", isPresented: Binding(get: { renamedImport != nil }, set: {
             if !$0 {
                 renamedImport = nil
@@ -80,6 +86,13 @@ struct SidebarView: View {
         }
     }
 
+    private var isShowingPeriod: Bool {
+        if case .capturePeriod = selection {
+            return true
+        }
+        return false
+    }
+
     /// The preset selected, if one is.
     private var shownPresetID: FilterPreset.ID? {
         if case let .filterPreset(id) = selection {
@@ -99,12 +112,15 @@ struct SidebarView: View {
     }
 
     /// The list itself, with its toolbar and the album dialogs.
-    private func list(photosItems: [SidebarItem], folderItems: [SidebarItem]) -> some View {
+    private func list(photosItems: [SidebarItem], folderItems: [SidebarItem], datesItem: SidebarItem) -> some View {
         List(selection: $selection) {
             // Above the sections: it shows what both of them list.
             Label("Map", systemImage: "map")
                 .help("Every photo of the Photos library and of the folders, where it was taken")
                 .tag(LibrarySelection.map)
+            SidebarOutline(items: [datesItem], expanded: $expanded) { item in
+                row(item)
+            }
             // Once photos were imported: the last batches, by date, to go on with (rate, file in albums).
             if let imports = catalog.cameras.history?.imports, !imports.isEmpty {
                 Section("Last Imports") {
@@ -358,6 +374,23 @@ struct SidebarView: View {
         return items
     }
 
+    /// Dates, with the years and months photos were taken in, newest first. Open but empty while
+    /// they are read, so it can be opened before they are; a plain row once they are known to be none.
+    private var datesItem: SidebarItem {
+        let list = catalog.captureYears
+        let years = list.years.map { year in
+            SidebarItem(id: "\(SidebarItem.datesID)/\(year.year)", title: String(year.year), symbol: "calendar",
+                        selection: .capturePeriod(.year(year.year)),
+                        children: year.months.map { month in
+                            SidebarItem(id: "\(SidebarItem.datesID)/\(year.year)/\(month)", title: CapturePeriod.monthName(month), symbol: "calendar",
+                                        selection: .capturePeriod(.month(year: year.year, month: month)))
+                        })
+        }
+        return SidebarItem(id: SidebarItem.datesID, title: "Dates", symbol: "calendar", selection: nil,
+                           help: "The photos of every library by the year and the month they were taken",
+                           children: list.isLoaded && years.isEmpty ? nil : years)
+    }
+
     private var folderItems: [SidebarItem] {
         catalog.folders.map { folder in
             SidebarItem(id: folder.id.uuidString, title: folder.displayName, symbol: "folder", selection: .folder(folder.id),
@@ -504,10 +537,13 @@ private struct SidebarItem: Identifiable {
         }
     }
 
+    /// The row of Dates, which the years are listed under.
+    static let datesID = "dates"
+
     let id: String
     let title: String
     let symbol: String
-    /// Nil for rows that only group others (album folders, the Albums root).
+    /// Nil for rows that only group others (album folders, the Albums root, Dates).
     let selection: LibrarySelection?
     var badge: Int?
     var help: String?

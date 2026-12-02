@@ -15,6 +15,11 @@ public final class LibraryCatalog {
     /// views of its own (`photosForMap`, `folderViews`), since it sets their query: filtering the
     /// map leaves the Photos library and the folders as their own entries show them.
     public let everywhere: CombinedLibrarySource
+    /// The photos of the Photos library and of the folders taken in the period opened under Dates
+    /// (`LibraryQuery.capturePeriod`), through views of its own as for the map.
+    public let byDate: CombinedLibrarySource
+    /// The years and months Dates lists in the sidebar.
+    public let captureYears: CaptureYearList
     public let photosAlbums = PhotosAlbumList()
     /// Creates and deletes the albums of the Photos library and files photos in them.
     public let photosAlbumEditor: PhotosAlbumEditor
@@ -33,6 +38,7 @@ public final class LibraryCatalog {
         didSet {
             folders.forEach { $0.previewRenderer = previewRenderer }
             folderViews.values.forEach { $0.previewRenderer = previewRenderer }
+            dateFolderViews.values.forEach { $0.previewRenderer = previewRenderer }
             for case let .folder(view, _, _) in presetLibraries.values {
                 view.previewRenderer = previewRenderer
             }
@@ -64,6 +70,9 @@ public final class LibraryCatalog {
     /// A second view of each folder, which follows the catalog without scanning: the folder's own
     /// source does that.
     private var folderViews: [UUID: FolderLibrarySource] = [:]
+    private let photosForDates: PhotosLibrarySource
+    /// A third view of each folder, for `byDate`.
+    private var dateFolderViews: [UUID: FolderLibrarySource] = [:]
     /// The views made for the presets shown so far, kept for the session. Asked from views' bodies,
     /// hence not observed.
     @ObservationIgnored private var presetLibraries: [FilterPreset.ID: PresetLibrary] = [:]
@@ -90,13 +99,18 @@ public final class LibraryCatalog {
         recentlyDeleted = PhotosLibrarySource(index: photosIndex, trash: photosTrash, listsTrash: true)
         photosForMap = PhotosLibrarySource(index: photosIndex, trash: photosTrash)
         everywhere = CombinedLibrarySource(displayName: "Map", members: [photosForMap])
+        photosForDates = PhotosLibrarySource(index: photosIndex, trash: photosTrash)
+        byDate = CombinedLibrarySource(displayName: "Dates", members: [photosForDates])
+        captureYears = CaptureYearList(store: store, trash: photosTrash)
         photosAlbumEditor = PhotosAlbumEditor(library: PhotoKitAlbumLibrary(), list: photosAlbums)
-        // Opening the map of everything scans the folders, as opening each of them does.
-        everywhere.prepare = { [weak self] in
+        // Opening the map of everything or a period scans the folders, as opening each of them does.
+        let scanFolders: () async -> Void = { [weak self] in
             for folder in self?.folders ?? [] {
                 await folder.load()
             }
         }
+        everywhere.prepare = scanFolders
+        byDate.prepare = scanFolders
     }
 
     /// Restores the folders saved in the catalog. Unresolvable bookmarks are dropped.
@@ -155,12 +169,14 @@ public final class LibraryCatalog {
         try await store.deleteFolder(id: folder.id)
         folders.removeAll { $0 === folder }
         folderViews[folder.id] = nil
+        dateFolderViews[folder.id] = nil
         refreshEverywhere()
     }
 
     /// The folders first: they answer from memory when asked which source holds a photo.
     private func refreshEverywhere() {
         everywhere.setMembers(folders.compactMap { folderViews[$0.id] } + [photosForMap])
+        byDate.setMembers(folders.compactMap { dateFolderViews[$0.id] } + [photosForDates])
     }
 
     /// A source scoped to a Photos album, created on first use and kept for the session.
@@ -255,6 +271,7 @@ public final class LibraryCatalog {
         let source = FolderLibrarySource(folder: folder, url: url, store: store, previewCache: previewCache)
         source.previewRenderer = previewRenderer
         folderViews[folder.id] = source.makeView()
+        dateFolderViews[folder.id] = source.makeView()
         return source
     }
 }
