@@ -10,6 +10,7 @@ Task {
         EditorScenarios.scenario,
         InspectorDisplayCheck.scenario,
         GridScenarios.scenario,
+        EditorOpenScenarios.scenario,
         GridOnlyScenarios.scenario,
         SelectionScenarios.scenario,
     ])

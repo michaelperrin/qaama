@@ -183,9 +183,11 @@ public final class CanvasRenderer: NSObject, MTKViewDelegate {
 
     public private(set) var drawStats = DrawStats()
 
-    /// The image of the last frame the GPU finished: equal to `image` once the canvas has caught up
-    /// with it. Lets a caller wait until what it asked for is really on screen, however long the
-    /// first render of a RAW takes.
+    /// The image of the last frame the GPU finished at the view's current size: equal to `image`
+    /// once the canvas has caught up with it. Lets a caller wait until what it asked for is really
+    /// on screen, however long the first render of a RAW takes. A change of size empties the view,
+    /// and this with it: a frame drawn in one of the window's provisional layouts (500 × 100 points
+    /// as a photo opens) is gone once the real size comes, and must not count as on screen.
     @ObservationIgnored public private(set) var presentedImage: CIImage?
 
     public func resetDrawStats() {
@@ -279,7 +281,9 @@ public final class CanvasRenderer: NSObject, MTKViewDelegate {
     // MARK: - MTKViewDelegate
 
     public func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
+        logger.debug("Canvas drawable size: \(Int(size.width), privacy: .public)x\(Int(size.height), privacy: .public)")
         drawableSize = size
+        presentedImage = nil
         view.setNeedsDisplay(view.bounds)
     }
 
@@ -301,11 +305,16 @@ public final class CanvasRenderer: NSObject, MTKViewDelegate {
         drawStats.frames += 1
         drawStats.encode += clock.now - start
         let drawn = image
+        let size = view.drawableSize
         commandBuffer.addCompletedHandler { [weak self] _ in
             let duration = clock.now - start
             Task { @MainActor in
-                self?.drawStats.completion += duration
-                self?.presentedImage = drawn
+                guard let self else { return }
+                self.drawStats.completion += duration
+                // Drawn at a size the view has left since: no longer on screen.
+                if self.drawableSize == size {
+                    self.presentedImage = drawn
+                }
             }
         }
         commandBuffer.present(drawable)

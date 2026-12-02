@@ -11,6 +11,8 @@ struct AssetThumbnailView: View {
     let side: CGFloat
     var fit = ThumbnailFit.fill
     var isSelected = false
+    /// Told each time the cell shows pixels of its photo, which a photo opened from it starts from.
+    var onShow: ((CGImage) -> Void)?
 
     @Environment(\.displayScale) private var displayScale
     @State private var image: CGImage?
@@ -120,6 +122,7 @@ struct AssetThumbnailView: View {
             if imageAssetID != asset.id, let quick = await source.quickThumbnail(for: asset), !Task.isCancelled {
                 image = quick
                 imageAssetID = asset.id
+                onShow?(quick)
             }
             // The previous pixels stay on screen until the new ones are in hand, or the request is superseded.
             let loaded = await source.thumbnail(for: asset, pixelSize: requestPixels, fit: fit)
@@ -127,6 +130,7 @@ struct AssetThumbnailView: View {
             if let loaded {
                 image = loaded
                 imageAssetID = asset.id
+                onShow?(loaded)
             }
             resources = await source.resourceInfo(for: asset)
         }

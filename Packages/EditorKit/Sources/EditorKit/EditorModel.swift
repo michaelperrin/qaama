@@ -623,6 +623,10 @@ public final class EditorModel {
     /// The original as last decoded for a recipe's noise reduction; see `denoisedImage(of:for:)`.
     @ObservationIgnored private var denoised: (denoise: Denoise, image: CIImage)?
     @ObservationIgnored private var histogramTask: Task<Void, Never>?
+    /// The image whose histogram waits for the photo to settle, while the one handed over by
+    /// `seedHistogram(_:)` stands for it; nil once computed, or without a seed.
+    @ObservationIgnored private var pendingHistogramImage: CIImage?
+    @ObservationIgnored private var hasHistogramSeed = false
     @ObservationIgnored private var hueHistogramTask: Task<Void, Never>?
     /// What the current hue histogram was computed from (or is being computed from), so moving the
     /// mixer's own sliders, which leaves it unchanged, costs nothing.
@@ -819,6 +823,9 @@ public final class EditorModel {
         isSettled = true
         refreshPreviewLevel()
         holdProxyPixels()
+        if let pending = pendingHistogramImage {
+            scheduleHistogram(of: pending)
+        }
     }
 
     /// Decodes the proxy into pixels of the model's own, unless the session already did when it
@@ -1059,15 +1066,32 @@ public final class EditorModel {
         return (blend.outputImage ?? image).cropped(to: image.extent)
     }
 
+    /// Shows `histogram` until the photo settles, in place of computing it as the photo opens: the
+    /// histogram the grid's Info panel showed for the same photo and edit (computed on its
+    /// thumbnail), handed over so that the opening, which decodes and renders the photo, isn't
+    /// joined by a render of the whole edit for nothing. The edit's own replaces it once the photo
+    /// settles, or at the first change before that. Call before `open()`.
+    public func seedHistogram(_ histogram: Histogram) {
+        self.histogram = histogram
+        hasHistogramSeed = true
+    }
+
     /// Recomputes the histogram once the sliders settle: one computation per burst of changes.
     private func scheduleHistogram(of image: CIImage) {
+        // The seed stands for the opened edit until the photo settles; a change ends it.
+        if hasHistogramSeed, !isSettled, recipe == savedRecipe, !isShowingOriginal {
+            pendingHistogramImage = image
+            return
+        }
+        hasHistogramSeed = false
+        pendingHistogramImage = nil
         histogramTask?.cancel()
         histogramTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(80))
             guard !Task.isCancelled else { return }
             let computed = await Task.detached(priority: .utility) { HistogramComputer.compute(image) }.value
-            guard !Task.isCancelled else { return }
-            self?.histogram = computed
+            guard !Task.isCancelled, let self else { return }
+            histogram = computed
         }
     }
 

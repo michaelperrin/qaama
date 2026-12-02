@@ -116,6 +116,48 @@ struct EditorSessionTests {
         #expect(source.endedIDs == ["stub-1"])
     }
 
+    @Test func theOpeningOfAPhotoEndsOnceItIsDrawnOrFailedToOpen() async throws {
+        let url = try makeImage()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let source = StubSource(imageURL: url, count: 4)
+        let session = EditorSession(assetID: "stub-1", source: source, renderer: nil, settleDelay: .milliseconds(5))
+        #expect(session.drawnAssetID == nil)
+        await session.followCurrentPhoto()
+        #expect(session.drawnAssetID == "stub-1")
+
+        // The next photo hasn't been drawn yet: the one before stays the last drawn.
+        session.show("stub-2")
+        #expect(session.drawnAssetID == "stub-1")
+
+        // A photo that can't be opened ends its opening too, or its stand-in would stay forever.
+        let missing = EditorSession(assetID: "gone", source: source, renderer: nil, settleDelay: .milliseconds(5))
+        await missing.followCurrentPhoto()
+        #expect(missing.model.errorMessage != nil)
+        #expect(missing.drawnAssetID == "gone")
+    }
+
+    @Test func aHeldSessionSettlesOnlyOnceReleased() async throws {
+        let url = try makeImage()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let source = StubSource(imageURL: url, count: 4)
+        let session = EditorSession(assetID: "stub-1", source: source, renderer: nil, settleDelay: .milliseconds(5))
+        session.holdsSettling = true
+        let following = Task { await session.followCurrentPhoto() }
+        let deadline = ContinuousClock.now + .seconds(2)
+        while !session.model.isOpen, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        // Well past the settle delay.
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(session.model.isOpen)
+        #expect(session.settledModel == nil)
+        #expect(source.inputRequests == ["stub-1"], "neighbors wait too")
+
+        session.holdsSettling = false
+        await following.value
+        #expect(session.settledModel === session.model)
+    }
+
     @Test func photosNoLongerNextToTheCurrentOneAreReleasedAndTheOneLeftIsReadAgain() async throws {
         let url = try makeImage()
         defer { try? FileManager.default.removeItem(at: url) }
@@ -224,6 +266,11 @@ struct EditorSessionTests {
         model.settle()
         await settle()
         #expect(try model.showsProxy && shown() == "proxy")
+        // The decode runs in the background: slower on a cold start, it was missed after 30 ms.
+        let deadline = ContinuousClock.now + .seconds(2)
+        while model.sourceImage?.holdsProxyPixels != true, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
         #expect(model.sourceImage?.holdsProxyPixels == true)
 
         // Zoomed in beyond what the proxy holds: the photo's own pixels, once the zoom has stopped.

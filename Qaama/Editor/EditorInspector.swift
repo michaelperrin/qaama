@@ -72,6 +72,13 @@ struct EditorInspector: View {
 /// follows it.
 struct InspectorControls: ViewModifier {
     static let restingTabKey = "editorInspectorTab"
+
+    /// The tab the editor opens on: the last one chosen, unless it was a tool.
+    static var openingTab: InspectorTab {
+        let resting = UserDefaults.standard.string(forKey: restingTabKey).flatMap(InspectorTab.init(rawValue:)) ?? .adjustments
+        return resting.isTool ? .adjustments : resting
+    }
+
     /// Whether the window's right column is shown; the grid's Info panel follows the same setting.
     static let visibilityKey = "editorInspectorVisible"
 
@@ -86,7 +93,7 @@ struct InspectorControls: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background(toolShortcuts)
-            .onAppear { tab = restingTab.isTool ? .adjustments : restingTab }
+            .onAppear { tab = Self.openingTab }
             .onChange(of: tab) { _, new in
                 if !new.isTool {
                     restingTab = new

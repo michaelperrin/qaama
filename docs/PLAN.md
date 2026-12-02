@@ -3424,6 +3424,140 @@ Interface
         inspecteur. Leçon : dans un `Form` long, ce qui bouge pendant un geste vit dans une
         feuille qui ne participe pas à la mise en page (surcouche, décalage), lue par
         observation, jamais passée en valeur à la carte.
+- [ ] Ouverture et fermeture animées des photos depuis la mosaïque (demande de Michaël le
+      01/12/2026 : « ça permettrait d'avoir la sensation d'une UI plus fluide, car c'est une
+      étape un peu lente. Pendant le chargement de l'image en grand, ça pourrait être une
+      version un peu floutée »).
+      - Arbitrage : garder la grille en vie sous l'éditeur pour animer le retour a été écarté
+        (Michaël : « me fait un peu peur en terme d'usage mémoire / performance »). Peu de
+        mémoire en jeu (la grille ne tient que les vignettes à l'écran), mais une grille
+        masquée travaillerait pendant l'édition : notifications de Photos, vignette de la photo
+        rendue à nouveau à chaque enregistrement, mise en page à chaque largeur. La fermeture
+        animera donc vers la grille reconstruite, une fois la cellule placée. Photo hors écran
+        au retour : « à voir ce que ça donne à l'usage ».
+      - [x] Ouverture (01/12/2026). Les cellules disent à `GridOpenings` la vignette qu'elles
+        montrent et le cadre de leur photo dans la fenêtre (lu avec le cadre qu'elles
+        donnaient déjà, donc sans appel de plus en défilant) ; à l'ouverture,
+        `PhotoOpeningOverlay` fait grandir cette vignette de sa cellule jusqu'à la place de la
+        photo ajustée, sur fond noir, s'y floute légèrement, et s'efface dans le canevas quand
+        la session signale la première image dessinée (`EditorSession.drawnAssetID`, posé
+        aussi si la photo n'a pas pu s'ouvrir). Après 1 s sans photo, l'indicateur
+        « Opening original… » s'y ajoute. Benchmark des vues `grid`, ancienne et nouvelle
+        version en alternance sur machine chargée : écarts dans le bruit, défilement 2,8/3,0 ms
+        avant, 2,7/1,8 ms après. Non vérifié à l'écran par moi : rendu, durée (0,32 s), flou
+        (6 pt) et concordance des coordonnées (journal « Opening … from … in a canvas at … »)
+        à juger par Michaël.
+        Premier essai de Michaël le 02/12/2026 : « la photo "sort" du coin en bas à droite et
+        non de la vignette double cliquée ». Journal : le vol partait dans une mise en page
+        provisoire de la fenêtre (canevas de 500 × 100 à x = -200), qui changeait en plein vol.
+        Leçon : n'animer qu'une progression (`OpeningFlight`, `Animatable`) et recalculer départ
+        et arrivée à chaque image depuis le cadre du moment.
+        Deuxième essai (02/12/2026, vidéo de Michaël) : « ça part du bon endroit », mais « ça
+        saccade pas mal », « un petit clignotement noir au moment où la photo se charge ».
+        Vidéo image par image et journal : le vol a pris 0,48 s au lieu de 0,32, retenu par le
+        premier dessin du canevas sur l'acteur principal (72 ms, Core Image prépare ses
+        filtres) ; l'inspecteur (environ 150 ms) se construisait pendant le fondu ; et la
+        première image comptée comme affichée avait été dessinée dans la mise en page
+        provisoire, effacée par le changement de taille : le fondu découvrait du noir pendant
+        plus de 200 ms. Corrigé : `CanvasRenderer.presentedImage` ne vaut que pour la taille
+        actuelle de la vue (remis à nil quand elle change) ; pendant le vol le canevas ne
+        dessine pas (`holdsDrawing`, via `EditorSession.holdsCanvas`) et la session ne
+        s'installe sur la photo qu'une fois la vignette partie (`holdsSettling`). Le journal
+        donne aussi le délai entre le double-clic et le départ du vol (190 ms sans image sur
+        la vidéo, à mesurer).
+        Troisième essai (02/12/2026) : « c'est beaucoup mieux ». Journal : le vol part 48 à
+        87 ms après le double-clic ; la photo arrive 40 à 50 ms après l'atterrissage. Mais
+        l'atterrissage tombait 480 à 530 ms après le départ au lieu de 320, y compris quand la
+        photo mettait 1,9 s à s'ouvrir (rien d'autre ne tournait) : c'était la fin du ressort
+        (`.smooth`), pas une saccade. Remplacé par une courbe de 0,32 s, dont la fin tombe avec
+        celle du mouvement.
+        Quatrième essai (02/12/2026) : « c'est assez fluide, on passe à la fermeture ».
+      - [x] Fermeture (02/12/2026), à essayer. Au retour, `PhotoLanding.begin` prend une image
+        du canevas à sa taille à l'écran (2048 px au plus ; la photo entière ajustée si elle
+        était zoomée) ; la grille, refaite, la dessine dans son contenu (comme le rectangle de
+        sélection : un overlay autour de la vue défilante lui ferait perdre le bord doux sous
+        la barre d'outils), à sa place dans la fenêtre, sur le noir du canevas. Dès que la
+        cellule de la photo s'est placée, la photo s'y rétracte (0,3 s, courbe) pendant que le
+        noir s'efface ; la cellule reste masquée jusque-là, puis jusqu'à ce qu'elle ait sa
+        vignette (0,4 s au plus). Pas de cellule après 0,6 s (photo hors du listage) : la photo
+        s'efface sur place. Comme à l'aller, seule la progression est animée, et le point de
+        départ suit le défilement de la grille vers la photo. Benchmark des vues `grid`, trois
+        passes en alternance avec l'ancienne version : écarts dans le bruit. Journal : « Took
+        the canvas … in … ms », « Landing … after closing ».
+        Retour de Michaël le 02/12/2026 : « La fermeture marche bien », et pour les deux sens
+        « je ferai l'animation un petit peu plus rapide. Afin que l'application donne
+        l'impression d'être assez "snap" ». Journal : image du canevas en 5 à 7 ms, vol du
+        retour lancé 100 à 120 ms après le clic (la grille refaite). Durées passées à 0,24 s
+        (ouverture) et 0,22 s (fermeture), fondus à 0,12 s. Constat au passage : malgré la
+        courbe, l'ouverture note toujours l'atterrissage 480 à 510 ms après le départ ; ce
+        n'était donc pas le ressort, mais vraisemblablement la première image de l'éditeur,
+        lourde à construire (les 190 ms sans image de la première vidéo), qui retient le
+        début du vol. À mesurer : c'est là que reste le gain pour l'impression de vivacité.
+      - Mesure de l'échange grille ↔ éditeur (02/12/2026, demandée par Michaël). Nouveau
+        scénario `editor-open` du benchmark des vues : la vraie fenêtre de bibliothèque
+        (74 000 photos), l'éditeur ouvert par le chemin du retour arrière
+        (`LibraryPlace.editedAssetID`), Échap pour revenir ; puis chaque moitié seule dans une
+        fenêtre à part. Debug, médianes de 5 passes, identiques avant et après les animations :
+        ouverture 219 ms d'un seul tour (éditeur seul 111 ms, grille qui s'en va 27 ms) ;
+        fermeture 394 ms d'un seul tour (grille seule 40 ms, éditeur qui s'en va 64 ms).
+        Time Profiler sur le même scénario : la barre d'outils, entièrement refaite à chaque
+        échange (`ToolbarBridge.makeStorage`, `NSToolbarView layout`), prend environ 60 % du
+        tour d'ouverture et 30 % de celui de fermeture ; à la fermeture s'y ajoutent la mise en
+        page de la grille, ses cellules et le formulaire Info. Le tour suivant l'ouverture
+        (environ 150 à 180 ms) est l'inspecteur des réglages construit à l'installation sur la
+        photo, déjà repoussé après le fondu. Ces tours tiennent toute animation SwiftUI, menée
+        par le fil principal : le vol ne part qu'après l'échange. Au passage : fermer une
+        fenêtre de bibliothèque où l'éditeur a été ouvert fait planter la sonde (vérification
+        d'exécuteur dans `LibraryContentView.browser`), avant ces changements comme après ; non
+        vérifié dans l'app.
+      - Décisions de Michaël le 02/12/2026 : « Core Animation pour le vol », et pour le panneau
+        de droite « garder le dernier onglet ». Sa demande : que le panneau Info « reste affiché
+        en permanence avec les infos plutôt que d'afficher les infos avant le double clic, ne
+        rien afficher pendant l'ouverture de l'image, puis le réafficher », sans recalculer
+        l'histogramme.
+      - [x] Vol en Core Animation (02/12/2026), à essayer. `PhotoFlightOverlay` dessine la photo
+        dans une fenêtre enfant transparente posée sur la fenêtre (ni clic ni focus) ; le vol est
+        validé (`CATransaction.flush`) avant l'échange des vues, et c'est le serveur de rendu qui
+        le fait avancer pendant que le fil principal est tenu. Destination donnée dès le départ
+        quand elle est connue (le dernier cadre du canevas à l'ouverture, la cellule d'origine
+        au retour sur la même photo), puis corrigée à chaque nouvelle mise en page : animations
+        additives, la photo s'infléchit au lieu de sauter. Le flou d'arrivée est une copie
+        floutée de la vignette (bords tenus) vers laquelle le contenu fond pendant le vol. Le
+        retenue du premier dessin du canevas (`holdsDrawing`) n'a plus de raison d'être et est
+        retirée ; l'installation reste retenue jusqu'au fondu. Les vues SwiftUI du vol
+        (`PhotoOpeningOverlay`, `PhotoLandingView`) disparaissent.
+      - [x] Panneau de droite (02/12/2026). L'éditeur retenait déjà le dernier onglet choisi
+        (`restingTab`) mais démarrait un instant sur Réglages : il part maintenant directement
+        de cet onglet. L'onglet Info s'affiche dès l'ouverture, sans attendre l'installation
+        (seuls Réglages, Recadrage et Retouche, lourds, l'attendent). L'histogramme du panneau
+        Info de la grille (`AssetInfoModel`, remonté dans `LibraryContentView`) est passé à
+        l'éditeur (`EditorModel.seedHistogram`) : pas de rendu de l'histogramme pendant
+        l'ouverture, celui du réglage le remplace à l'installation ou au premier changement.
+      - Retour de Michaël le 02/12/2026 : « C'est fluide », et « pourquoi les histogrammes
+        changent d'échelle d'une vue à l'autre ? » (captures : même photo, grille et éditeur).
+        Journal, même photo : vignette 288 × 512 8 bits sRGB contre rendu 1080 × 1920 réduit à
+        512, formes presque identiques (pics R 91/99, G 84/79, part des tons sombres à 2 % près,
+        ombres bouchées des deux côtés). Ma première piste (la vignette 8 bits qui écraserait
+        les bleus sombres) était fausse. Cause : l'échelle se calait sur la plus haute case
+        hors des deux extrêmes, ici un pic étroit de bleus presque noirs dont la hauteur bouge
+        avec la moindre différence de réduction. Corrigé à sa demande (« vas-y pour l'échelle
+        lissée ») : `HistogramComputer.top(of:)` prend le plus haut des canaux moyennés sur
+        5 cases, sans les 4 cases de chaque bout ; ce qui dépasse est plafonné, les triangles
+        disent l'écrêtage. Vaut pour tous les histogrammes (grille, Info, Réglages). Au passage,
+        l'arrivée du vol n'est plus repoussée par une mise en page provisoire qui revient à la
+        destination prévue (ouverture terminée à 384 ms au lieu d'environ 550), et le test
+        `theProxyIsShownUntilTheScreenOrTheRecipeAsksForThePhotosOwnPixels` attend le décodage
+        au lieu de 30 ms (il échouait après chaque recompilation).
+        Toujours un écart après l'échelle lissée (Michaël : « Je vois toujours des différences
+        d'échelle »). Valeurs brutes au journal : les tons moyens différaient parce que
+        l'éditeur réduisait son rendu par une simple transformation, qui garde le bruit et étale
+        les tons ; `HistogramComputer` réduit désormais par Lanczos (bords tenus), et les plus
+        hautes cases des tons moyens concordent (vert 0,0102 contre 0,0101). Reste une échelle
+        de 0,0127 (grille) contre 0,0153 (éditeur), fixée par les ombres de cette photo sombre,
+        où la vignette de Photos et le rendu de l'original diffèrent vraiment. Options
+        proposées : accepter, caler l'échelle sur les tons centraux, échelle absolue. Décision
+        de Michaël : « On garde l'option 1 » (accepter l'écart) ; journal de diagnostic retiré.
+
 - [ ] Extension d'édition pour Photos (`PHEditingExtension`) et extension de partage.
 - [ ] HDR (gain map, EDR sur écran compatible), vidéo courte peut‑être.
 - [ ] iCloud (si compte développeur), puis déclinaison iPad si le cœur reste portable.

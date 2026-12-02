@@ -23,6 +23,14 @@ public final class EditorSession {
     /// The photo the user last stayed on: nil until the first one settles, behind `model` while
     /// photos go by. What is expensive to refresh, like the inspector, shows this one.
     public private(set) var settledModel: EditorModel?
+    /// The photo whose opening is over: the canvas has drawn its first frame, or the photo failed
+    /// to open. What stands in for the photo until then (the thumbnail it was opened from) goes.
+    public private(set) var drawnAssetID: LibraryAsset.ID?
+    /// While true, the photo on screen waits to settle, which builds the inspector (about 150 ms of
+    /// the main actor): for what the app does while a photo opens (the fade of the photo flown in
+    /// from the grid) not to wait behind it.
+    @ObservationIgnored public var holdsSettling = false
+
     /// The window's undo manager, handed to each photo's model in turn.
     @ObservationIgnored public var undoManager: UndoManager? {
         didSet { model.undoManager = undoManager }
@@ -90,13 +98,20 @@ public final class EditorSession {
         await model.open()
         let opened = ContinuousClock.now
         guard !model.isClosed else { return }
-        if await waitUntilPresented(model) {
+        let presented = await waitUntilPresented(model)
+        if !model.isClosed {
+            drawnAssetID = model.assetID
+        }
+        if presented {
             let size = model.sourceImage?.pixelSize ?? .zero
             let kind = (model.sourceImage?.isRAW == true ? "RAW" : "image") + (model.showsProxy ? " proxy" : "")
             let format = Duration.UnitsFormatStyle.units(allowed: [.milliseconds])
             logger.notice("Showed \(kind, privacy: .public) \(Int(size.width))x\(Int(size.height)) \((ContinuousClock.now - self.shownAt).formatted(format), privacy: .public) after it was asked for: opened in \((opened - self.shownAt).formatted(format), privacy: .public), first frame \((ContinuousClock.now - opened).formatted(format), privacy: .public) (\(model.assetID, privacy: .public))")
         }
         try? await Task.sleep(for: settleDelay)
+        while holdsSettling, !Task.isCancelled, !model.isClosed {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
         guard !Task.isCancelled, !model.isClosed else { return }
 
         let settled = ContinuousClock.now

@@ -332,6 +332,12 @@ can feed a website one day. Dates are when the feature landed.
   sidecar or in the Photos library, and at the latest when you move to another photo or go back
   to the grid, or when the app quits. Undo, and the inspector's Reset, take it back. Escape goes back to the grid
   (2026-11-30).
+- A photo opened from the grid grows out of its thumbnail into the editor, and shows softened
+  in its place until the original is decoded (2026-12-01).
+- Going back to the grid, the photo shrinks from the editor into its thumbnail (2026-12-02).
+- Both flights keep moving smoothly while the window swaps the grid and the editor (2026-12-02).
+- The editor opens on the inspector tab last chosen; the Info tab shows at once, with the
+  histogram the grid's Info panel already had (2026-12-02).
 - Undo and redo per gesture, through the Edit menu and its shortcuts (2026-10-30).
 - The Edit menu names what Undo and Redo take back: the setting moved (Undo Exposure, Undo
   Vignette Amount, Undo Red Hue), the switch flipped (Undo Turn Off Light) or the action

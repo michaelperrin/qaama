@@ -38,7 +38,14 @@ public nonisolated enum HistogramComputer {
         let scale = min(1, sampleSize / max(extent.width, extent.height))
         // Core Image works in linear, extended-range light; a histogram is read in display values, so encode
         // to sRGB and clamp: blown-out pixels must pile up in the last bin instead of being dropped.
-        let reduced = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        // Reduced with a real filter, which averages the pixels it gathers, as the grid's thumbnails
+        // are: a plain scale picks one pixel in a few and keeps their noise, which spreads the
+        // tones over more bins and drew the same photo flatter in the editor than in the grid.
+        // Held at its borders first, which the filter would otherwise read beyond.
+        let reduced = scale < 1 ? image.clampedToExtent()
+            .applyingFilter("CILanczosScaleTransform", parameters: [kCIInputScaleKey: scale, kCIInputAspectRatioKey: 1])
+            .cropped(to: CGRect(x: extent.minX * scale, y: extent.minY * scale, width: extent.width * scale, height: extent.height * scale).integral)
+            : image
         let sample = reduced
             .applyingFilter("CILinearToSRGBToneCurve")
             .applyingFilter("CIColorClamp", parameters: [
@@ -65,18 +72,47 @@ public nonisolated enum HistogramComputer {
             green[bin] = pixels[bin * 4 + 1]
             blue[bin] = pixels[bin * 4 + 2]
         }
-        // Normalize on the interior bins: clipped shadows and highlights pile up in the first and last bins
-        // and would squash everything else. Those two bins are capped at 1 and read as "walls".
-        let interior = 1 ..< (Histogram.binCount - 1)
-        var peak = max(red[interior].max() ?? 0, green[interior].max() ?? 0, blue[interior].max() ?? 0)
-        if peak == 0 {
-            peak = max(red.max() ?? 0, green.max() ?? 0, blue.max() ?? 0)
-        }
-        guard peak > 0 else { return nil }
+        guard let peak = top(of: [red, green, blue]) else { return nil }
         func normalized(_ bins: [Float]) -> [Float] {
             bins.map { min($0 / peak, 1) }
         }
         return Histogram(red: normalized(red), green: normalized(green), blue: normalized(blue),
                          clipping: ClippingOverlay.zones(in: reduced))
+    }
+
+    /// Bins left out of the scale at each end: clipped and nearly clipped tones pile up there, and
+    /// the clipping triangles tell about them.
+    static let endMargin = 4
+    /// Bins on each side averaged with a bin before its height counts for the scale.
+    static let smoothingRadius = 2
+
+    /// The height drawn as the top of the histogram: the tallest of the channels once each is
+    /// averaged over a few neighboring bins, the ends left out. Taking the tallest single bin made
+    /// the scale hang on one narrow spike, whose height moves with the slightest difference in how
+    /// an image was reduced: the grid's thumbnail and the editor's render of the same photo were
+    /// drawn at visibly different scales (seen with a spike of near-black blues). What stands above
+    /// is capped at the top. Nil for an empty histogram.
+    static func top(of channels: [[Float]]) -> Float? {
+        // Windows that stay inside the interior: the ends take no part, not even as neighbors.
+        let centers = (endMargin + smoothingRadius) ..< (Histogram.binCount - endMargin - smoothingRadius)
+        let width = Float(2 * smoothingRadius + 1)
+        var peak: Float = 0
+        for bins in channels {
+            // A sliding window: one pass, no allocation.
+            var sum: Float = 0
+            for bin in (centers.lowerBound - smoothingRadius) ..< (centers.lowerBound + smoothingRadius) {
+                sum += bins[bin]
+            }
+            for bin in centers {
+                sum += bins[bin + smoothingRadius]
+                peak = max(peak, sum / width)
+                sum -= bins[bin - smoothingRadius]
+            }
+        }
+        if peak == 0 {
+            // Nothing but the ends (a black or white image): its tallest bin.
+            peak = channels.map { $0.max() ?? 0 }.max() ?? 0
+        }
+        return peak > 0 ? peak : nil
     }
 }

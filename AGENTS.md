@@ -140,6 +140,10 @@ site/             The website: a standalone Astro project (its own package.json)
   photos the interface stays quiet. Color what must stand out with `Color.accentColor` or `.tint`,
   never with a fixed blue, and keep color for what informs (a gradient on a slider's track). A
   selected photo is marked with `SelectionRing`, not with the accent, which a photo swallows.
+- A SwiftUI animation advances on the main thread: it stands still while a long turn runs, such as
+  swapping the grid for the editor (200 to 400 ms). What must move through such a change (the photo
+  flying between grid and editor) is drawn by Core Animation in an overlay window and committed
+  before the change (`PhotoFlightOverlay`).
 - Prefer SwiftUI; AppKit only in the app target and only when SwiftUI has no equivalent.
   A Metal layer shows nothing inside a SwiftUI `.sheet` on macOS 27: keep canvases in windows
   or columns.

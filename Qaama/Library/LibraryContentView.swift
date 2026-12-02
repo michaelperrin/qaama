@@ -21,6 +21,15 @@ struct LibraryContentView: View {
     var notice: String?
     /// The stay in the editor, from opening a photo to closing; it moves from photo to photo by itself.
     @State private var editorSession: EditorSession?
+    /// Where the photo open in the editor was opened from in the grid; nil when it wasn't on screen.
+    @State private var photoOpening: PhotoOpening?
+    /// What the grid's cells show and where, for a photo opened to grow from its cell.
+    @State private var gridOpenings = GridOpenings()
+    /// The photo flying back from the editor into its cell of the grid.
+    @State private var photoLanding = PhotoLanding()
+    /// What the Info panel next to the grid shows: its histogram goes to the editor with the photo.
+    @State private var infoModel = AssetInfoModel()
+    @Environment(\.displayScale) private var displayScale
     @State private var selection: Set<LibraryAsset.ID> = []
     /// One setting for the grid and the editor, so the column stays put when a photo is opened.
     @AppStorage(InspectorControls.visibilityKey) private var isInspectorVisible = true
@@ -144,7 +153,8 @@ struct LibraryContentView: View {
     private var content: some View {
         if let editorSession {
             // The selection plays no part while a photo is open: none is read here.
-            EditorView(session: editorSession, filing: filingAction([]), removeFromAlbum: albumsCommand([])?.action.remove.map { remove in { remove([]) } })
+            EditorView(session: editorSession, filing: filingAction([]), removeFromAlbum: albumsCommand([])?.action.remove.map { remove in { remove([]) } },
+                       opening: photoOpening, landing: photoLanding)
                 .navigationTitle(title ?? source.displayName)
                 .navigationSubtitle("Editing")
                 .toolbar {
@@ -185,7 +195,7 @@ struct LibraryContentView: View {
                         AssetGridView(source: source, selection: $selection, onOpen: openEditor,
                                       onAdjustDate: adjustDate, onLocation: runLocation, albums: albumsAction, onDuplicate: duplicate,
                                       onDelete: askToDelete, onRestore: restore,
-                                      navigator: navigator, place: gridPlace)
+                                      navigator: navigator, place: gridPlace, openings: gridOpenings, landing: photoLanding)
                             .safeAreaInset(edge: .top, spacing: 0) {
                                 GridNotice(source: source, notice: notice, deleteAll: deleteAllAction)
                             }
@@ -198,7 +208,7 @@ struct LibraryContentView: View {
         // The system's inspector: the same floating panel as the sidebar, which the map runs beneath.
         // The Info form is light: unlike the editor's, nothing depends on it staying alive.
         .inspector(isPresented: $isInspectorVisible) {
-            SelectionInspector(source: source, selection: $selection, onAdjustDate: adjustDate)
+            SelectionInspector(source: source, selection: $selection, onAdjustDate: adjustDate, model: infoModel)
                 .inspectorColumnWidth(EditorInspector.width)
         }
         .navigationTitle(title ?? source.displayName)
@@ -513,6 +523,7 @@ struct LibraryContentView: View {
         selection = place.selection
         if let id = place.editedAssetID, source.asset(id: id) != nil {
             gridPlace.open(id, leavingGridAt: place.grid)
+            photoOpening = nil
             editorSession = EditorSession(assetID: id, source: source)
         } else {
             gridPlace.pending = place.grid
@@ -542,7 +553,36 @@ struct LibraryContentView: View {
     private func openEditor(_ id: LibraryAsset.ID) {
         guard source.capabilities.contains(.editing) else { return }
         gridPlace.open(id, leavingGridAt: gridPlace.read())
-        editorSession = EditorSession(assetID: id, source: source)
+        photoLanding.end()
+        photoOpening = gridOpenings.opening(for: id)
+        if let photoOpening {
+            fly(photoOpening)
+        }
+        let session = EditorSession(assetID: id, source: source)
+        // The grid's Info panel already has the photo's histogram: the editor shows it rather than
+        // computing it again while the photo opens.
+        if infoModel.asset?.id == id, let histogram = infoModel.histogram {
+            session.model.seedHistogram(histogram)
+        }
+        // After the flight is committed: swapping the grid for the editor holds the main thread
+        // for a while (see `PhotoFlightOverlay`).
+        editorSession = session
+    }
+
+    /// Starts the photo's flight from its cell to where the editor's canvas was last laid out; the
+    /// editor redirects it once laid out (`PhotoOpeningHandoff`).
+    private func fly(_ opening: PhotoOpening) {
+        guard let window = NSApp.keyWindow else { return }
+        let canvas = photoLanding.canvasFrame
+        let softness = Double(max(opening.image.width, opening.image.height)) / 150
+        photoLanding.flight.begin(in: window, image: opening.image, from: opening.frame, backdrop: canvas.isEmpty ? nil : canvas,
+                                  ends: PhotoFlightOverlay.Ends(cornerRadius: (PhotoLanding.cellCornerRadius, 0),
+                                                                endImage: PhotoFlightOverlay.softened(opening.image, radius: softness),
+                                                                backdropFadesIn: true))
+        if !canvas.isEmpty {
+            photoLanding.flight.fly(to: opening.landing(inCanvas: canvas))
+            photoLanding.flight.commitNow()
+        }
     }
 
     // MARK: - Duplicating and deleting
@@ -659,6 +699,7 @@ struct LibraryContentView: View {
                 selection = []
                 gridPlace.close(on: id, row: nil)
                 editorSession = nil
+                photoOpening = nil
             }
         }
     }
@@ -672,9 +713,16 @@ struct LibraryContentView: View {
     private func closeEditor(_ session: EditorSession) {
         // Back in the grid, the photo last edited is the one selected, and the grid is where it was.
         let id = session.model.assetID
+        let row = source.index(of: id)
+        // Before the editor goes, while its canvas still shows the photo.
+        // Towards where the cell was when the photo was opened: the grid comes back where it was.
+        let estimate = photoOpening?.assetID == id ? photoOpening?.frame : nil
+        photoLanding.begin(assetID: id, row: row, renderer: session.model.renderer, displayScale: displayScale,
+                           estimate: estimate, in: NSApp.keyWindow)
         selection = [id]
-        gridPlace.close(on: id, row: source.index(of: id))
+        gridPlace.close(on: id, row: row)
         editorSession = nil
+        photoOpening = nil
     }
 
     private var searchText: Binding<String> {
@@ -799,9 +847,10 @@ private struct SelectionInspector: View {
     let source: any LibrarySource
     @Binding var selection: Set<LibraryAsset.ID>
     let onAdjustDate: ([LibraryAsset]) -> Void
+    let model: AssetInfoModel
 
     var body: some View {
-        LibraryInspector(source: source, selection: selection, onAdjustDate: onAdjustDate)
+        LibraryInspector(source: source, selection: selection, onAdjustDate: onAdjustDate, model: model)
     }
 }
 

@@ -393,6 +393,36 @@ struct EditorModelTests {
         #expect(histogram.luminance.max() == 1)
     }
 
+    @Test func aHandedOverHistogramStandsUntilThePhotoSettles() async throws {
+        let url = try makeImage()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let flat = [Float](repeating: 0.5, count: Histogram.binCount)
+        let seed = Histogram(red: flat, green: flat, blue: flat)
+
+        let model = EditorModel(assetID: "stub", source: StubSource(imageURL: url), renderer: nil)
+        model.seedHistogram(seed)
+        await model.open()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(model.histogram == seed, "not computed again while the photo opens")
+
+        model.settle()
+        for _ in 0 ..< 100 where model.histogram == seed {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(model.histogram != seed, "the edit's own once settled")
+        #expect(model.histogram?.luminance.max() == 1)
+
+        // A change before settling ends the seed too.
+        let changed = EditorModel(assetID: "stub", source: StubSource(imageURL: url), renderer: nil)
+        changed.seedHistogram(seed)
+        await changed.open()
+        changed.recipe.global.exposure = 1
+        for _ in 0 ..< 100 where changed.histogram == seed {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(changed.histogram != seed)
+    }
+
     @Test func aZoneNoLongerClippedStaysHighlightedOnlyIfSwitchedOn() async throws {
         // Half black, half white: both ends are clipped.
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("editor-\(UUID().uuidString).png")

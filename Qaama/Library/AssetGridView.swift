@@ -46,6 +46,12 @@ struct AssetGridView: View {
     /// Told how to read where this grid is scrolled, and where to scroll it when it takes the place
     /// of another; nil for a grid that always starts at the top.
     var place: GridPlaceKeeper?
+    /// Told what each cell on screen shows and where, for a photo opened to grow from its cell; nil
+    /// where nothing opens that way.
+    var openings: GridOpenings?
+    /// The photo flying back from the editor into its cell, told where the cell is; nil where the
+    /// editor doesn't close that way.
+    var landing: PhotoLanding?
 
     /// Thumbnail size and shape, from the toolbar's slider and the View menu; kept across launches.
     @AppStorage(GridDisplay.thumbnailSideKey) private var thumbnailSide = GridDisplay.defaultSide
@@ -372,7 +378,18 @@ struct AssetGridView: View {
         let fit = thumbnailFit
         actions.appear = { index in source.prefetchThumbnails(around: index, pixelSize: pixels, fit: fit) }
         let viewport = viewport
-        actions.layout = { index, frame, cell in viewport.cellDidLayout(index, frame: frame, cell: cell) }
+        let openings = openings
+        let landing = landing
+        actions.layout = { index, frame, photoInWindow, cell in
+            viewport.cellDidLayout(index, frame: frame, cell: cell)
+            openings?.cellDidLayout(index, photoFrame: photoInWindow, cell: cell)
+            landing?.cellDidLayout(index, photoFrame: photoInWindow)
+        }
+        actions.landing = landing
+        actions.show = { index, id, image in
+            openings?.cellDidShow(image, of: id, at: index)
+            landing?.cellDidShow(at: index)
+        }
         let marquee = marquee
         // Where photos can't be dragged anywhere (neither to an album nor out as files: a device), a
         // drag from a photo draws the rectangle. Same rule as the cells' `GridDragItem`.
@@ -381,6 +398,7 @@ struct AssetGridView: View {
         actions.disappear = { index, cell in
             viewport.cellDidDisappear(index, cell: cell)
             marquee.cellDidDisappear(index, cell: cell)
+            openings?.cellDidDisappear(index, cell: cell)
         }
         marquee.assetID = { [source] index in source.assets.indices.contains(index) ? source.assets[index].id : nil }
         marquee.scroll = { y in scrollPosition.scrollTo(y: y) }
@@ -875,8 +893,13 @@ final class AssetGridActions {
     var appear: (Int) -> Void = { _ in }
     /// The cell of a row left the screen; with the cell's identity, as for the frames below.
     var disappear: (Int, GridCellPlace.ID) -> Void = { _, _ in }
-    /// The cell's frame in the scroll view's coordinate space, whenever it changes.
-    var layout: (Int, CGRect, GridCellPlace.ID) -> Void = { _, _, _ in }
+    /// The cell's frame in the scroll view's coordinate space, and its photo's in the window,
+    /// whenever they change.
+    var layout: (Int, CGRect, CGRect, GridCellPlace.ID) -> Void = { _, _, _, _ in }
+    /// The cell at this row shows these pixels of this photo.
+    var show: (Int, LibraryAsset.ID, CGImage) -> Void = { _, _, _ in }
+    /// The photo flying back from the editor, whose cell stays hidden until it has landed.
+    var landing: PhotoLanding?
     /// The photo's frame in the grid's content, which scrolling doesn't change (`GridMarquee.space`).
     var contentLayout: (Int, CGRect, GridCellPlace.ID) -> Void = { _, _, _ in }
     var copyAdjustments: (LibraryAsset) -> Void = { _ in }
@@ -1022,7 +1045,8 @@ struct AssetGridCell: View, Equatable {
     }
 
     var body: some View {
-        AssetThumbnailView(asset: asset, source: source, side: side, fit: fit, isSelected: isSelected)
+        AssetThumbnailView(asset: asset, source: source, side: side, fit: fit, isSelected: isSelected,
+                           onShow: { [actions, index, id = asset.id] image in actions.show(index, id, image) })
             .gesture(TapGesture(count: 2).onEnded { actions.open(asset.id) })
             // One tap gesture, dispatched on the modifiers held at the time: a plain TapGesture
             // also fires on modified clicks, so stacking modified variants would double up.
@@ -1031,6 +1055,8 @@ struct AssetGridCell: View, Equatable {
             // To an album of the sidebar, or out of Qaama as a file; with the selection when the photo is
             // part of it (the grid's `dragContainer`).
             .modifier(GridDragItem(id: asset.id, isEnabled: menu.canEdit || menu.albums != nil))
+            // Observed by every cell on screen, but it changes only as the editor closes, and back.
+            .opacity(actions.landing?.hiddenAssetID == asset.id ? 0 : 1)
             .onAppear {
                 actions.appear(index)
                 // Back on screen where it was: its frame didn't change, so nothing else tells it.
@@ -1038,7 +1064,11 @@ struct AssetGridCell: View, Equatable {
             }
             .onDisappear { actions.disappear(index, place.id) }
             // Where the cell is on screen, for the grid to know which photo is under the pointer.
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .scrollView) } action: { actions.layout(index, $0, place.id) }
+            // And where its photo is in the window, which a photo opened from the cell grows from:
+            // read with the other frame, so it adds no call while scrolling.
+            .onGeometryChange(for: CellFrames.self) { CellFrames(inScrollView: $0.frame(in: .scrollView), inWindow: $0.frame(in: .global)) } action: { frames in
+                actions.layout(index, frames.inScrollView, CenteredRectangle.rect(of: photoSize, in: frames.inWindow), place.id)
+            }
             // Where the photo is in the grid's content, for the rectangle of selection.
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(GridMarquee.space)) } action: { square in
                 place.square = square
@@ -1160,6 +1190,12 @@ struct GridDragItem: ViewModifier {
 
 /// A rectangle of a given size at the center of the frame it is drawn in: the photo inside the
 /// square of its cell.
+/// A cell's frame in the scroll view's coordinate space and in the window, read together.
+nonisolated struct CellFrames: Equatable {
+    var inScrollView: CGRect
+    var inWindow: CGRect
+}
+
 nonisolated struct CenteredRectangle: Shape {
     let size: CGSize
 

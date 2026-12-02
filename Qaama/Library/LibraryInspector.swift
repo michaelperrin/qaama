@@ -12,8 +12,19 @@ struct LibraryInspector: View {
     /// Opens the Adjust Date & Time dialog for these photos; nil when the place showing the panel has none.
     var onAdjustDate: (([LibraryAsset]) -> Void)?
 
-    @State private var model = AssetInfoModel()
+    @State private var model: AssetInfoModel
     @Environment(\.undoManager) private var undoManager
+
+    /// - Parameter model: what the panel loads into; given by a window that hands what it shows over
+    ///   to the editor (the histogram of the photo opened), else the panel's own.
+    init(source: any LibrarySource, selection: Set<LibraryAsset.ID>, onAdjustDate: (([LibraryAsset]) -> Void)? = nil,
+         model: AssetInfoModel? = nil)
+    {
+        self.source = source
+        self.selection = selection
+        self.onAdjustDate = onAdjustDate
+        _model = State(initialValue: model ?? AssetInfoModel())
+    }
 
     /// The selected photos, in a stable order, when there are few enough to compare; nil beyond
     /// that: resolving thousands of photos on every update would freeze the window.

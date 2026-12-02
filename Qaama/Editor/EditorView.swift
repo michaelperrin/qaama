@@ -23,13 +23,19 @@ struct EditorView: View {
     var filing: PhotoFilingAction?
     /// Takes the photo on screen out of the album it is looked at in; nil outside an album.
     var removeFromAlbum: (() -> Void)?
+    /// The thumbnail the photo was opened from, which grows into the canvas; nil opens it in place.
+    var opening: PhotoOpening?
+    /// Told where the canvas is, for the photo to fly back to the grid from there when the editor closes.
+    var landing: PhotoLanding?
 
     @State private var exportModel: ExportModel?
     @State private var originalsRequest: [LibraryAsset]?
     @State private var presets = PresetStore()
     @State private var luts = LUTStore()
     @State private var cropRatios = CropRatioStore()
-    @State private var inspectorTab = InspectorTab.adjustments
+    /// The tab last chosen from the start, not only once the view appears: the Info tab is shown at
+    /// once while a photo opens, and must not be the Adjustments tab for a moment first.
+    @State private var inspectorTab = InspectorControls.openingTab
     /// Hiding the inspector gives the whole window to the photo.
     @AppStorage(InspectorControls.visibilityKey) private var isInspectorVisible = true
     /// True once the column has been shown in this session: only then is the inspector worth building.
@@ -42,21 +48,39 @@ struct EditorView: View {
         session.model
     }
 
+    /// The photo the inspector shows: the settled one, or while the first photo opens, that photo
+    /// if the Info tab is on, which is light and shows what the grid's Info panel showed; the
+    /// other tabs wait for the photo to settle.
+    private var inspectedModel: EditorModel? {
+        session.settledModel ?? (inspectorTab == .info ? model : nil)
+    }
+
     /// True while the inspector has not caught up with the photo on the canvas.
     private var isInspectorBehind: Bool {
-        session.settledModel !== model
+        inspectedModel !== model
+    }
+
+    /// The end of the photo's flight from the grid, when it was opened from there.
+    private var handoff: PhotoOpeningHandoff? {
+        guard let opening, let landing else { return nil }
+        return PhotoOpeningHandoff(opening: opening, session: session, flight: landing.flight)
     }
 
     var body: some View {
         EditorCanvas(model: model)
             .frame(minWidth: 500, maxWidth: .infinity, maxHeight: .infinity)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                landing?.canvasFrame = frame
+                handoff?.canvasDidLayout(frame)
+            }
+            .task { await handoff?.run() }
             .contextMenu { photoMenu }
             // The system's inspector, the same floating panel as next to the grid and the map:
             // the column doesn't change nature when a photo is opened. Hidden, the inspector
             // stays alive (checked: its views survive), so showing it again rebuilds nothing.
             .inspector(isPresented: $isInspectorVisible) {
                 ZStack {
-                    if inspectorWasShown, let inspectedModel = session.settledModel {
+                    if inspectorWasShown, let inspectedModel {
                         // Dimmed rather than disabled while it lags: disabling would redraw
                         // every control, the very cost the lag is there to avoid.
                         EditorInspector(model: inspectedModel, presets: presets, luts: luts, cropRatios: cropRatios, tab: $inspectorTab)
