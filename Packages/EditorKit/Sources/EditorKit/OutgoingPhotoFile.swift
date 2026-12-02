@@ -1,5 +1,6 @@
 import EditModel
 import Foundation
+import ImageIOKit
 import LibraryKit
 import OSLog
 import RenderEngine
@@ -9,8 +10,10 @@ import RenderEngine
 /// (a RAW's default development without one) rendered at full size as a JPEG, metadata and the
 /// library's corrections kept, under the original's name. Fixed settings rather than the export
 /// window's: those may hold a frame, a watermark or a reduced size the user would not expect here.
-/// A rendered file carries the credits set in Settings (`DefaultCredits`); an original leaves
-/// byte for byte.
+/// Every file carries the credits set in Settings (`DefaultCredits`): a rendered one in its
+/// encoding, an original rewritten around its untouched image data
+/// (`ImageMetadataWriter.writeCredits`). Without credits, or in a format that can't take them so,
+/// an original leaves byte for byte.
 ///
 /// Each file goes into a folder of its own under `folder`, so two photos of the same name never
 /// meet; the receiving app copies it, and folders older than `lifetime` are removed when the next
@@ -59,26 +62,38 @@ public nonisolated enum OutgoingPhotoFile {
     /// The file for a photo of `source`: its render when it has an edit or is a RAW (which few apps
     /// read; Photos gives a JPEG of an unedited RAW too), else its original.
     @MainActor
-    public static func write(_ asset: LibraryAsset, of source: any LibrarySource, into folder: URL = defaultFolder) async throws -> URL {
+    public static func write(_ asset: LibraryAsset, of source: any LibrarySource, into folder: URL = defaultFolder,
+                             credits: ExportCredits = DefaultCredits.read()) async throws -> URL
+    {
         if isRendered(asset) {
-            return try await write(ExportItem.make(for: asset, in: source), into: folder)
+            return try await write(ExportItem.make(for: asset, in: source), into: folder, credits: credits)
         }
         let directory = try await Task.detached { try makeDirectory(in: folder) }.value
         let url = try await source.writeOriginal(of: asset, into: directory)
-        logger.notice("Wrote the original of a dragged photo, \(url.lastPathComponent, privacy: .public)")
+        await credit(url, with: credits)
         return url
     }
 
     /// The file for the photo open in the editor, with its edit as it is now, saved or not (as the
     /// export takes it): the original when there is none and it isn't a RAW.
     @MainActor
-    public static func write(_ editor: EditorModel, into folder: URL = defaultFolder) async throws -> URL {
+    public static func write(_ editor: EditorModel, into folder: URL = defaultFolder, credits: ExportCredits = DefaultCredits.read()) async throws -> URL {
         if !isRendered(editor), let asset = editor.asset {
             let directory = try await Task.detached { try makeDirectory(in: folder) }.value
-            return try await editor.source.writeOriginal(of: asset, into: directory)
+            let url = try await editor.source.writeOriginal(of: asset, into: directory)
+            await credit(url, with: credits)
+            return url
         }
         guard let item = editor.exportItem() else { throw LibrarySourceError.assetUnavailable }
-        return try await write(item, into: folder)
+        return try await write(item, into: folder, credits: credits)
+    }
+
+    /// Writes the credits into the copy of an original, its image data untouched.
+    private static func credit(_ url: URL, with credits: ExportCredits) async {
+        let credited = await Task.detached(priority: .userInitiated) {
+            ImageMetadataWriter.writeCredits(author: credits.author, copyright: credits.copyright, toFileAt: url)
+        }.value
+        logger.notice("Wrote the original of a dragged photo, \(url.lastPathComponent, privacy: .public)\(credited ? ", credited" : "", privacy: .public)")
     }
 
     /// Renders and writes the photo with `credits` in its metadata; returns the file's URL.

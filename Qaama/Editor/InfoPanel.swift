@@ -2,8 +2,8 @@ import EditorKit
 import ImageIOKit
 import SwiftUI
 
-/// What the files say about themselves: camera settings, dimensions and date, as read from their
-/// headers, for one photo or for what several share. Lines nothing is known for are left out.
+/// What the files say about themselves: camera settings, dimensions, date and credits, as read
+/// from their headers, for one photo or for what several share. Lines nothing is known for are left out.
 /// Shared by the editor's Info tab and the grid's Info panel.
 struct InfoPanel: View {
     let summary: InfoSummary
@@ -35,6 +35,8 @@ struct InfoPanel: View {
                 LabeledContent("Captured", value: capturedText)
             }
         }
+        row("Author", summary.author)
+        row("Copyright", summary.copyright)
         if let fileName {
             LabeledContent("File") {
                 HStack(spacing: 6) {

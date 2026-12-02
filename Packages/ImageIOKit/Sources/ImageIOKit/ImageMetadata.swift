@@ -64,10 +64,14 @@ public nonisolated struct ImageMetadata: Hashable, Sendable {
     public var focalLength: Double?
     /// Where the photo was taken, when the camera or phone recorded it.
     public var location: GeoCoordinate?
+    /// Who made the photo, and who holds its rights, as the file credits them.
+    public var author: String?
+    public var copyright: String?
 
     public init(pixelWidth: Int, pixelHeight: Int, orientation: Int = 1, captureDate: Date? = nil, cameraMake: String? = nil,
                 cameraModel: String? = nil, lens: String? = nil, iso: Int? = nil, exposureTime: Double? = nil,
-                aperture: Double? = nil, focalLength: Double? = nil, location: GeoCoordinate? = nil)
+                aperture: Double? = nil, focalLength: Double? = nil, location: GeoCoordinate? = nil, author: String? = nil,
+                copyright: String? = nil)
     {
         self.pixelWidth = pixelWidth
         self.pixelHeight = pixelHeight
@@ -81,5 +85,7 @@ public nonisolated struct ImageMetadata: Hashable, Sendable {
         self.aperture = aperture
         self.focalLength = focalLength
         self.location = location
+        self.author = author
+        self.copyright = copyright
     }
 }

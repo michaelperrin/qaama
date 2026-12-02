@@ -3,6 +3,7 @@ import EditModel
 @testable import EditorKit
 import Foundation
 import ImageIO
+import ImageIOKit
 import LibraryKit
 import RenderEngine
 import Testing
@@ -69,8 +70,10 @@ struct OutgoingPhotoFileTests {
         #expect(FileManager.default.fileExists(atPath: recent.path))
     }
 
-    /// A photo without an edit leaves as Photos lets it: its original, byte for byte.
-    @Test func aFolderPhotoWithoutAnEditIsItsOriginal() async throws {
+    /// A photo without an edit leaves as Photos lets it: its original, byte for byte when Settings
+    /// has no credits, with them written around its untouched image data otherwise.
+    @Test(arguments: [false, true])
+    func aFolderPhotoWithoutAnEditIsItsOriginal(credited: Bool) async throws {
         let root = makeFolder()
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -92,9 +95,21 @@ struct OutgoingPhotoFileTests {
         }
         let asset = try #require(source.assets.first)
         #expect(!asset.hasEdit)
-        let url = try await OutgoingPhotoFile.write(asset, of: source, into: drags)
+        let credits = credited ? ExportCredits(author: "Jane Doe", copyright: "© 2026 Jane Doe") : ExportCredits()
+        let url = try await OutgoingPhotoFile.write(asset, of: source, into: drags, credits: credits)
         #expect(url.lastPathComponent == "DSCF0002.jpg")
-        #expect(try Data(contentsOf: url) == Data(contentsOf: original))
+        guard credited else {
+            #expect(try Data(contentsOf: url) == Data(contentsOf: original))
+            return
+        }
+        let header = try ImageMetadataReader.read(url)
+        #expect(header.author == "Jane Doe" && header.copyright == "© 2026 Jane Doe")
+        let pixels = { (url: URL) throws -> Data in
+            let image = try #require(CGImageSourceCreateWithURL(url as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) })
+            return try #require(image.dataProvider?.data as Data?)
+        }
+        #expect(try pixels(url) == pixels(original))
+        #expect(try ImageMetadataReader.read(original).author == nil, "the library's file is left alone")
     }
 
     /// Shared from the editor, the photo leaves with the edit on screen, before it is saved.

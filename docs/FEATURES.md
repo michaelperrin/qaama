@@ -496,6 +496,8 @@ can feed a website one day. Dates are when the feature landed.
 - Camera, lens, exposure settings, size and capture date from the file's EXIF (2026-10-30).
 - The file name with its extension, as in the grid's Info panel, and a RAW badge next to it
   for a RAW file, in both panels (2026-12-02).
+- The author and the copyright the file credits (EXIF, else IPTC or XMP), in both panels; with
+  several photos selected, what they share or "Mixed" (2026-12-02).
 
 ## Export
 
@@ -522,8 +524,8 @@ can feed a website one day. Dates are when the feature landed.
 - Drag photos from the grid out of Qaama, to the Finder, a message, a mail or any app that takes
   images, as Photos does: a photo without an edit arrives as its original file, untouched; an
   edited one, and any RAW, as a JPEG of its edit at full size (92 % quality, metadata and the
-  library's date and place corrections kept, the credits of Settings added), under its original
-  name. A drag from a selected
+  library's date and place corrections kept), under its original name; either way with the
+  credits of Settings added (an original in JPEG or HEIC only, its image untouched). A drag from a selected
   photo takes the whole selection. The file is written only when the app it is dropped on asks
   for it (2026-11-30).
 - Drag the open photo out of the editor while it fits the window, the same way, with its edit as
@@ -573,8 +575,9 @@ can feed a website one day. Dates are when the feature landed.
 - Appearance: System, Light or Dark for the whole app, menus, panels, alerts and maps included,
   whatever macOS uses (2026-11-20).
 - Export tab, Credits: a default author and copyright, written into the metadata of every photo
-  exported, and of every photo dragged or shared as a JPEG of its edit; the export window can set
-  others (2026-12-02).
+  exported, dragged or shared; the export window can set others. A JPEG or HEIC original that
+  leaves without an edit gets them around its untouched image data, not encoded again; other
+  originals leave unchanged, and Export Unmodified Original never touches a file (2026-12-02).
 
 ## Platform
 - Native macOS app (macOS 27), SwiftUI, Core Image on Metal, sandboxed (2026-10-29).

@@ -214,6 +214,15 @@ struct InfoSummaryTests {
         #expect(InfoSummary([details(camera: nil), details(camera: nil)]).camera == .none)
     }
 
+    @Test func creditsShowWhatTheFilesSay() {
+        let jane = AssetDetails(metadata: ImageMetadata(pixelWidth: 6000, pixelHeight: 4000, author: "Jane Doe", copyright: "© 2026 Jane Doe"))
+        let one = InfoSummary([jane])
+        #expect(one.author == .value("Jane Doe") && one.copyright == .value("© 2026 Jane Doe"))
+        let uncredited = AssetDetails(metadata: ImageMetadata(pixelWidth: 6000, pixelHeight: 4000))
+        #expect(InfoSummary([jane, uncredited]).author == .mixed)
+        #expect(InfoSummary([uncredited]).author == .none && InfoSummary([uncredited]).copyright == .none)
+    }
+
     @Test func aPhotoWhoseOriginalIsAwayIsUnknownNotDifferent() {
         let away = AssetDetails(metadata: ImageMetadata(pixelWidth: 6000, pixelHeight: 4000), isOriginalInCloud: true)
         let summary = InfoSummary([details(camera: "X-T30", lens: "XF35mm"), away])

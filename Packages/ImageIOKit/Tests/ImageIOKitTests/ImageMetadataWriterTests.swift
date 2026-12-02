@@ -3,6 +3,7 @@ import Foundation
 import ImageIO
 @testable import ImageIOKit
 import Testing
+import UniformTypeIdentifiers
 
 struct ImageMetadataWriterTests {
     private let paris = TimeZone(identifier: "Europe/Paris")!
@@ -88,5 +89,78 @@ struct ImageMetadataWriterTests {
         #expect(LocationCorrection.between(file: nil, location: lyon) == .place(lyon))
         #expect(LocationCorrection.between(file: paris, location: nil) == .removed)
         #expect(LocationCorrection.removed.location == nil && LocationCorrection.place(lyon).location == lyon)
+    }
+
+    /// An image in `type` with a camera's metadata, its author set in the camera.
+    private func writeCameraFile(_ type: UTType, in folder: URL) throws -> URL {
+        let url = folder.appendingPathComponent("photo.\(type.preferredFilenameExtension ?? "img")")
+        let context = try #require(CGContext(data: nil, width: 48, height: 32, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        // A gradient, so that a re-encoding would show in the pixels.
+        for x in 0 ..< 48 {
+            context.setFillColor(CGColor(red: Double(x) / 48, green: 0.4, blue: 1 - Double(x) / 48, alpha: 1))
+            context.fill(CGRect(x: x, y: 0, width: 1, height: 32))
+        }
+        let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil))
+        try CGImageDestinationAddImage(destination, #require(context.makeImage()), [
+            kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFMake: "FUJIFILM", kCGImagePropertyTIFFModel: "X-T30", kCGImagePropertyTIFFArtist: "Camera Owner"],
+            kCGImagePropertyExifDictionary: [kCGImagePropertyExifFNumber: 4.0, kCGImagePropertyExifDateTimeOriginal: "2026:10:17 14:34:08"],
+            kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSLatitude: 45.5, kCGImagePropertyGPSLatitudeRef: "N",
+                                            kCGImagePropertyGPSLongitude: 6.5, kCGImagePropertyGPSLongitudeRef: "E"],
+        ] as CFDictionary)
+        #expect(CGImageDestinationFinalize(destination))
+        return url
+    }
+
+    private func pixels(of url: URL) throws -> Data {
+        let image = try #require(CGImageSourceCreateWithURL(url as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) })
+        return try #require(image.dataProvider?.data as Data?)
+    }
+
+    @Test(arguments: [UTType.jpeg, .heic])
+    func creditsAreWrittenAroundTheUntouchedImage(type: UTType) throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("credits-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = try writeCameraFile(type, in: folder)
+        let before = try pixels(of: url)
+
+        #expect(ImageMetadataWriter.writeCredits(author: "Jane Doe", copyright: "© 2026 Jane Doe", toFileAt: url))
+        // Decoded alike: the image data was copied, not encoded again.
+        #expect(try pixels(of: url) == before)
+        let metadata = try ImageMetadataReader.read(url)
+        #expect(metadata.author == "Jane Doe" && metadata.copyright == "© 2026 Jane Doe")
+        #expect(metadata.cameraModel == "X-T30" && metadata.aperture == 4 && metadata.captureDate != nil)
+        #expect(metadata.location.map { abs($0.latitude - 45.5) < 1e-4 } == true)
+        let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+        let tree = try #require(CGImageSourceCopyMetadataAtIndex(source, 0, nil))
+        let creator = try #require(CGImageMetadataCopyTagWithPath(tree, nil, "dc:creator" as CFString))
+        let creators = (CGImageMetadataTagCopyValue(creator) as? [CGImageMetadataTag])?.compactMap { CGImageMetadataTagCopyValue($0) as? String }
+        #expect(creators == ["Jane Doe"])
+        // The temporary file is gone.
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == [url.lastPathComponent])
+
+        // A blank author leaves the one just written.
+        #expect(ImageMetadataWriter.writeCredits(author: " ", copyright: "© Client", toFileAt: url))
+        #expect(try ImageMetadataReader.read(url).author == "Jane Doe")
+        #expect(try ImageMetadataReader.read(url).copyright == "© Client")
+    }
+
+    @Test func aFileThatCantTakeThemIsLeftAsItWas() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("credits-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for type in try [#require(UTType("public.avif")), .png] {
+            let file = try writeCameraFile(type, in: folder)
+            let bytes = try Data(contentsOf: file)
+            #expect(!ImageMetadataWriter.writeCredits(author: "Jane Doe", copyright: nil, toFileAt: file))
+            #expect(try Data(contentsOf: file) == bytes)
+        }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 2, "no temporary file left")
+        // Nothing to write: the file isn't touched.
+        let jpeg = try writeCameraFile(.jpeg, in: folder)
+        let jpegBytes = try Data(contentsOf: jpeg)
+        #expect(!ImageMetadataWriter.writeCredits(author: "", copyright: "  ", toFileAt: jpeg))
+        #expect(try Data(contentsOf: jpeg) == jpegBytes)
     }
 }

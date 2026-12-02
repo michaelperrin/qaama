@@ -18,15 +18,17 @@ public nonisolated struct InfoSummary: Hashable, Sendable {
     public var lens = Row.none
     public var exposure = Row.none
     public var size = Row.none
+    public var author = Row.none
+    public var copyright = Row.none
     /// One date, or the span of the dates when the photos were taken at different times.
     public var captured = Row.none
-    /// Photos left out of the camera, lens and exposure lines because their header couldn't be read:
+    /// Photos left out of the camera, lens, exposure and credit lines because their header couldn't be read:
     /// their original is in iCloud. Their size and date, which the library knows, still count.
     public var unreadCount = 0
 
     /// True when there is nothing to show.
     public var isEmpty: Bool {
-        [camera, lens, exposure, size, captured].allSatisfy { $0 == .none }
+        [camera, lens, exposure, size, captured, author, copyright].allSatisfy { $0 == .none }
     }
 
     public init() {}
@@ -39,6 +41,8 @@ public nonisolated struct InfoSummary: Hashable, Sendable {
         camera = Self.row(read.map(Self.camera))
         lens = Self.row(read.map(\.lens))
         exposure = Self.row(read.map(Self.exposure))
+        author = Self.row(read.map(\.author))
+        copyright = Self.row(read.map(\.copyright))
         size = Self.row(known.map { $0.pixelWidth > 0 && $0.pixelHeight > 0 ? "\($0.pixelWidth) × \($0.pixelHeight)" : nil })
         captured = Self.captured(known.compactMap(\.captureDate), calendar: calendar)
     }

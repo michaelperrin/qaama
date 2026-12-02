@@ -237,6 +237,9 @@ struct ExportTests {
             let creator = try #require(CGImageMetadataCopyTagWithPath(tree, nil, "dc:creator" as CFString), "\(policy)")
             let creators = (CGImageMetadataTagCopyValue(creator) as? [CGImageMetadataTag])?.compactMap { CGImageMetadataTagCopyValue($0) as? String }
             #expect(creators == ["Jane Doe"], "\(policy)")
+            // What the Info panel reads back.
+            let read = ImageMetadataReader.metadata(from: properties)
+            #expect(read.author == "Jane Doe" && read.copyright == "© 2026 Jane Doe", "\(policy)")
             #expect((tiff[kCGImagePropertyTIFFModel] != nil) == (policy != .strip), "\(policy)")
             if format == .jpeg {
                 let iptc = try #require(properties[kCGImagePropertyIPTCDictionary] as? [CFString: Any], "\(policy)")

@@ -53,6 +53,20 @@ struct ImageMetadataReaderTests {
         #expect(abs(location.latitude + 22.9068) < 0.0001 && abs(location.longitude + 43.1729) < 0.0001)
     }
 
+    @Test func readsTheCreditsFromTIFFOrIPTC() {
+        let tiff = ImageMetadataReader.metadata(from: [
+            kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFArtist: " Jane Doe ", kCGImagePropertyTIFFCopyright: "© 2026 Jane Doe"],
+            kCGImagePropertyIPTCDictionary: [kCGImagePropertyIPTCByline: ["Someone Else"]],
+        ])
+        #expect(tiff.author == "Jane Doe" && tiff.copyright == "© 2026 Jane Doe")
+        let iptc = ImageMetadataReader.metadata(from: [
+            kCGImagePropertyIPTCDictionary: [kCGImagePropertyIPTCByline: ["Jane Doe", "John Doe"], kCGImagePropertyIPTCCopyrightNotice: "© Jane"],
+        ])
+        #expect(iptc.author == "Jane Doe, John Doe" && iptc.copyright == "© Jane")
+        let none = ImageMetadataReader.metadata(from: [kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFArtist: "  "]])
+        #expect(none.author == nil && none.copyright == nil)
+    }
+
     @Test func readsGPSPositionsAndRejectsMissingOnes() {
         let paris: [CFString: Any] = [kCGImagePropertyGPSLatitude: 48.8566, kCGImagePropertyGPSLatitudeRef: "N",
                                       kCGImagePropertyGPSLongitude: 2.3522, kCGImagePropertyGPSLongitudeRef: "E"]

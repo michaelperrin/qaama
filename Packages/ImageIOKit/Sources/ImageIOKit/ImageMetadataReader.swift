@@ -40,6 +40,7 @@ public nonisolated enum ImageMetadataReader {
         let tiff = properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any] ?? [:]
         let aux = properties[kCGImagePropertyExifAuxDictionary] as? [CFString: Any] ?? [:]
         let gps = properties[kCGImagePropertyGPSDictionary] as? [CFString: Any] ?? [:]
+        let iptc = properties[kCGImagePropertyIPTCDictionary] as? [CFString: Any] ?? [:]
 
         return ImageMetadata(
             pixelWidth: width,
@@ -55,7 +56,13 @@ public nonisolated enum ImageMetadataReader {
             exposureTime: exif[kCGImagePropertyExifExposureTime] as? Double,
             aperture: exif[kCGImagePropertyExifFNumber] as? Double,
             focalLength: exif[kCGImagePropertyExifFocalLength] as? Double,
-            location: location(from: gps)
+            location: location(from: gps),
+            // The IPTC By-line when the TIFF Artist is missing: ImageIO leaves the Artist of a JPEG
+            // without a camera make out of its properties, though the file holds it, and fills the
+            // By-line of a PNG or HEIC from its XMP.
+            author: (tiff[kCGImagePropertyTIFFArtist] as? String)?.trimmed
+                ?? (iptc[kCGImagePropertyIPTCByline] as? [String])?.compactMap(\.trimmed).joined(separator: ", ").trimmed,
+            copyright: (tiff[kCGImagePropertyTIFFCopyright] as? String)?.trimmed ?? (iptc[kCGImagePropertyIPTCCopyrightNotice] as? String)?.trimmed
         )
     }
 

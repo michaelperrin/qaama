@@ -1,5 +1,6 @@
 import Foundation
 import ImageIO
+import UniformTypeIdentifiers
 
 /// Rewrites values in the ImageIO properties of a file about to be written: the corrections the user
 /// made to what the original says. Pure dictionary work, the inverse of `ImageMetadataReader`.
@@ -72,5 +73,60 @@ public nonisolated enum ImageMetadataWriter {
         properties[kCGImagePropertyTIFFDictionary] = tiff
         properties[kCGImagePropertyIPTCDictionary] = iptc
         return properties
+    }
+
+    /// Writes the author and the copyright into the image file at `url` without decoding or
+    /// encoding a pixel: ImageIO copies the image data as it is and rewrites the metadata around it,
+    /// everything else kept (EXIF, GPS, IPTC, XMP). A blank value leaves what the file says. Returns
+    /// false, the file left as it was, when there is nothing to write or the format isn't JPEG or
+    /// HEIF: ImageIO can't do it for AVIF or RAW files, and in a PNG or a TIFF it leaves the EXIF
+    /// Artist or Copyright as they were, so the file would contradict itself. Blocking I/O: call it
+    /// off the main actor.
+    @discardableResult
+    public static func writeCredits(author: String?, copyright: String?, toFileAt url: URL) -> Bool {
+        let author = author?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let copyright = copyright?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !author.isEmpty || !copyright.isEmpty,
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let type = CGImageSourceGetType(source).flatMap({ UTType($0 as String) }),
+              [UTType.jpeg, .heic, .heif].contains(where: { type.conforms(to: $0) })
+        else { return false }
+
+        // The file's own metadata with the credits set, written in place of it: merging left the
+        // EXIF Artist of a HEIC as it was. Each tag is removed before it is set again: a value set
+        // on the file's own `dc:rights` keeps its type, a list of languages, which crashes ImageIO.
+        // Nor does it go through `CGImageMetadataSetValueMatchingImageProperty`, whose `dc:creator`
+        // crashes the HEIC writer too.
+        let metadata = CGImageSourceCopyMetadataAtIndex(source, 0, nil).flatMap { CGImageMetadataCreateMutableCopy($0) } ?? CGImageMetadataCreateMutable()
+        if !author.isEmpty {
+            set("tiff:Artist", to: author as CFString, in: metadata)
+            // A tag typed as an ordered list: an array set as a plain value comes out empty.
+            if let creator = CGImageMetadataTagCreate(kCGImageMetadataNamespaceDublinCore, kCGImageMetadataPrefixDublinCore, "creator" as CFString,
+                                                      .arrayOrdered, [author] as CFArray)
+            {
+                CGImageMetadataRemoveTagWithPath(metadata, nil, "dc:creator" as CFString)
+                CGImageMetadataSetTagWithPath(metadata, nil, "dc:creator" as CFString, creator)
+            }
+        }
+        if !copyright.isEmpty {
+            set("tiff:Copyright", to: copyright as CFString, in: metadata)
+            set("dc:rights", to: copyright as CFString, in: metadata)
+        }
+
+        let temporary = url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).\(url.pathExtension)")
+        guard let destination = CGImageDestinationCreateWithURL(temporary as CFURL, type.identifier as CFString, 1, nil) else { return false }
+        let options: [CFString: Any] = [kCGImageDestinationMetadata: metadata, kCGImageDestinationMergeMetadata: false]
+        guard CGImageDestinationCopyImageSource(destination, source, options as CFDictionary, nil),
+              (try? FileManager.default.replaceItemAt(url, withItemAt: temporary)) != nil
+        else {
+            try? FileManager.default.removeItem(at: temporary)
+            return false
+        }
+        return true
+    }
+
+    private static func set(_ path: String, to value: CFTypeRef, in metadata: CGMutableImageMetadata) {
+        CGImageMetadataRemoveTagWithPath(metadata, nil, path as CFString)
+        CGImageMetadataSetValueWithPath(metadata, nil, path as CFString, value)
     }
 }

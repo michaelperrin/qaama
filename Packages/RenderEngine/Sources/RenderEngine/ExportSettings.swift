@@ -267,6 +267,11 @@ public nonisolated struct ExportCredits: Codable, Sendable, Hashable {
         self.copyright = copyright
     }
 
+    /// True when neither field says anything.
+    public var isEmpty: Bool {
+        Self.isBlank(author) && Self.isBlank(copyright)
+    }
+
     /// These credits, each blank field taking `fallback`'s: an export's own over the defaults.
     public func filling(from fallback: ExportCredits) -> ExportCredits {
         ExportCredits(author: Self.isBlank(author) ? fallback.author : author,

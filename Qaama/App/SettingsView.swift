@@ -90,7 +90,7 @@ private struct ExportSettingsPane: View {
             } header: {
                 Text("Credits")
             } footer: {
-                Text("Written into the metadata of photos you export, drag or share, unless the export window sets its own. A photo without an edit that is dragged or shared leaves as its original, unchanged.")
+                Text("Written into the metadata of photos you export, drag or share, unless the export window sets its own. A JPEG or HEIC original dragged or shared without an edit gets them too, its image untouched; other originals leave unchanged.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

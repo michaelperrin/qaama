@@ -2174,7 +2174,27 @@ Export
       sans la recopier dans les réglages ni les préréglages, et la montre en texte d'invite. Le
       glisser-déposer et le partage les écrivent dans le JPEG rendu (`OutgoingPhotoFile`) ; une
       photo sans édition part toujours comme son original, octet pour octet (choix du
-      30/11/2026). Piste : y écrire les crédits sans réencoder (`CGImageDestinationCopyImageSource`).
+      30/11/2026), puis, accepté par Michaël le même jour (« ça me va », sans option à ajouter),
+      avec les crédits écrits autour de ses données d'image intactes :
+      `ImageMetadataWriter.writeCredits`, par `CGImageDestinationCopyImageSource` dans un fichier
+      temporaire qui remplace la copie (jamais le fichier de la bibliothèque). Pixels vérifiés
+      identiques (empreinte d'exiftool et décodage dans les tests), rien d'autre de perdu (GPS,
+      dates, objectif, mots-clés, orientation). JPEG et HEIC seulement : ImageIO refuse l'AVIF,
+      et dans un PNG ou un TIFF il laisse l'`Artist` ou le `Copyright` EXIF d'avant, le fichier
+      se contredirait ; ceux-là partent tels quels, comme sans crédits. Pièges d'ImageIO trouvés
+      en route : fusionner (`kCGImageDestinationMergeMetadata`) laisse l'`Artist` EXIF d'un
+      HEIC ; `CGImageMetadataSetValueMatchingImageProperty` sur l'`Artist` et un `dc:creator`
+      fait de tags font planter l'écriture HEIC (copie d'éléments non copiables) ; une valeur
+      posée sur le `dc:rights` existant garde son type de texte multilingue et plante aussi.
+      D'où : copie des métadonnées du fichier, chaque tag retiré puis reposé par son chemin XMP,
+      `dc:creator` en liste ordonnée de chaînes, écriture sans fusion.
+      Panneau Info (demandé par Michaël après qu'il a cherché les crédits d'un export sans les
+      trouver, ils y étaient : Aperçu ne les montre qu'aux onglets TIFF et IPTC) : lignes Author
+      et Copyright, grille et éditeur (`ImageMetadata.author`, `copyright`, `InfoSummary`).
+      Lus dans le TIFF, sinon dans l'IPTC : ImageIO laisse hors de ses propriétés l'`Artist`
+      d'un JPEG sans marque d'appareil, et remplit le `By-line` d'un PNG ou d'un HEIC depuis
+      son XMP ; ainsi chaque export se relit, quel que soit son format, sans lecture de plus
+      pendant l'indexation.
       La sonde hors écran rend en noir l'invite de tout champ texte d'un `Form` sauf le premier,
       quel que soit son texte : artefact de capture, à vérifier dans l'app.
 - [x] Glisser-déposer hors de Qaama depuis la grille (Finder, WhatsApp, Mail…), demandé par
