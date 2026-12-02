@@ -1,22 +1,23 @@
 ---
-// Qaama next to Photomator and Apple Photos. Colors come from the page through
+// Qaama next to Photomator, Darkroom and Apple Photos. Colors come from the page through
 // --cmp-ink and --cmp-rule; a yes is a white check on a disc in the pastels of the icon's
 // lower blades. The white on pastel is faint on purpose: a yes is told from a no by the disc
 // itself, and by the hidden text for screen readers.
 import { comparison, comparisonNote, type Cell } from '../data/content';
 
 const label = (cell: Cell) => (cell === true ? 'Yes' : cell === false ? 'No' : cell);
-const columns = ['qaama', 'photomator', 'photos'] as const;
+const columns = ['qaama', 'photomator', 'darkroom', 'photos'] as const;
 ---
 
 <div class="cmp">
   <table>
-    <caption class="sr-only">Features of Qaama, Photomator and Apple Photos</caption>
+    <caption class="sr-only">Features of Qaama, Photomator, Darkroom and Apple Photos</caption>
     <thead>
       <tr>
         <td></td>
         <th scope="col">Qaama</th>
         <th scope="col">Photomator</th>
+        <th scope="col">Darkroom</th>
         <th scope="col">Photos</th>
       </tr>
     </thead>
@@ -24,7 +25,7 @@ const columns = ['qaama', 'photomator', 'photos'] as const;
       comparison.map((group) => (
         <tbody>
           <tr class="group">
-            <th scope="colgroup" colspan="4">{group.name}</th>
+            <th scope="colgroup" colspan="5">{group.name}</th>
           </tr>
           {group.rows.map((row) => (
             <tr>
@@ -64,7 +65,7 @@ const columns = ['qaama', 'photomator', 'photos'] as const;
 <style>
   .cmp {
     color: var(--cmp-ink, currentColor);
-    max-width: 38rem;
+    max-width: 42rem;
     margin-inline: auto;
   }
   table {
@@ -151,8 +152,8 @@ const columns = ['qaama', 'photomator', 'photos'] as const;
   }
   @media (max-width: 480px) {
     thead th {
-      font-size: 0.75rem;
-      width: 4.25rem;
+      font-size: 0.625rem;
+      width: 3.75rem;
       padding-left: 0;
       padding-right: 0;
     }

@@ -115,6 +115,7 @@ export interface Row {
   feature: string;
   qaama: Cell;
   photomator: Cell;
+  darkroom: Cell;
   photos: Cell;
 }
 
@@ -127,40 +128,40 @@ export const comparison: Group[] = [
   {
     name: 'Library',
     rows: [
-      { feature: 'Apple Photos library', qaama: true, photomator: true, photos: true },
-      { feature: 'Folders on disk, left where they are', qaama: true, photomator: true, photos: false },
-      { feature: 'Import from a card or a camera', qaama: true, photomator: false, photos: true },
-      { feature: 'Map of the library', qaama: true, photomator: false, photos: true },
-      { feature: 'Set or correct a photo’s location', qaama: true, photomator: false, photos: true },
-      { feature: 'Albums a photo belongs to', qaama: true, photomator: false, photos: false },
+      { feature: 'Apple Photos library', qaama: true, photomator: true, darkroom: true, photos: true },
+      { feature: 'Folders on disk, left where they are', qaama: true, photomator: true, darkroom: false, photos: false },
+      { feature: 'Import from a card or a camera', qaama: true, photomator: false, darkroom: false, photos: true },
+      { feature: 'Map of the library', qaama: true, photomator: false, darkroom: false, photos: true },
+      { feature: 'Set or correct a photo’s location', qaama: true, photomator: false, darkroom: true, photos: true },
+      { feature: 'Albums a photo belongs to', qaama: true, photomator: false, darkroom: false, photos: false },
     ],
   },
   {
     name: 'Editing',
     rows: [
-      { feature: 'Adjustment presets', qaama: true, photomator: true, photos: false },
-      { feature: 'Masks', qaama: true, photomator: true, photos: false },
-      { feature: 'LUTs', qaama: true, photomator: true, photos: false },
-      { feature: 'Dehaze', qaama: true, photomator: false, photos: false },
-      { feature: 'Automatic straightening', qaama: false, photomator: true, photos: true },
+      { feature: 'Adjustment presets', qaama: true, photomator: true, darkroom: true, photos: false },
+      { feature: 'Masks', qaama: true, photomator: true, darkroom: true, photos: false },
+      { feature: 'LUTs', qaama: true, photomator: true, darkroom: false, photos: false },
+      { feature: 'Dehaze', qaama: true, photomator: false, darkroom: false, photos: false },
+      { feature: 'Automatic straightening', qaama: false, photomator: true, darkroom: false, photos: true },
     ],
   },
   {
     name: 'Export',
     rows: [
-      { feature: 'Export presets', qaama: true, photomator: false, photos: false },
-      { feature: 'Rename files in sequence', qaama: true, photomator: 'Suffix', photos: true },
-      { feature: 'Frame and watermark', qaama: true, photomator: true, photos: false },
+      { feature: 'Export presets', qaama: true, photomator: false, darkroom: false, photos: false },
+      { feature: 'Rename files in sequence', qaama: true, photomator: 'Suffix', darkroom: false, photos: true },
+      { feature: 'Frame and watermark', qaama: true, photomator: true, darkroom: true, photos: false },
     ],
   },
   {
     name: 'Beyond photos on the Mac',
     rows: [
-      { feature: 'Videos', qaama: false, photomator: true, photos: true },
-      { feature: 'iPhone and iPad', qaama: false, photomator: true, photos: true },
+      { feature: 'Videos', qaama: false, photomator: true, darkroom: true, photos: true },
+      { feature: 'iPhone and iPad', qaama: false, photomator: true, darkroom: true, photos: true },
     ],
   },
 ];
 
 export const comparisonNote =
-  'Compared with Photomator 3.4 and Photos 12 on macOS 27, November 2026. Photomator and Photos are trademarks of Apple Inc.';
+  'Compared with Photomator 3.4, Darkroom and Photos 12 on macOS 27, November 2026. Photomator and Photos are trademarks of Apple Inc., Darkroom of Bergen Co.';
