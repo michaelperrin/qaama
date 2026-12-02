@@ -256,6 +256,28 @@ public nonisolated enum ExportMetadataPolicy: String, Codable, CaseIterable, Sen
     case strip
 }
 
+/// Who made the photo and who holds its rights, written into the exported file's metadata. Blank
+/// fields leave what the original says.
+public nonisolated struct ExportCredits: Codable, Sendable, Hashable {
+    public var author: String
+    public var copyright: String
+
+    public init(author: String = "", copyright: String = "") {
+        self.author = author
+        self.copyright = copyright
+    }
+
+    /// These credits, each blank field taking `fallback`'s: an export's own over the defaults.
+    public func filling(from fallback: ExportCredits) -> ExportCredits {
+        ExportCredits(author: Self.isBlank(author) ? fallback.author : author,
+                      copyright: Self.isBlank(copyright) ? fallback.copyright : copyright)
+    }
+
+    private static func isBlank(_ text: String) -> Bool {
+        text.allSatisfy(\.isWhitespace)
+    }
+}
+
 /// Everything that describes the file to write, independent of the edit. Remembered between exports.
 public nonisolated struct ExportSettings: Codable, Sendable, Hashable {
     public var format: ExportFormat
@@ -268,12 +290,14 @@ public nonisolated struct ExportSettings: Codable, Sendable, Hashable {
     public var naming: ExportNaming
     public var existingFiles: ExportCollisionPolicy
     public var metadata: ExportMetadataPolicy
+    /// Written whatever `metadata` says: the policy is about what the original carries.
+    public var credits: ExportCredits
 
     public static let qualityRange: ClosedRange<Double> = 0.3 ... 1
 
     public init(format: ExportFormat = .jpeg, quality: Double = 0.92, size: ExportSize = .original, frame: ExportFrame = ExportFrame(),
                 watermark: ExportWatermark = ExportWatermark(), naming: ExportNaming = .original,
-                existingFiles: ExportCollisionPolicy = .rename, metadata: ExportMetadataPolicy = .keep)
+                existingFiles: ExportCollisionPolicy = .rename, metadata: ExportMetadataPolicy = .keep, credits: ExportCredits = ExportCredits())
     {
         self.format = format
         self.quality = min(max(quality, Self.qualityRange.lowerBound), Self.qualityRange.upperBound)
@@ -283,6 +307,25 @@ public nonisolated struct ExportSettings: Codable, Sendable, Hashable {
         self.naming = naming
         self.existingFiles = existingFiles
         self.metadata = metadata
+        self.credits = credits
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case format, quality, size, frame, watermark, naming, existingFiles, metadata, credits
+    }
+
+    /// Settings and presets saved before a setting existed keep the default for it.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(format: container.decode(ExportFormat.self, forKey: .format),
+                      quality: container.decode(Double.self, forKey: .quality),
+                      size: container.decode(ExportSize.self, forKey: .size),
+                      frame: container.decode(ExportFrame.self, forKey: .frame),
+                      watermark: container.decode(ExportWatermark.self, forKey: .watermark),
+                      naming: container.decode(ExportNaming.self, forKey: .naming),
+                      existingFiles: container.decode(ExportCollisionPolicy.self, forKey: .existingFiles),
+                      metadata: container.decode(ExportMetadataPolicy.self, forKey: .metadata),
+                      credits: container.decodeIfPresent(ExportCredits.self, forKey: .credits) ?? ExportCredits())
     }
 
     /// The settings that change how the picture looks, as opposed to how its file is written. The

@@ -35,6 +35,18 @@ struct OutgoingPhotoFileTests {
         #expect(properties[kCGImagePropertyPixelHeight] as? Int == 200)
     }
 
+    @Test func theFileCarriesTheCreditsSetInSettings() async throws {
+        let folder = makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let credits = ExportCredits(author: "Jane Doe", copyright: "© 2026 Jane Doe")
+        let url = try await OutgoingPhotoFile.write(makeItem(), into: folder, credits: credits)
+        let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+        let properties = try #require(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+        let iptc = try #require(properties[kCGImagePropertyIPTCDictionary] as? [CFString: Any])
+        #expect(iptc[kCGImagePropertyIPTCByline] as? [String] == ["Jane Doe"])
+        #expect(iptc[kCGImagePropertyIPTCCopyrightNotice] as? String == "© 2026 Jane Doe")
+    }
+
     @Test func photosOfTheSameNameGetFilesOfTheirOwn() async throws {
         let folder = makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }

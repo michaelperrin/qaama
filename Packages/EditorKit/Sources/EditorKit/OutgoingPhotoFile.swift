@@ -9,6 +9,8 @@ import RenderEngine
 /// (a RAW's default development without one) rendered at full size as a JPEG, metadata and the
 /// library's corrections kept, under the original's name. Fixed settings rather than the export
 /// window's: those may hold a frame, a watermark or a reduced size the user would not expect here.
+/// A rendered file carries the credits set in Settings (`DefaultCredits`); an original leaves
+/// byte for byte.
 ///
 /// Each file goes into a folder of its own under `folder`, so two photos of the same name never
 /// meet; the receiving app copies it, and folders older than `lifetime` are removed when the next
@@ -79,13 +81,16 @@ public nonisolated enum OutgoingPhotoFile {
         return try await write(item, into: folder)
     }
 
-    /// Renders and writes the photo; returns the file's URL.
+    /// Renders and writes the photo with `credits` in its metadata; returns the file's URL.
     @MainActor
-    public static func write(_ item: ExportItem, into folder: URL = defaultFolder) async throws -> URL {
+    public static func write(_ item: ExportItem, into folder: URL = defaultFolder, credits: ExportCredits = DefaultCredits.read()) async throws -> URL {
         let clock = ContinuousClock()
         let start = clock.now
         let name = await item.name()
         let input = try await item.load()
+        var credited = Self.settings
+        credited.credits = credits
+        let settings = credited
         let data = try await Task.detached(priority: .userInitiated) { try await ExportRenderer.export(input, settings: settings) }.value
         let url = try await Task.detached(priority: .userInitiated) {
             let url = try makeDirectory(in: folder).appendingPathComponent("\(name).\(settings.format.fileExtension)")

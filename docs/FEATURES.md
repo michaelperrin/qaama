@@ -522,7 +522,8 @@ can feed a website one day. Dates are when the feature landed.
 - Drag photos from the grid out of Qaama, to the Finder, a message, a mail or any app that takes
   images, as Photos does: a photo without an edit arrives as its original file, untouched; an
   edited one, and any RAW, as a JPEG of its edit at full size (92 % quality, metadata and the
-  library's date and place corrections kept), under its original name. A drag from a selected
+  library's date and place corrections kept, the credits of Settings added), under its original
+  name. A drag from a selected
   photo takes the whole selection. The file is written only when the app it is dropped on asks
   for it (2026-11-30).
 - Drag the open photo out of the editor while it fits the window, the same way, with its edit as
@@ -555,6 +556,11 @@ can feed a website one day. Dates are when the feature landed.
   (2026-10-30).
 - Existing files: keep both and number the new one, or overwrite (2026-10-30).
 - Metadata: keep all, remove the location, or remove all (2026-10-30).
+- Credits: an author and a copyright notice written into every exported file, in its EXIF and
+  IPTC (JPEG) or XMP (PNG, HEIC, AVIF) tags, even with all other metadata removed. Left empty,
+  the default author and copyright of Settings apply, shown in the empty fields, or else the
+  original's own stay. Remembered with the other settings and saved in export presets
+  (2026-12-02).
 
 ### Presets
 - Export presets saving format, size, frame, watermark and file options together; chosen from a
@@ -566,6 +572,9 @@ can feed a website one day. Dates are when the feature landed.
   (2026-11-20).
 - Appearance: System, Light or Dark for the whole app, menus, panels, alerts and maps included,
   whatever macOS uses (2026-11-20).
+- Export tab, Credits: a default author and copyright, written into the metadata of every photo
+  exported, and of every photo dragged or shared as a JPEG of its edit; the export window can set
+  others (2026-12-02).
 
 ## Platform
 - Native macOS app (macOS 27), SwiftUI, Core Image on Metal, sandboxed (2026-10-29).

@@ -1,4 +1,5 @@
 import AppKit
+import EditorKit
 import SwiftUI
 
 /// The keys of the app's settings, read with `@AppStorage` where they apply.
@@ -39,12 +40,15 @@ enum AppAppearance: String, CaseIterable, Identifiable {
     }
 }
 
-/// The Settings window (Qaama › Settings…): one pane for now.
+/// The Settings window (Qaama › Settings…), one pane per tab.
 struct SettingsView: View {
     var body: some View {
         TabView {
             Tab("General", systemImage: "gearshape") {
                 GeneralSettings()
+            }
+            Tab("Export", systemImage: "square.and.arrow.up") {
+                ExportSettingsPane()
             }
         }
         .frame(width: 460)
@@ -65,6 +69,30 @@ private struct GeneralSettings: View {
             Section("Import") {
                 Toggle("Show a card or a camera when it is plugged in", isOn: $opensDevices)
                     .help("The window goes to the device in the sidebar, ready to import. A phone is never opened by itself.")
+            }
+        }
+        .formStyle(.grouped)
+        .scrollDisabled(true)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// Defaults for the photos that leave Qaama: the credits written into exported, dragged and shared files.
+private struct ExportSettingsPane: View {
+    @AppStorage(DefaultCredits.authorKey) private var author = ""
+    @AppStorage(DefaultCredits.copyrightKey) private var copyright = ""
+
+    var body: some View {
+        Form {
+            Section {
+                TextField("Author", text: $author, prompt: Text("Your name"))
+                TextField("Copyright", text: $copyright, prompt: Text("© \(String(Calendar.current.component(.year, from: .now))) Your Name"))
+            } header: {
+                Text("Credits")
+            } footer: {
+                Text("Written into the metadata of photos you export, drag or share, unless the export window sets its own. A photo without an edit that is dragged or shared leaves as its original, unchanged.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

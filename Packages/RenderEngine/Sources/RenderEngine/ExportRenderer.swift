@@ -87,7 +87,16 @@ public nonisolated enum ExportRenderer {
     /// Full export to encoded bytes.
     public static func export(_ input: ExportInput, settings: ExportSettings, watermarkPicture: CIImage? = nil) async throws -> Data {
         let image = await render(input, settings: settings, watermarkPicture: watermarkPicture)
-        return try encode(image, settings: settings, metadata: metadata(for: input, policy: settings.metadata))
+        return try encode(image, settings: settings, metadata: metadata(for: input, settings: settings))
+    }
+
+    /// The metadata of `input` under the settings' policy, then the credits typed in the settings,
+    /// which every policy writes: they are this export's, not the original's.
+    public static func metadata(for input: ExportInput, settings: ExportSettings) -> [CFString: Any]? {
+        let properties = metadata(for: input, policy: settings.metadata)
+        let credits = settings.credits
+        let credited = ImageMetadataWriter.settingCredits(author: credits.author, copyright: credits.copyright, in: properties ?? [:])
+        return credited.isEmpty ? properties : credited
     }
 
     /// What the exported file says about itself: the original's metadata filtered by the policy, with

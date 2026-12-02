@@ -212,6 +212,68 @@ struct ExportTests {
         #expect(ImageMetadataReader.metadata(from: ExportRenderer.metadata(for: alone, policy: .keep) ?? [:]).location == etretat)
     }
 
+    @Test(arguments: ExportFormat.allCases)
+    func creditsAreWrittenWhateverThePolicy(format: ExportFormat) async throws {
+        let image = CIImage(color: .gray).cropped(to: CGRect(x: 0, y: 0, width: 32, height: 16))
+        let original = FileManager.default.temporaryDirectory.appendingPathComponent("export-credits-\(UUID().uuidString).jpg")
+        defer { try? FileManager.default.removeItem(at: original) }
+        try ExportRenderer.encode(image, settings: ExportSettings(format: .jpeg), metadata: [
+            kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFModel: "Test Camera", kCGImagePropertyTIFFArtist: "Someone Else"] as [CFString: Any],
+            kCGImagePropertyExifDictionary: [kCGImagePropertyExifFNumber: 4.0],
+        ]).write(to: original)
+        let input = ExportInput(image: image, recipe: EditRecipe(), metadataURL: original)
+
+        for policy in ExportMetadataPolicy.allCases {
+            let settings = ExportSettings(format: format, metadata: policy, credits: ExportCredits(author: "  Jane Doe ", copyright: "© 2026 Jane Doe"))
+            // Read the exported bytes back, as another application would.
+            let exported = try await ExportRenderer.export(input, settings: settings)
+            let source = try #require(CGImageSourceCreateWithData(exported as CFData, nil))
+            let properties = try #require(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+            let tiff = try #require(properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any], "\(policy)")
+            #expect(tiff[kCGImagePropertyTIFFCopyright] as? String == "© 2026 Jane Doe", "\(policy)")
+            // ImageIO's properties leave out the TIFF Artist of a block without a camera model
+            // (exiftool finds it in IFD0); its metadata tree gives the author either way.
+            let tree = try #require(CGImageSourceCopyMetadataAtIndex(source, 0, nil))
+            let creator = try #require(CGImageMetadataCopyTagWithPath(tree, nil, "dc:creator" as CFString), "\(policy)")
+            let creators = (CGImageMetadataTagCopyValue(creator) as? [CGImageMetadataTag])?.compactMap { CGImageMetadataTagCopyValue($0) as? String }
+            #expect(creators == ["Jane Doe"], "\(policy)")
+            #expect((tiff[kCGImagePropertyTIFFModel] != nil) == (policy != .strip), "\(policy)")
+            if format == .jpeg {
+                let iptc = try #require(properties[kCGImagePropertyIPTCDictionary] as? [CFString: Any], "\(policy)")
+                #expect(iptc[kCGImagePropertyIPTCByline] as? [String] == ["Jane Doe"], "\(policy)")
+                #expect(iptc[kCGImagePropertyIPTCCopyrightNotice] as? String == "© 2026 Jane Doe", "\(policy)")
+            }
+        }
+    }
+
+    @Test func blankCreditsLeaveWhatTheOriginalSays() throws {
+        let original: [CFString: Any] = [kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFArtist: "Someone Else"] as [CFString: Any]]
+        let blank = ImageMetadataWriter.settingCredits(author: " ", copyright: nil, in: original)
+        #expect((blank[kCGImagePropertyTIFFDictionary] as? [CFString: Any])?[kCGImagePropertyTIFFArtist] as? String == "Someone Else")
+        #expect(blank[kCGImagePropertyIPTCDictionary] == nil)
+        let copyrightOnly = ImageMetadataWriter.settingCredits(author: "", copyright: "© Jane", in: original)
+        let tiff = try #require(copyrightOnly[kCGImagePropertyTIFFDictionary] as? [CFString: Any])
+        #expect(tiff[kCGImagePropertyTIFFArtist] as? String == "Someone Else")
+        #expect(tiff[kCGImagePropertyTIFFCopyright] as? String == "© Jane")
+        // Nothing to write and nothing to keep: the export stays without metadata.
+        let input = ExportInput(image: CIImage(color: .gray).cropped(to: CGRect(x: 0, y: 0, width: 4, height: 4)), recipe: EditRecipe())
+        #expect(ExportRenderer.metadata(for: input, settings: ExportSettings(metadata: .strip)) == nil)
+    }
+
+    @Test func blankCreditsTakeTheFallbacks() {
+        let defaults = ExportCredits(author: "Jane Doe", copyright: "© 2026 Jane Doe")
+        #expect(ExportCredits().filling(from: defaults) == defaults)
+        #expect(ExportCredits(author: "  ", copyright: "© Client").filling(from: defaults) == ExportCredits(author: "Jane Doe", copyright: "© Client"))
+        #expect(defaults.filling(from: ExportCredits()) == defaults)
+    }
+
+    @Test func settingsSavedBeforeCreditsStillDecode() throws {
+        var json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(ExportSettings(format: .heic))) as? [String: Any])
+        json["credits"] = nil
+        let decoded = try JSONDecoder().decode(ExportSettings.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(decoded == ExportSettings(format: .heic))
+    }
+
     @Test func settingsRoundTripThroughJSON() throws {
         var settings = ExportSettings(format: .avif, quality: 0.7, size: .longEdge(2048))
         settings.frame = ExportFrame(isEnabled: true, thickness: 0.1, aspectRatio: 1.5, cornerRadius: 0.1, color: ExportColor(red: 0.2, green: 0.3, blue: 0.4))
@@ -219,6 +281,7 @@ struct ExportTests {
         settings.naming = .sequence(prefix: "Trip-", start: 1, digits: 3)
         settings.existingFiles = .overwrite
         settings.metadata = .stripLocation
+        settings.credits = ExportCredits(author: "Jane Doe", copyright: "© 2026 Jane Doe")
         let data = try JSONEncoder().encode(settings)
         #expect(try JSONDecoder().decode(ExportSettings.self, from: data) == settings)
         #expect(ExportSettings(quality: 2).quality == 1)

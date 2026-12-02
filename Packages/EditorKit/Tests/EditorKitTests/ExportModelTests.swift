@@ -2,6 +2,7 @@ import CoreImage
 import EditModel
 @testable import EditorKit
 import Foundation
+import ImageIO
 import LibraryKit
 import RenderEngine
 import Testing
@@ -51,6 +52,25 @@ struct ExportModelTests {
         #expect(presets.presets.isEmpty && model.currentPreset == nil)
         model.savePreset(named: "  ")
         #expect(model.errorMessage != nil)
+    }
+
+    @Test func blankCreditsTakeTheDefaultsOfSettings() async throws {
+        let (defaults, cleanup) = makeDefaults()
+        defer { cleanup() }
+        defer { try? FileManager.default.removeItem(at: presetDirectory) }
+        defaults.set("Jane Doe", forKey: DefaultCredits.authorKey)
+        defaults.set("© 2026 Jane Doe", forKey: DefaultCredits.copyrightKey)
+        let model = ExportModel(items: [item], defaults: defaults, watermarks: store, presets: ExportPresetStore(directory: presetDirectory))
+        // The export's own copyright wins; its blank author takes the default.
+        model.settings.credits = ExportCredits(author: " ", copyright: "© 2026 Client")
+        let data = try #require(await model.encodeSelected())
+        let source = try #require(CGImageSourceCreateWithData(data as CFData, nil))
+        let properties = try #require(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+        let iptc = try #require(properties[kCGImagePropertyIPTCDictionary] as? [CFString: Any])
+        #expect(iptc[kCGImagePropertyIPTCByline] as? [String] == ["Jane Doe"])
+        #expect(iptc[kCGImagePropertyIPTCCopyrightNotice] as? String == "© 2026 Client")
+        // The settings keep what the window shows: the default isn't copied into them.
+        #expect(model.settings.credits.author == " ")
     }
 
     private func makeFolder() throws -> URL {

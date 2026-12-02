@@ -328,7 +328,9 @@ public final class ExportModel {
 
     private func encode(_ item: ExportItem) async throws -> Data {
         let input = try await input(for: item)
-        let settings = settings
+        var credited = settings
+        credited.credits = credited.credits.filling(from: DefaultCredits.read(from: defaults))
+        let settings = credited
         let picture = watermarkPicture
         return try await Task.detached(priority: .userInitiated) { try await ExportRenderer.export(input, settings: settings, watermarkPicture: picture) }.value
     }

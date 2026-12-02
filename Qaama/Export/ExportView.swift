@@ -331,6 +331,15 @@ struct ExportView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                Section("Credits") {
+                    TextField("Author", text: $model.settings.credits.author,
+                              prompt: defaultAuthor.isEmpty ? Text("Your name") : Text(verbatim: defaultAuthor))
+                    TextField("Copyright", text: $model.settings.credits.copyright,
+                              prompt: defaultCopyright.isEmpty ? Text("© \(String(Self.currentYear)) Your Name") : Text(verbatim: defaultCopyright))
+                    Text("Written into every exported file, even with all metadata removed. Left empty, the default set in Settings applies, or else the original's own.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
         .formStyle(.grouped)
@@ -339,6 +348,14 @@ struct ExportView: View {
                 model.useWatermarkPicture(at: url)
             }
         }
+    }
+
+    /// The credits set in Settings, shown as the placeholders of the export's own.
+    @AppStorage(DefaultCredits.authorKey) private var defaultAuthor = ""
+    @AppStorage(DefaultCredits.copyrightKey) private var defaultCopyright = ""
+
+    private static var currentYear: Int {
+        Calendar.current.component(.year, from: .now)
     }
 
     private var namingMode: Binding<NamingMode> {

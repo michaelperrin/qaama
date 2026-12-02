@@ -2152,6 +2152,31 @@ Export
       Apple Photos, `requestContentEditingInput` remet le rendu complet
       (`resources/renders/…_1_201_a`), édition incluse, tant que `canHandleAdjustmentData`
       répond non ; le fichier reste lisible après la fin de la session.
+- [x] Auteur et copyright à l'export, suggéré par Michaël le 02/12/2026 (« il serait peut-être
+      utile de pouvoir rajouter le copyright et l'auteur sur la photo, dans les métadonnées »).
+      Deux champs dans l'onglet Files, section Credits (`ExportSettings.credits`,
+      `ExportCredits`), mémorisés et portés par les préréglages ; les réglages et préréglages
+      enregistrés avant se décodent encore (`init(from:)` avec `decodeIfPresent`).
+      `ImageMetadataWriter.settingCredits` écrit TIFF `Artist`/`Copyright` et IPTC
+      `By-line`/`Copyright Notice` ; ImageIO en tire lui-même le XMP `dc:creator`/`dc:rights`
+      pour PNG, HEIC et AVIF (vérifié à l'exiftool, le JPEG garde l'IPTC). Écrits quelle que soit
+      la politique de métadonnées, « Remove all » compris : elle porte sur ce que dit l'original,
+      les crédits sont ceux de l'export. Un champ vide laisse ceux de l'original. À retenir :
+      relu par `CGImageSourceCopyPropertiesAtIndex`, un bloc TIFF sans modèle d'appareil perd
+      son `Artist`, pourtant bien dans l'IFD0 ; le test lit l'auteur dans l'arbre de
+      métadonnées (`dc:creator`).
+      Le même jour, à la demande de Michaël (« mets un nom et un copyright par défaut dans
+      Settings ») : section Credits de Settings, dans un onglet Export à côté de General (demandé
+      ensuite par Michaël : « peut-être mettre ces paramètres dans une rubrique concernant
+      l'export »), clés `defaultAuthor` et `defaultCopyright`
+      (`DefaultCredits`, EditorKit, lues aussi par `@AppStorage`). Un champ vide de la fenêtre
+      d'export prend la valeur de Settings au moment d'écrire (`ExportCredits.filling(from:)`),
+      sans la recopier dans les réglages ni les préréglages, et la montre en texte d'invite. Le
+      glisser-déposer et le partage les écrivent dans le JPEG rendu (`OutgoingPhotoFile`) ; une
+      photo sans édition part toujours comme son original, octet pour octet (choix du
+      30/11/2026). Piste : y écrire les crédits sans réencoder (`CGImageDestinationCopyImageSource`).
+      La sonde hors écran rend en noir l'invite de tout champ texte d'un `Form` sauf le premier,
+      quel que soit son texte : artefact de capture, à vérifier dans l'app.
 - [x] Glisser-déposer hors de Qaama depuis la grille (Finder, WhatsApp, Mail…), demandé par
       Michaël le 30/11/2026 (« Photos colle la photo modifiée »). Chaque photo glissée
       (`DraggedPhoto`) porte deux représentations : son identifiant (`PhotoDrag`, pour les
