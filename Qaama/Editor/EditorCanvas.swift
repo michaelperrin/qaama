@@ -2,7 +2,7 @@ import EditorKit
 import RenderEngine
 import SwiftUI
 
-/// The Metal preview, with a loading indicator until the original is decoded.
+/// The Metal preview, with a loading indicator until the original is decoded, or why it couldn't be.
 struct EditorCanvas: View {
     let model: EditorModel
     /// True once the current photo has been loading for long enough to say so. The canvas keeps
@@ -28,7 +28,11 @@ struct EditorCanvas: View {
             } else {
                 Text("Metal is not available on this Mac.").foregroundStyle(.white)
             }
-            if isSlowToOpen, !model.isOpen, model.statusMessage == nil {
+            if !model.isOpen, let errorMessage = model.errorMessage {
+                // In place of the photo: there is nothing else to show, and nothing to dismiss.
+                ContentUnavailableView("Couldn't Open the Photo", systemImage: "exclamationmark.triangle", description: Text(errorMessage))
+                    .environment(\.colorScheme, .dark)
+            } else if isSlowToOpen, !model.isOpen {
                 ProgressView("Opening original…").tint(.white).foregroundStyle(.white)
             }
         }

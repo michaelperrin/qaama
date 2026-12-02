@@ -35,6 +35,9 @@ public final class EditorModel {
     public private(set) var showsProxy = false
     /// True once the user has stayed on the photo (`settle()`).
     @ObservationIgnored private var isSettled = false
+    /// The original's file name, extension included, as the grid's Info panel shows it; nil until
+    /// the photo is open, or when the source can't tell.
+    public private(set) var fileName: String?
     /// File name without extension, for export suggestions.
     public private(set) var baseName = "Photo"
     /// The original file, when the source exposes one: exports copy its metadata.
@@ -43,7 +46,10 @@ public final class EditorModel {
     public private(set) var savedRecipe = EditRecipe.identity
     /// True while an edit is being written through the source.
     public private(set) var isSaving = false
-    public private(set) var statusMessage: String?
+    /// What went wrong last, to tell the user: why the photo couldn't be opened, or a change that
+    /// couldn't be written or applied. Stays until `dismissError()`, even if a later write succeeds,
+    /// so a message isn't taken away while it is being read.
+    public private(set) var errorMessage: String?
     public private(set) var keywords: [String] = []
     public private(set) var undoStack: [EditRecipe] = []
     public private(set) var redoStack: [EditRecipe] = []
@@ -85,6 +91,9 @@ public final class EditorModel {
     /// The hues of the photo as the color mixer of the edited layer receives it, before the mixer
     /// and what follows it (black and white, grain, vignette): what its ranges can act on.
     public private(set) var hueHistogram: HueHistogram?
+    /// True when the recipe changes anything: there is something to compare with the original.
+    public private(set) var isEdited = false
+
     /// While true the canvas shows the original instead of the edit (press-and-hold comparison).
     public var isShowingOriginal = false {
         didSet { renderPreview() }
@@ -360,7 +369,7 @@ public final class EditorModel {
             // the same retouches, on the original decoded the same way.
             if filledRetouches == earlier, retouchDenoise == denoise, recipe.retouches.starts(with: earlier + [next]) {
                 if fill == nil {
-                    statusMessage = "There is nothing around that area to fill it with."
+                    errorMessage = "There is nothing around that area to fill it with."
                 }
                 retouchFills[next.id] = fill ?? CIImage.empty()
                 filledRetouches.append(next)
@@ -632,6 +641,11 @@ public final class EditorModel {
     public var recipe = EditRecipe.identity {
         didSet {
             inspector.update(recipe: recipe, selectedLayerID: selectedLayerID)
+            // Set only when it flips: what reads it (the toolbar's Compare, the menu) isn't
+            // evaluated again at every position of a slider.
+            if isEdited == recipe.isIdentity {
+                isEdited = !recipe.isIdentity
+            }
             renderPreview()
             resolveModelMasksIfNeeded()
             resolveRetouchesIfNeeded()
@@ -717,7 +731,7 @@ public final class EditorModel {
     public func open() async {
         guard !isClosed else { return }
         guard let asset else {
-            statusMessage = LibrarySourceError.assetUnavailable.localizedDescription
+            errorMessage = LibrarySourceError.assetUnavailable.localizedDescription
             return
         }
         let start = ContinuousClock.now
@@ -735,9 +749,12 @@ public final class EditorModel {
                 return
             }
             keywords = photo.keywords
-            if let url = photo.input.imageURL {
-                baseName = url.deletingPathExtension().lastPathComponent
-                imageURL = url
+            imageURL = photo.input.imageURL
+            // The source's name for the original: what the editing input points to may be a copy
+            // under another name (a Photos edit).
+            fileName = source.originalFileName(for: asset) ?? photo.input.imageURL?.lastPathComponent
+            if let fileName {
+                baseName = (fileName as NSString).deletingPathExtension
             }
             if let data = photo.input.recipeData {
                 if let saved = try? EditRecipe(jsonData: data) {
@@ -745,7 +762,7 @@ public final class EditorModel {
                     savedRecipe = saved
                 } else {
                     // No backward compatibility while the format is young: start from the original.
-                    statusMessage = "The saved edit uses an unsupported format; starting from the original."
+                    errorMessage = "The saved edit uses an unsupported format; starting from the original."
                 }
             }
             checkpoint = recipe
@@ -759,7 +776,7 @@ public final class EditorModel {
             headerTask = photo.metadata
             header = await photo.metadata?.value
         } catch {
-            statusMessage = error.localizedDescription
+            errorMessage = error.localizedDescription
             // The canvas may still show the previous photo of the session: don't leave it there
             // under this photo's name.
             renderer?.image = nil
@@ -1013,7 +1030,7 @@ public final class EditorModel {
                     }
                 } catch {
                     guard !Task.isCancelled else { return }
-                    self?.statusMessage = error.localizedDescription
+                    self?.errorMessage = error.localizedDescription
                 }
                 self?.pendingMaskCount -= 1
             }
@@ -1126,10 +1143,9 @@ public final class EditorModel {
             let output = try await EditingOutput(recipeData: edit.jsonData(), renderedJPEG: renderJPEG(of: edit), isReset: edit.isIdentity)
             try await source.saveEdit(output, for: asset)
             savedRecipe = edit
-            statusMessage = nil
             logger.notice("Saved edit of \(self.assetID, privacy: .public) in \((ContinuousClock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
         } catch {
-            statusMessage = error.localizedDescription
+            errorMessage = error.localizedDescription
             logger.error("Couldn't save edit of \(self.assetID, privacy: .public): \(error.localizedDescription, privacy: .public)")
         }
     }
@@ -1178,6 +1194,11 @@ public final class EditorModel {
         }
     }
 
+    /// The user has read the message.
+    public func dismissError() {
+        errorMessage = nil
+    }
+
     /// Writes a decision about the open photo as an undoable step. Returns false when it couldn't be
     /// written.
     @discardableResult
@@ -1186,10 +1207,9 @@ public final class EditorModel {
             try await MetadataEditing.apply([(asset, decision)], in: source, undoManager: undoManager) { [weak self] applied in
                 self?.keywordsApplied(applied)
             }
-            statusMessage = nil
             return true
         } catch {
-            statusMessage = error.localizedDescription
+            errorMessage = error.localizedDescription
             return false
         }
     }

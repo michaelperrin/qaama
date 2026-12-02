@@ -187,7 +187,8 @@ can feed a website one day. Dates are when the feature landed.
   selected (up to 50), the panel shows what they share (rating, flag, keywords, camera, lens,
   exposure, size, the span of their dates) and says "Mixed" where they differ; a rating or a
   flag set there goes to every photo, a keyword added or removed is added to or removed from
-  every photo, and the keywords only some have are left alone. Undoable (2026-11-06).
+  every photo, and the keywords only some have are left alone. Undoable (2026-11-06). The same
+  section in the editor's Info tab, for the photo open (2026-12-02).
 - Info panel next to the grid: selecting a photo shows its histogram, camera, lens, exposure,
   size, capture date and file name in the right column, without opening it; the same panel as
   the editor's Info tab, shown or hidden with the same toolbar button and View › Hide Inspector
@@ -335,7 +336,14 @@ can feed a website one day. Dates are when the feature landed.
 - The Edit menu names what Undo and Redo take back: the setting moved (Undo Exposure, Undo
   Vignette Amount, Undo Red Hue), the switch flipped (Undo Turn Off Light) or the action
   (Undo Rotate Right, Undo Add Sky Mask, Undo Brush Stroke, Undo Apply Preset) (2026-11-18).
-- Hold Compare to see the original (2026-10-30).
+- Hold Compare, in the toolbar, to see the original (2026-10-30; in the toolbar since 2026-12-02).
+  The button shows only once the photo has an edit (2026-12-02).
+- View › Show Original: hold M to see the original, as in Photos; chosen from the menu, the
+  original stays until chosen again (2026-12-02).
+- The photo takes the whole height of the window: no bar below it (2026-12-02).
+- A change that couldn't be saved or applied shows a warning sign in the toolbar, without
+  stopping the work; a click on it tells what went wrong, and Dismiss removes it. A photo that
+  couldn't be opened says why in its place (2026-12-02).
 - Presets: save the current adjustments under a name, apply or delete them from a menu; stored as
   readable JSON files (2026-10-30).
 - Copy and paste adjustments between photos (Image › Adjustments menu, ⇧⌘C, ⇧⌘V, and the
@@ -351,7 +359,8 @@ can feed a website one day. Dates are when the feature landed.
 - Round Back button at the top left of the toolbar returns to the photo grid (2026-11-05), which
   is found where it was left; when the editor stepped to another photo, the grid shows that one.
   View › Back (⌘[) does the same, and leaves a group opened from the map (2026-11-17).
-- Inspector in three icon tabs in the toolbar: Info (histogram and file metadata), Crop & Straighten (the crop
+- Inspector in three icon tabs in the toolbar: Info (histogram, rating, flag, keywords and file
+  metadata, as the grid's Info panel since 2026-12-02), Crop & Straighten (the crop
   tool: opening the tab frames the image, leaving it or pressing Done applies the crop; C toggles
   it from anywhere) and Adjustments; the tab is remembered from one photo to the next
   (2026-11-05).
@@ -459,6 +468,8 @@ can feed a website one day. Dates are when the feature landed.
   blue for blacks and red for whites, and a click keeps them tinted while editing and from
   photo to photo; View › Show Clipping (J) switches both at once (2026-11-30).
 - Camera, lens, exposure settings, size and capture date from the file's EXIF (2026-10-30).
+- The file name with its extension, as in the grid's Info panel, and a RAW badge next to it
+  for a RAW file, in both panels (2026-12-02).
 
 ## Export
 
