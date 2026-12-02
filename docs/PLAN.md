@@ -2114,6 +2114,54 @@ Export
       ne servaient qu'à elles partent avec (`LibrarySource.lastLoadDuration`,
       `CanvasRenderer.lastRenderDuration`, qui changeait à chaque image) ; les durées restent dans
       le journal OSLog, le scan d'un dossier y compris (« Scanned … in … »).
+- [x] Plus de barre du bas dans l'éditeur, demandé par Michaël le 02/12/2026 (« afin
+      d'uniformiser la barre latérale d'information, est-ce que ça vaudra le coup de supprimer
+      la barre qui se situe en bas d'une photo ouverte ») : la date et la taille y doublaient
+      l'onglet Info ; la note, le drapeau et les mots-clés passent dans l'onglet Info, au même
+      endroit que dans le panneau Info de la grille (`DecisionsSection`, partagée par les deux).
+      Ne plus les voir depuis l'onglet Adjustments est accepté (« je pense que c'est pas gênant »),
+      les raccourcis 0–5, P, X, U restent. La pastille RAW part : le nom de fichier de l'onglet
+      Info était sans extension dans l'éditeur.
+      - Compare passe dans la barre d'outils, à côté de Share et Rotate (« je le verrais quand
+        même dans la partie du haut »), toujours à maintenir. Le maintien sur un bouton de barre
+        d'outils n'est pas vérifiable dans la sonde : à vérifier dans l'appli.
+      - Les erreurs : Michaël proposait une notification du système ; le HIG dit le contraire
+        (« Use an alert — not a notification — to display an error message », et une
+        notification ne s'affiche pas quand l'appli est au premier plan). Une alerte, essayée,
+        n'a pas plu (« trouver une autre idée pour afficher l'erreur »). Retenu : un triangle
+        d'avertissement dans la barre d'outils, dans un groupe à lui à gauche du zoom, qui
+        rebondit en apparaissant (`symbolEffect(.bounce)`) ; un clic ouvre une bulle avec le
+        message et Dismiss (`EditorErrorButton`). Rien ne bloque, et il se voit quel que soit
+        l'onglet, inspecteur masqué compris. `statusMessage` devient `errorMessage`, gardé
+        jusqu'à `dismissError()` (une écriture réussie ne le retire plus sous les yeux) ; une
+        photo qui n'a pas pu s'ouvrir le dit à sa place sur le canevas
+        (`ContentUnavailableView`). Vérifié par une sonde hors écran (rendu de la barre et de
+        la bulle), pas dans l'appli. Limite connue, déjà là avant : l'échec de l'écriture d'une
+        photo quittée (flèches, retour à la grille) reste dans son modèle fermé, sans signe.
+      - Suite demandée par Michaël le même jour : « afficher le bouton "Compare" uniquement
+        s'il y a eu une modification », « afficher le nom du fichier avec extension »,
+        « ajouter "View original" dans le menu. Pour la touche, voir ce que proposent d'autres
+        logiciels peut-être ? ». Compare n'apparaît que si la recette change quelque chose
+        (`EditorModel.isEdited`, posé seulement quand il bascule, pour que la barre d'outils ne
+        soit pas réévaluée à chaque position d'un curseur). Le nom vient de
+        `LibrarySource.originalFileName(for:)` à l'ouverture (`EditorModel.fileName`), et
+        `baseName` en découle : pour Photos, l'entrée d'édition peut pointer une copie sous un
+        autre nom. Touche : Photos montre l'original tant que M est maintenue (Ctrl-M sans le
+        recadrage) ; Lightroom Classic bascule avec `\`, peu commode sur un clavier français ;
+        Photomator ne donne pas de touche sur Mac dans sa page d'aide (comparaison scindée par
+        ⌥-clic sur le bouton). Retenu : M maintenue, comme Photos. View › Show Original
+        (bascule cochée) prend l'appui ; un élément de menu ne voit pas le relâchement, lu par
+        un moniteur local d'événements `keyUp` (`ShowOriginalKey`), qui ne retient rien ; les
+        répétitions de la touche sont ignorées, sinon l'image clignote. Choisi à la souris,
+        l'original reste jusqu'au choix suivant. Non vérifié dans l'appli.
+      - Pastille RAW à côté du nom du fichier, demandée par Michaël (« pour bien voir qu'on est
+        sur le fichier RAW ») : `RAWBadge` dans la ligne File d'`InfoPanel`, donc dans la grille
+        et dans l'éditeur ; dans l'éditeur, d'après ce qui a été décodé
+        (`SourceImage.isRAW`). Sonde hors écran, clair et sombre : sans priorité, un nom court
+        était tronqué (« DSCF123… ») pour faire place à la pastille ; le nom passe en premier.
+      - Benchmark des vues `editor` sur machine chargée (charge 5 à 7) : tout bouge de +40 à
+        +200 %, `editor/model-only` compris, que le changement ne touche pas ; non concluant,
+        à refaire au calme. Rien de ce que lit un curseur n'a changé.
 
 Qualité
 

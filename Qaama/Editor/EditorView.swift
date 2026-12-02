@@ -10,7 +10,7 @@ import UniformTypeIdentifiers
 /// All behavior lives in `EditorSession` and its `EditorModel`; this view only lays out its parts.
 ///
 /// The view lives as long as the session. Stepping to another photo with the arrow keys swaps the
-/// session's model under it: the canvas, the toolbar, the bottom bar and the inspector stay in
+/// session's model under it: the canvas, the toolbar and the inspector stay in
 /// place and show the new photo, nothing is rebuilt. Always read the model from the session.
 ///
 /// The photo comes first. The inspector's form takes about 150 ms to build and 60 ms to refill with
@@ -48,99 +48,110 @@ struct EditorView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            EditorCanvas(model: model)
-                .frame(minWidth: 500, maxWidth: .infinity, maxHeight: .infinity)
-                .contextMenu { photoMenu }
-                // The system's inspector, the same floating panel as next to the grid and the map:
-                // the column doesn't change nature when a photo is opened. Around the canvas only,
-                // so the bar below keeps the whole width for its controls. Hidden, the inspector
-                // stays alive (checked: its views survive), so showing it again rebuilds nothing.
-                .inspector(isPresented: $isInspectorVisible) {
-                    ZStack {
-                        if inspectorWasShown, let inspectedModel = session.settledModel {
-                            // Dimmed rather than disabled while it lags: disabling would redraw
-                            // every control, the very cost the lag is there to avoid.
-                            EditorInspector(model: inspectedModel, presets: presets, luts: luts, cropRatios: cropRatios, tab: $inspectorTab)
-                                .opacity(isInspectorBehind ? 0.35 : 1)
-                                .allowsHitTesting(!isInspectorBehind)
-                        }
-                        if isInspectorBehind {
-                            ProgressView().controlSize(.small)
-                        }
+        EditorCanvas(model: model)
+            .frame(minWidth: 500, maxWidth: .infinity, maxHeight: .infinity)
+            .contextMenu { photoMenu }
+            // The system's inspector, the same floating panel as next to the grid and the map:
+            // the column doesn't change nature when a photo is opened. Hidden, the inspector
+            // stays alive (checked: its views survive), so showing it again rebuilds nothing.
+            .inspector(isPresented: $isInspectorVisible) {
+                ZStack {
+                    if inspectorWasShown, let inspectedModel = session.settledModel {
+                        // Dimmed rather than disabled while it lags: disabling would redraw
+                        // every control, the very cost the lag is there to avoid.
+                        EditorInspector(model: inspectedModel, presets: presets, luts: luts, cropRatios: cropRatios, tab: $inspectorTab)
+                            .opacity(isInspectorBehind ? 0.35 : 1)
+                            .allowsHitTesting(!isInspectorBehind)
                     }
-                    .frame(maxHeight: .infinity)
-                    // A fixed width: the adjustments form is laid out for it (see AGENTS.md on the wobble).
-                    .inspectorColumnWidth(EditorInspector.width)
+                    if isInspectorBehind {
+                        ProgressView().controlSize(.small)
+                    }
                 }
-            Divider()
-            EditorBottomBar(model: model)
-        }
-        .toolbar {
-            if let renderer = model.renderer {
-                ToolbarItem {
-                    CanvasZoomSlider(renderer: renderer)
-                        .disabled(!model.isOpen)
+                .frame(maxHeight: .infinity)
+                // A fixed width: the adjustments form is laid out for it (see AGENTS.md on the wobble).
+                .inspectorColumnWidth(EditorInspector.width)
+            }
+            .toolbar {
+                // A problem with the photo on screen, once it is open; why a photo couldn't be
+                // opened is said by the canvas, in its place. In a group of its own, left of the
+                // zoom slider.
+                if model.isOpen, let message = model.errorMessage {
+                    ToolbarItem {
+                        EditorErrorButton(model: model, message: message)
+                    }
+                    ToolbarSpacer(.fixed)
                 }
-            }
-            // Spacers around it: neighbors without one share a capsule, and the button would sit
-            // inside the zoom slider's.
-            ToolbarSpacer(.fixed, placement: .primaryAction)
-            ToolbarItem(placement: .primaryAction) {
-                PhotoShareLink(photos: model.canExport ? [OutgoingPhoto.make(editing: model)] : [])
-                    .help("Share the photo with its edit")
-            }
-            ToolbarItem(placement: .primaryAction) {
-                RotateLeftButton { model.apply(.rotateLeft) }
-                    .disabled(!model.isOpen)
-            }
-            ToolbarSpacer(.fixed, placement: .primaryAction)
-            if isInspectorVisible {
+                if let renderer = model.renderer {
+                    ToolbarItem {
+                        CanvasZoomSlider(renderer: renderer)
+                            .disabled(!model.isOpen)
+                    }
+                }
+                // A spacer after the zoom slider: neighbors without one share a capsule, and these
+                // buttons would sit inside the slider's.
+                ToolbarSpacer(.fixed, placement: .primaryAction)
+                // Only with something to compare: a photo without an edit is its original.
+                if model.isEdited {
+                    ToolbarItem(placement: .primaryAction) {
+                        CompareButton(model: model)
+                    }
+                }
                 ToolbarItem(placement: .primaryAction) {
-                    InspectorTabPicker(selection: $inspectorTab)
+                    PhotoShareLink(photos: model.canExport ? [OutgoingPhoto.make(editing: model)] : [])
+                        .help("Share the photo with its edit")
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    RotateLeftButton { model.apply(.rotateLeft) }
                         .disabled(!model.isOpen)
                 }
+                ToolbarSpacer(.fixed, placement: .primaryAction)
+                if isInspectorVisible {
+                    ToolbarItem(placement: .primaryAction) {
+                        InspectorTabPicker(selection: $inspectorTab)
+                            .disabled(!model.isOpen)
+                    }
+                }
+                // The inspector button stands alone at the far right, as in the grid.
+                ToolbarSpacer(.fixed, placement: .primaryAction)
+                ToolbarItem(placement: .primaryAction) {
+                    InspectorVisibilityToggle(isVisible: $isInspectorVisible)
+                }
             }
-            // The inspector button stands alone at the far right, as in the grid.
-            ToolbarSpacer(.fixed, placement: .primaryAction)
-            ToolbarItem(placement: .primaryAction) {
-                InspectorVisibilityToggle(isVisible: $isInspectorVisible)
+            .modifier(InspectorControls(model: model, tab: $inspectorTab, isVisible: $isInspectorVisible))
+            .modifier(ShowOriginalKey(session: session))
+            .presetNamingPrompt(model: model, presets: presets)
+            .focusedSceneValue(\.editor, model)
+            .focusedSceneValue(\.exportAction, model.canExport ? ExportAction(openExport) : nil)
+            .focusedSceneValue(\.exportOriginalsAction, model.asset.map { asset in ExportAction { originalsRequest = [asset] } })
+            .focusedSceneValue(\.shareAction, model.canExport ? ShareAction(photos: [OutgoingPhoto.make(editing: model)]) : nil)
+            .focusedSceneValue(\.showInFinderAction, model.asset.flatMap(model.source.fileURL(for:)).map { url in
+                ShowInFinderAction { FinderReveal.show([url]) }
+            })
+            .onChange(of: undoManager, initial: true) { _, manager in session.undoManager = manager }
+            .onChange(of: locationRequest?.pending, initial: true) { _, pending in
+                if pending != nil {
+                    inspectorTab = .info
+                }
             }
-        }
-        .modifier(InspectorControls(model: model, tab: $inspectorTab, isVisible: $isInspectorVisible))
-        .presetNamingPrompt(model: model, presets: presets)
-        .focusedSceneValue(\.editor, model)
-        .focusedSceneValue(\.exportAction, model.canExport ? ExportAction(openExport) : nil)
-        .focusedSceneValue(\.exportOriginalsAction, model.asset.map { asset in ExportAction { originalsRequest = [asset] } })
-        .focusedSceneValue(\.shareAction, model.canExport ? ShareAction(photos: [OutgoingPhoto.make(editing: model)]) : nil)
-        .focusedSceneValue(\.showInFinderAction, model.asset.flatMap(model.source.fileURL(for:)).map { url in
-            ShowInFinderAction { FinderReveal.show([url]) }
-        })
-        .onChange(of: undoManager, initial: true) { _, manager in session.undoManager = manager }
-        .onChange(of: locationRequest?.pending, initial: true) { _, pending in
-            if pending != nil {
-                inspectorTab = .info
+            .background(navigationShortcuts)
+            .onChange(of: isInspectorVisible, initial: true) { _, isVisible in
+                if isVisible {
+                    inspectorWasShown = true
+                }
             }
-        }
-        .background(navigationShortcuts)
-        .onChange(of: isInspectorVisible, initial: true) { _, isVisible in
-            if isVisible {
-                inspectorWasShown = true
+            // Moving to another photo restarts this task, and with it the wait before the photo settles.
+            .task(id: model.assetID) { await session.followCurrentPhoto() }
+            .onDisappear { session.close() }
+            .modifier(OriginalExportFlow(request: $originalsRequest, source: model.source))
+            .sheet(isPresented: Binding(get: { exportModel != nil }, set: {
+                if !$0 {
+                    exportModel = nil
+                }
+            })) {
+                if let exportModel {
+                    ExportView(model: exportModel) { self.exportModel = nil }
+                }
             }
-        }
-        // Moving to another photo restarts this task, and with it the wait before the photo settles.
-        .task(id: model.assetID) { await session.followCurrentPhoto() }
-        .onDisappear { session.close() }
-        .modifier(OriginalExportFlow(request: $originalsRequest, source: model.source))
-        .sheet(isPresented: Binding(get: { exportModel != nil }, set: {
-            if !$0 {
-                exportModel = nil
-            }
-        })) {
-            if let exportModel {
-                ExportView(model: exportModel) { self.exportModel = nil }
-            }
-        }
     }
 
     /// The left and right arrow keys step through the library, in the grid's order. Text fields

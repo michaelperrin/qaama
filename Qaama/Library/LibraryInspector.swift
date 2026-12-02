@@ -72,61 +72,20 @@ struct LibraryInspector: View {
     /// Rating, flag and keywords, for what the source can store. A change goes to every photo.
     @ViewBuilder
     private func decisions(_ assets: [LibraryAsset]) -> some View {
-        let capabilities = source.capabilities
-        if !capabilities.isDisjoint(with: [.rating, .flag, .keywords]) {
-            Section {
-                if capabilities.contains(.rating) {
-                    let rating = model.rating(of: assets)
-                    LabeledContent("Rating") {
-                        HStack(spacing: 6) {
-                            if rating == nil {
-                                mixed
-                            }
-                            RatingView(rating: rating ?? 0) { value in
-                                Task { await model.setRating(value, in: source, undoManager: undoManager) }
-                            }
-                        }
-                    }
-                }
-                if capabilities.contains(.flag) {
-                    let flag = model.flag(of: assets)
-                    LabeledContent("Flag") {
-                        HStack(spacing: 6) {
-                            if flag == nil {
-                                mixed
-                            }
-                            FlagView(flag: flag ?? .none) { value in
-                                Task { await model.setFlag(value, in: source, undoManager: undoManager) }
-                            }
-                        }
-                    }
-                }
-                if capabilities.contains(.keywords) {
-                    // Nothing to edit until the model has read the keywords of these very photos.
-                    let isReady = model.isShowing(assets) && model.hasLoadedKeywords
-                    KeywordsField(keywords: isReady ? model.keywords : [], width: nil) { edited in
-                        // A keyword half typed belongs to the photos it was typed for.
-                        guard model.isShowing(assets) else { return }
-                        Task { await model.setKeywords(edited, in: source, undoManager: undoManager) }
-                    }
-                    .disabled(!isReady)
-                    .id(assets.map(\.id))
-                    .help(assets.count == 1 ? "Keywords (comma separated). Return or a comma saves."
-                        : "Keywords every selected photo has. One added here is added to all; one removed is removed from all.")
-                }
-                if let error = model.errorMessage {
-                    Text(error).font(.callout).foregroundStyle(.red)
-                }
-            } header: {
-                if assets.count > 1 {
-                    Text("\(assets.count) Photos Selected")
-                }
-            }
+        if DecisionsSection.isShown(in: source.capabilities) {
+            DecisionsSection(capabilities: source.capabilities, rating: model.rating(of: assets), flag: model.flag(of: assets),
+                             keywords: model.keywords,
+                             // Nothing to edit until the model has read the keywords of these very photos.
+                             keywordsAreReady: model.isShowing(assets) && model.hasLoadedKeywords,
+                             assetIDs: assets.map(\.id), errorMessage: model.errorMessage,
+                             setRating: { value in Task { await model.setRating(value, in: source, undoManager: undoManager) } },
+                             setFlag: { value in Task { await model.setFlag(value, in: source, undoManager: undoManager) } },
+                             setKeywords: { edited in
+                                 // A keyword half typed belongs to the photos it was typed for.
+                                 guard model.isShowing(assets) else { return }
+                                 Task { await model.setKeywords(edited, in: source, undoManager: undoManager) }
+                             })
         }
-    }
-
-    private var mixed: some View {
-        Text("Mixed").font(.callout).foregroundStyle(.tertiary)
     }
 
     // MARK: - Info
@@ -135,7 +94,7 @@ struct LibraryInspector: View {
     private func info(of asset: LibraryAsset) -> some View {
         let details = model.details(for: asset)
         Section {
-            InfoPanel(summary: InfoSummary([details]), fileName: details.fileName,
+            InfoPanel(summary: InfoSummary([details]), fileName: details.fileName, isRAW: asset.isRAW,
                       onAdjustDate: adjustDate.map { open in { open([asset]) } },
                       onShowInFinder: source.fileURL(for: asset).map { url in { FinderReveal.show([url]) } })
         } header: {

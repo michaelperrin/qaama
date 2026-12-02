@@ -141,7 +141,7 @@ enum InspectorDisplayCheck {
     private static func open(_ id: LibraryAsset.ID, source: ScaleLibrarySource, luts: LUTLibrary) async throws -> EditorModel {
         let model = EditorModel(assetID: id, source: source, renderer: CanvasRenderer(), luts: luts)
         await model.open()
-        guard model.isOpen else { throw BenchError.notOpened(model.statusMessage ?? "") }
+        guard model.isOpen else { throw BenchError.notOpened(model.errorMessage ?? "") }
         return model
     }
 

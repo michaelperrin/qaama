@@ -359,6 +359,17 @@ struct EditorCommands: Commands {
                                                   set: { editor?.clippingHighlight.pinned = $0 ? .all : [] }))
                 .keyboardShortcut("j", modifiers: [])
                 .disabled(editor?.isOpen != true)
+            // M is held, as in Photos: the press shows the original and the release the edit
+            // (`ShowOriginalKey`); its repeats are left out, or the photo would flicker. Chosen with
+            // the pointer, the original stays until chosen again.
+            Toggle("Show Original", isOn: Binding(get: { editor?.isShowingOriginal == true }, set: { isShown in
+                if let event = NSApp.currentEvent, event.type == .keyDown, event.isARepeat {
+                    return
+                }
+                editor?.isShowingOriginal = isShown
+            }))
+            .keyboardShortcut("m", modifiers: [])
+            .disabled(editor?.isEdited != true)
             Divider()
             // As the Finder's "as Icons": the toolbar's switch makes the same choice.
             Picker("Show Photos", selection: Binding(get: { libraryDisplayAction?.current ?? .grid }, set: { libraryDisplayAction?.show($0) })) {

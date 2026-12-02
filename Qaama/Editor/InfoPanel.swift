@@ -8,6 +8,8 @@ import SwiftUI
 struct InfoPanel: View {
     let summary: InfoSummary
     let fileName: String?
+    /// Marks the file as a RAW next to its name: the photo developed is the camera's raw data.
+    var isRAW = false
     /// Opens the date correction when the place showing the panel offers it; nil leaves the date as text.
     var onAdjustDate: (() -> Void)?
     /// Shows the file in the Finder, for photos that are files of a folder; nil leaves the name alone.
@@ -34,15 +36,19 @@ struct InfoPanel: View {
             }
         }
         if let fileName {
-            if let onShowInFinder {
-                LabeledContent("File") {
-                    HStack(spacing: 6) {
-                        Text(fileName)
+            LabeledContent("File") {
+                HStack(spacing: 6) {
+                    // The name takes the room first: without it, a short name is cut short to
+                    // make way for the badge (seen in a probe).
+                    Text(fileName)
+                        .layoutPriority(1)
+                    if isRAW {
+                        RAWBadge()
+                    }
+                    if let onShowInFinder {
                         FileActionsMenu(showInFinder: onShowInFinder)
                     }
                 }
-            } else {
-                LabeledContent("File", value: fileName)
             }
         }
     }
@@ -70,13 +76,27 @@ struct InfoPanel: View {
     }
 }
 
+/// "RAW" in a small capsule, quiet like the rest of the panel.
+struct RAWBadge: View {
+    var body: some View {
+        Text("RAW")
+            .font(.caption2.bold())
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1)
+            .background(.quaternary, in: .capsule)
+            .fixedSize()
+            .help("RAW file")
+    }
+}
+
 #Preview("One photo") {
     Form {
         Section("Info") {
             InfoPanel(summary: InfoSummary(metadata: ImageMetadata(pixelWidth: 6240, pixelHeight: 4160, captureDate: .now, cameraMake: "FUJIFILM",
                                                                    cameraModel: "X-T5", lens: "XF35mmF2 R WR", iso: 400, exposureTime: 0.004,
                                                                    aperture: 2.8, focalLength: 35)),
-                      fileName: "DSCF1234.RAF", onShowInFinder: {})
+                      fileName: "DSCF1234.RAF", isRAW: true, onShowInFinder: {})
         }
     }
     .formStyle(.grouped)

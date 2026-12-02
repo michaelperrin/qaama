@@ -125,7 +125,14 @@ struct EditorModelTests {
         #expect(model.isOpen && model.sourceImage?.pixelSize == CGSize(width: 32, height: 16))
         #expect(model.recipe == saved && model.savedRecipe == saved && !model.hasUnsavedChanges)
         #expect(model.baseName.hasPrefix("editor-"))
-        #expect(model.statusMessage == nil)
+        #expect(model.fileName == "\(model.baseName).png", "the name the grid shows, extension included")
+        #expect(model.isEdited, "a saved edit is something to compare with the original")
+
+        model.recipe = .identity
+        #expect(!model.isEdited)
+        model.recipe = saved
+        #expect(model.isEdited)
+        #expect(model.errorMessage == nil)
 
         model.close()
         await eventually { source.endedEditing }
@@ -556,7 +563,10 @@ struct EditorModelTests {
         let model = EditorModel(assetID: "stub", source: source, renderer: nil)
         await model.open()
         #expect(model.isOpen && model.recipe.isIdentity)
-        #expect(model.statusMessage?.contains("unsupported") == true)
+        #expect(model.errorMessage?.contains("unsupported") == true)
+        // Read and dismissed by the user: gone until the next problem.
+        model.dismissError()
+        #expect(model.errorMessage == nil)
     }
 
     @Test func ratingIsUndoableThroughTheManager() async throws {
@@ -672,7 +682,7 @@ struct EditorModelTests {
         await model.setRating(4)
         #expect(source.ratings == [4])
         await model.setKeywords(["a"])
-        #expect(model.keywords == ["a"] && model.statusMessage == nil)
+        #expect(model.keywords == ["a"] && model.errorMessage == nil)
     }
 }
 

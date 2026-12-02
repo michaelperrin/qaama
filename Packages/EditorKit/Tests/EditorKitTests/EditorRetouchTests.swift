@@ -90,7 +90,7 @@ struct EditorRetouchTests {
         await waitForFills(of: model)
         let retouch = model.recipe.retouches[0]
         let fill = try #require(model.retouchFills[retouch.id])
-        #expect(!fill.extent.isEmpty && model.statusMessage == nil)
+        #expect(!fill.extent.isEmpty && model.errorMessage == nil)
 
         // The saved render no longer shows the square, where it was and nowhere else.
         let jpeg = try await model.renderJPEG()

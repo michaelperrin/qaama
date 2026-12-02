@@ -28,7 +28,7 @@ enum EditorScenarios {
         let source = try StubSource(imageURL: fixture.url, recipeData: recipe.isIdentity ? nil : recipe.jsonData(), pixelSize: Fixtures.photoSize)
         let model = EditorModel(assetID: "bench", source: source, renderer: CanvasRenderer(), luts: fixture.luts, autosaveDelay: autosaveDelay)
         await model.open()
-        guard model.isOpen else { throw BenchSetupError("The editor didn't open the photo: \(model.statusMessage ?? "no message")") }
+        guard model.isOpen else { throw BenchSetupError("The editor didn't open the photo: \(model.errorMessage ?? "no message")") }
         model.settle()
         // The proxy decoded into pixels of the model's own, as after a moment on the photo.
         await Measure.until(timeout: .seconds(10)) { model.sourceImage?.holdsProxyPixels == true }

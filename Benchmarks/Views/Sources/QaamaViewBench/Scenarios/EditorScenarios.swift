@@ -51,7 +51,7 @@ enum EditorScenarios {
             inspectorWindow.close()
             inspected.close()
 
-            // 4. The whole editor: canvas, toolbar, bottom bar and the inspector column.
+            // 4. The whole editor: canvas, toolbar and the inspector column.
             let session = EditorSession(assetID: ScaleLibrarySource.id(0), source: source)
             let editorWindow = BenchWindow(size: NSSize(width: 1440, height: 900), toolbar: true) { EditorView(session: session) }
             let deadline = ContinuousClock.now + .seconds(8)
@@ -74,7 +74,7 @@ enum EditorScenarios {
     private static func openModel(source: ScaleLibrarySource, luts: LUTLibrary) async throws -> EditorModel {
         let model = EditorModel(assetID: ScaleLibrarySource.id(0), source: source, renderer: CanvasRenderer(), luts: luts)
         await model.open()
-        guard model.isOpen else { throw BenchError.notOpened(model.statusMessage ?? "") }
+        guard model.isOpen else { throw BenchError.notOpened(model.errorMessage ?? "") }
         await TurnMonitor.shared.settle(quiet: .milliseconds(200))
         return model
     }
