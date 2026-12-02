@@ -3860,6 +3860,39 @@ qui suit est à vérifier avant de s'engager.
   en entier par le scan (`MetadataIndexer` lit les en-têtes, ce qui télécharge les fichiers
   absents du disque).
 
+### Phase 5 — Piloter Qaama depuis un agent : App Intents, puis MCP (réflexion du 02/12/2026, rien de démarré)
+
+Pas avant la v1. Question de Michaël : « à long terme, ce sera une bonne idée de faire un MCP
+pour le logiciel Qaama ? ». Réponse : oui, mais en passant d'abord par les App Intents ; il a
+demandé de le noter ici.
+
+- **Ce qui s'y prête déjà** : la recette est du JSON versionné (un agent lit, propose ou copie un
+  rendu sans toucher aux pixels) ; les commandes sur la sélection sont des valeurs typées
+  (`AssetChange` par `LibrarySource.write(_:)`) et les recherches aussi (`LibraryQuery`,
+  `LibraryFilters`), presque un outil chacune ; tout est annulable et nommé (`EditActionName`),
+  donc ce qu'un agent fait reste dans le menu Édition et, plus tard, dans l'historique daté.
+- **Usages envisagés** : chercher et trier (« les photos de Lisbonne sans note »), noter et
+  ajouter des mots-clés en lot, proposer des mots-clés à partir d'une vignette, appliquer le
+  rendu d'une photo à une série, exporter.
+- **Direction : App Intents d'abord.** Une seule déclaration sert Raccourcis, Spotlight, Siri et
+  Apple Intelligence, et des traces d'un pont système App Intents → MCP ont été vues dans
+  macOS 26.1 (à vérifier sur macOS 27 : s'il existe, le MCP ne coûte presque rien). Un serveur
+  MCP à nous seulement si ce pont manque.
+- **Pourquoi pas un serveur MCP séparé d'emblée** : l'app est sandboxée et l'accès Photos (TCC)
+  lui appartient ; un processus à part devrait parler à l'app ouverte (XPC) ou rouvrir les
+  sources sans Photos et un second catalogue en même temps. C'est du contournement.
+- **Limites connues** :
+  - une API publique fige les formats de la recette, du sidecar et du catalogue, qu'on peut
+    casser tant que l'app débute : à n'ouvrir qu'une fois ces formats stables ;
+  - confidentialité (GPS, visages, vignettes envoyées à un modèle) : lecture seule d'abord,
+    consentement explicite pour écrire.
+- **Ordre proposé** :
+  - [ ] App Intents en lecture (chercher, décrire une photo, vignette) ;
+  - [ ] App Intents qui écrivent (note, drapeau, mots-clés, recette, export), chacun annulable ;
+  - [ ] vérifier le pont MCP du système ; sinon, serveur MCP mince au-dessus des mêmes intents.
+- **À préserver d'ici là** : aucun comportement qui n'existe que dans une vue ; chaque opération
+  est une commande typée dans un paquet, avec son nom d'annulation.
+
 ## 6. Outils à installer côté poste
 
 - **Xcode** (en cours) : indispensable. Vérifier ensuite
