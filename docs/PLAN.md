@@ -1117,6 +1117,48 @@ Bibliothèque
         - Limites : les photos sans date n'ont pas de période. Tant que l'index de Photos n'a pas
           tout lu (premier lancement), l'arbre ne montre que ce qu'il a lu. Les jours restent à
           voir à l'usage.
+- [x] Ordre chronologique au choix, demandé par Michaël le 02/12/2026 (« ajouter une option dans
+      les préférences pour afficher les photos de haut en bas ou de bas en haut pour l'ordre
+      chronologique. Actuellement on a suivi l'ordre inverse de Apple Photos et de Photomator »).
+      - Réglages › General › Library, « Newest photos » : At the Top (défaut, l'ordre suivi
+        jusqu'ici) ou At the Bottom (Photos, Photomator). `ChronologicalOrder` dans LibraryKit ;
+        `LibraryCatalog.chronologicalOrder` le donne à chaque source qu'il fabrique et à toutes
+        celles déjà faites quand il change (`LibraryQuery.ordered(_:)` ne touche qu'un tri par
+        date ; un tri par note ou par nom garde le sien). Le menu Sort de chaque bibliothèque
+        peut toujours la retourner. Les cartes et appareils photo suivent aussi
+        (`CameraDevices`, `CameraLibrarySource` qui honore désormais `ascending`, photos sans
+        date toujours en dernier).
+      - Une liste aux plus récentes en bas (`LibraryQuery.listsNewestLast`) s'ouvre sur sa fin,
+        comme Photos : `GridPlace.end` (la dernière ligne, quelle qu'elle soit à l'arrivée),
+        pris quand aucune place n'est demandée (première ouverture, grille revenue de la carte)
+        et quand la requête change (filtre, sous-dossier, ordre retourné), sauf place en
+        attente. La grille reste collée à la fin (`GridViewport.isPinnedToEnd`) tant que
+        l'utilisateur ne fait pas défiler (`onScrollPhaseChange`) : une liste arrivée tard ou
+        une photo ajoutée ne la décollent pas. Défilement par identité de la dernière cellule,
+        jamais par décalage (hauteurs estimées du `LazyVGrid`).
+      - Vérifié : tests (`ChronologicalOrderTests`, `LibraryQueryTests`, ordre d'un appareil),
+        compilation, benchmark des vues (mêmes durées que `main` dans les mêmes conditions,
+        machine chargée ce jour-là). Non vérifié à l'écran : l'ouverture en bas dans la vraie
+        photothèque (74 000 photos) et dans un dossier en cours d'analyse, le retour à la fin
+        après un filtre, le défilement à la molette qui décolle bien de la fin.
+      - Plantage corrigé le 02/12/2026, signalé par Michaël (« je viens de passer dans les
+        settings de "At the top" vers "At the bottom" et l'appli a fait directement un "Not
+        responding" et a fini par planter ») : précondition d'AttributeGraph (`grow_region`) dans
+        `LazySubviewPlacements.makeEstimatedScrollCompletionTranslation`, la grille paresseuse
+        construisant toutes ses cellules. Cause : la grille défilait vers la fin dès le changement
+        de requête, donc sur l'ancienne liste ; `ScrollPosition` gardait l'identifiant visé
+        (ligne 73 999, section mars 2007). Photos répond 230 ms plus tard avec la liste
+        retournée : mars 2007 est désormais en haut, sans cette ligne, et SwiftUI cherche la ligne
+        dans la section en construisant tout. Leçon : **ne jamais viser une ligne d'une liste
+        sur le point d'être remplacée** ; une cible dont la section survit sans elle est mortelle,
+        une cible dont la section disparaît est ignorée. La grille attend désormais la nouvelle
+        liste (`GridViewport.awaitListing(opensAt:)`, pris quand les mois ou la hauteur changent,
+        ou après une seconde si rien ne change, les lignes étant alors les mêmes). Reproduit puis
+        vérifié par le scénario `order` du benchmark des vues (`ScaleLibrarySource.readsDatesLate`
+        : liste publiée 230 ms après la requête, mois des 1 000 premières lignes d'abord) : il
+        plantait de la même façon, il passe ; 130 à 270 ms pour retourner 74 000 photos.
+      - Même scénario : revenir à « At the Top » laissait la grille en bas, sur 2007. Une liste
+        retournée s'ouvre maintenant sur son début (`GridPlace.start`, le bord haut).
 - [ ] Appariement RAW + JPEG, détection des sidecars, mise à jour en direct des
       changements (Photos et système de fichiers).
       Fait le 30/10/2026 : appariement par nom (un RAW + une image non RAW dans le même

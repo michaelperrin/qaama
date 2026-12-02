@@ -184,8 +184,35 @@ struct AssetGridView: View {
             let held = viewport.update(geometry)
             // The first report is when the grid can scroll; the later ones find a listing that came late.
             // A place the grid was asked to open at comes before the one it holds while its width changes.
-            if !restorePlace(), let held, source.assets.indices.contains(held.row) {
+            guard !restorePlace() else { return }
+            if viewport.rowsChanged, openAwaitedListing() {
+                return
+            }
+            if viewport.isPinnedToEnd, viewport.rowsChanged, source.query.listsNewestLast {
+                // At the end, it stays there as the rows change: a listing that came late, a photo added.
+                scroll(to: .end)
+            } else if let held, source.assets.indices.contains(held.row) {
                 scrollTo(row: held.row, anchor: viewport.anchor(forCellTop: held.top, side: thumbnailSide))
+            }
+        }
+        // A scroll of the user's own leaves the end; the grid's own scrolls go through no phase but `animating`.
+        .onScrollPhaseChange { _, phase in
+            if phase == .tracking || phase == .interacting || phase == .decelerating {
+                viewport.isPinnedToEnd = false
+            }
+        }
+        // Another listing (a filter, a subdirectory) opens at its end too when the newest photos are
+        // there, and a listing turned the other way at its start; a place the grid was asked to go
+        // to comes first. Not before the new listing is in: see `GridViewport.awaitListing(opensAt:)`.
+        .onChange(of: source.query) { old, new in
+            let turned = new.ascending != old.ascending && new.sort.isChronological
+            guard new.listsNewestLast || turned, place?.pending == nil else { return }
+            viewport.awaitListing(opensAt: new.listsNewestLast ? .end : .start)
+            Task {
+                // A listing that comes back with the same rows changes neither its months nor its
+                // height: the rows are the same ones, which the grid can go to safely.
+                try? await Task.sleep(for: GridViewport.listingPatience)
+                openAwaitedListing()
             }
         }
         .onChange(of: place?.pending) { restorePlace() }
@@ -195,7 +222,10 @@ struct AssetGridView: View {
             scrollTo(row: jump.row, anchor: viewport.anchor(underHeaderForSide: thumbnailSide))
         }
         // The months can change under a grid that doesn't move: the dates read late, a photo added.
-        .onChange(of: source.timeline, initial: true) { reportVisible(rows: viewport.visibleRows, in: sections) }
+        .onChange(of: source.timeline, initial: true) {
+            reportVisible(rows: viewport.visibleRows, in: sections)
+            openAwaitedListing()
+        }
         // Pinching the trackpad zooms the grid, as in Photos; the scroll gesture is a distinct event.
         .simultaneousGesture(MagnifyGesture()
             .onChanged { value in
@@ -293,6 +323,7 @@ struct AssetGridView: View {
     /// (`GridRowID`), so the section is looked up first.
     private func scrollTo(row: Int, anchor: UnitPoint) {
         guard let id = sections.rowID(row) else { return }
+        viewport.isPinnedToEnd = false
         scrollPosition.scrollTo(id: id, anchor: anchor)
     }
 
@@ -339,13 +370,24 @@ struct AssetGridView: View {
 
     /// Scrolls to the place kept for this grid, once it has a size and photos to show, and again
     /// while that size settles (see `GridViewport.arrive(at:)`).
+    /// A grid with no place to go opens at the top, or at its end when the newest photos are there.
     @discardableResult
     private func restorePlace() -> Bool {
-        if let place, let wanted = place.pending, viewport.hasSize, !source.assets.isEmpty {
+        guard viewport.hasSize, !source.assets.isEmpty else { return false }
+        if let place, let wanted = place.pending {
             place.pending = nil
+            viewport.hasOpened = true
             viewport.arrive(at: wanted)
             scroll(to: wanted)
             return true
+        }
+        if !viewport.hasOpened {
+            viewport.hasOpened = true
+            if source.query.listsNewestLast {
+                viewport.arrive(at: .end)
+                scroll(to: .end)
+                return true
+            }
         }
         if let wanted = viewport.placeToAlignAgain() {
             scroll(to: wanted)
@@ -354,8 +396,28 @@ struct AssetGridView: View {
         return false
     }
 
+    /// Goes to the start or the end of a listing the grid was waiting for, once it is in.
+    @discardableResult
+    private func openAwaitedListing() -> Bool {
+        guard viewport.hasSize, !source.assets.isEmpty, let wanted = viewport.takeAwaitedListing() else { return false }
+        viewport.arrive(at: wanted)
+        scroll(to: wanted)
+        return true
+    }
+
     private func scroll(to wanted: GridPlace) {
         guard !source.assets.isEmpty else { return }
+        if wanted.isEnd {
+            scrollTo(row: source.assets.count - 1, anchor: UnitPoint(x: 0, y: 1))
+            viewport.isPinnedToEnd = true
+            return
+        }
+        if wanted == .start {
+            // The top edge, above the first month's header.
+            viewport.isPinnedToEnd = false
+            scrollPosition.scrollTo(edge: .top)
+            return
+        }
         // The listing may have changed since: the photo is looked for, then the photos of its date
         // when it is gone (a place kept from another launch), then its old row is settled for.
         let stillThere = source.assets.indices.contains(wanted.row) && source.assets[wanted.row].id == wanted.assetID
@@ -662,6 +724,37 @@ final class GridViewport {
 
     /// Height of the month headers, each above the first row of its month; 0 when the grid has none.
     var headerHeight: CGFloat = 0
+    /// True once the grid went to the place it opens at, or found none to go to.
+    var hasOpened = false
+    /// True while the grid is at the end of a listing with the newest photos last, put there by
+    /// itself: it then follows the end as the rows change, until the user scrolls or the grid is
+    /// sent elsewhere.
+    var isPinnedToEnd = false
+    /// True when the last report of the scroll view found the content's height changed: rows came
+    /// or went.
+    private(set) var rowsChanged = false
+    /// Where to go once the listing asked for is in: its start or its end.
+    private var awaitedListing: GridPlace?
+    /// How long a new listing is waited for before the grid goes anyway.
+    static let listingPatience: Duration = .seconds(1)
+
+    /// Notes where the grid goes once the listing of a new query is in: its rows or its months
+    /// change (`takeAwaitedListing()`). Not at once: until then the grid shows the old listing, and
+    /// a scroll to one of its rows leaves `ScrollPosition` holding that row's identifier. When the
+    /// new listing keeps the row's section but not the row (the order turned: March 2007 now at
+    /// the top, the row 73,999 in the months still unread), the lazy grid built every cell looking
+    /// for it, and the app was killed for want of memory (seen 2026-12-02, reproduced by the view
+    /// benchmark's `order` scenario).
+    func awaitListing(opensAt place: GridPlace) {
+        awaitedListing = place
+        isPinnedToEnd = false
+    }
+
+    func takeAwaitedListing() -> GridPlace? {
+        defer { awaitedListing = nil }
+        return awaitedListing
+    }
+
     /// The first and the last row showing; nil when no cell is on screen.
     private(set) var visibleRows: ClosedRange<Int>?
     /// Called when `visibleRows` changes: a few times a second while scrolling, not on every frame.
@@ -697,7 +790,7 @@ final class GridViewport {
     func update(_ geometry: ScrollGeometry) -> (row: Int, top: CGFloat)? {
         let previous = containerSize
         containerSize = geometry.containerSize
-        let rowsChanged = geometry.contentSize.height != contentHeight
+        rowsChanged = geometry.contentSize.height != contentHeight
         contentHeight = geometry.contentSize.height
         guard previous.width > 0, previous.width != containerSize.width else {
             if !isResizing {

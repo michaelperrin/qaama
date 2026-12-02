@@ -70,8 +70,14 @@ public final class CameraLibrarySource: LibrarySource, Identifiable {
         []
     }
 
-    /// Kept, but nothing of it is honored: a device lists its photos newest first, all of them.
-    public var query = LibraryQuery.default
+    /// Only its order is honored (`ascending`, the newest last): a device lists all its photos.
+    public var query = LibraryQuery.default {
+        didSet {
+            if query.ascending != oldValue.ascending, state == .listed {
+                publish()
+            }
+        }
+    }
 
     private let connection: any CameraConnection
     /// What was imported so far, to tell the photos of this device that were already.
@@ -183,7 +189,8 @@ public final class CameraLibrarySource: LibrarySource, Identifiable {
         newMovieCount = newMovies().count
         photoCount = listing.assets.count { !$0.isVideo }
         newPhotoCount = listing.assets.count { !$0.isVideo && !$0.isImported }
-        let shown = hidesImported ? listing.assets.filter { !$0.isImported } : listing.assets
+        let kept = hidesImported ? listing.assets.filter { !$0.isImported } : listing.assets
+        let shown = query.ascending ? CameraListing.oldestFirst(kept) : kept
         byID = Dictionary(uniqueKeysWithValues: shown.map { ($0.id, $0) })
         assets = AssetCollection(shown)
         timeline = DateTimeline(dates: shown.map(\.creationDate))
@@ -587,6 +594,13 @@ nonisolated struct CameraListing {
                 let (left, right) = (lhs.creationDate ?? .distantPast, rhs.creationDate ?? .distantPast)
                 return left == right ? lhs.id < rhs.id : left > right
             }
+    }
+}
+
+extension CameraListing {
+    /// A listing newest first turned the other way, the photos without a date still last.
+    static func oldestFirst(_ assets: [LibraryAsset]) -> [LibraryAsset] {
+        assets.filter { $0.creationDate != nil }.reversed() + assets.filter { $0.creationDate == nil }
     }
 }
 

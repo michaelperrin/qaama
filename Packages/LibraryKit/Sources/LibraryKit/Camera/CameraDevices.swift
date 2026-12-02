@@ -12,6 +12,15 @@ public final class CameraDevices {
     /// What was imported so far; nil where nothing is remembered (tests of the rest).
     public let history: ImportHistory?
     private var isStarted = false
+    /// Where the newest photos of each device are listed, set by the catalog.
+    public var chronologicalOrder: ChronologicalOrder = .newestFirst {
+        didSet {
+            for source in sources {
+                source.query = source.query.ordered(chronologicalOrder)
+            }
+        }
+    }
+
     private let logger = Logger(subsystem: "fr.michaelperrin.qaama", category: "CameraDevices")
 
     /// Without a browser nothing is ever listed: what tests and previews of the rest of the app get.
@@ -37,7 +46,9 @@ public final class CameraDevices {
     private func connect(_ connection: any CameraConnection) {
         guard source(id: connection.id) == nil else { return }
         logger.notice("Device connected: \(connection.name, privacy: .public)")
-        sources.append(CameraLibrarySource(connection: connection, history: history))
+        let source = CameraLibrarySource(connection: connection, history: history)
+        source.query = source.query.ordered(chronologicalOrder)
+        sources.append(source)
     }
 
     private func disconnect(_ id: String) {

@@ -17,6 +17,17 @@ struct GridPlace: Equatable {
 }
 
 extension GridPlace {
+    /// The end of the listing, whatever photo is last when the grid gets there: where a listing
+    /// with the newest photos last opens.
+    static let end = GridPlace(assetID: "", row: .max, top: nil)
+
+    var isEnd: Bool {
+        self == .end
+    }
+
+    /// The first photo at the top, whatever photo it is when the grid gets there.
+    static let start = GridPlace(assetID: "", row: 0, top: 0)
+
     /// The place the app was left at.
     init(_ last: LastLibrary.Place) {
         self.init(assetID: last.assetID, row: last.row, top: last.top.map { CGFloat($0) }, date: last.date)

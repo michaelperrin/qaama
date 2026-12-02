@@ -16,6 +16,8 @@ detail in `docs/FEATURES.md`.
 - The library toolbar is regrouped: Go to Month next to Back, Sort next to Filter.
 - Copy a photo's location and paste it onto other photos.
 - See a photo's author and copyright in the Info panel.
+- Choose in Settings whether the newest photos show at the top or at the bottom of the grid, as in
+  Photos; at the bottom, libraries open on the latest photos.
 
 ### Editor
 - Photos fly between the grid and the editor when one is opened or closed.

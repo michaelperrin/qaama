@@ -1,5 +1,6 @@
 import AppKit
 import EditorKit
+import LibraryKit
 import SwiftUI
 
 /// The keys of the app's settings, read with `@AppStorage` where they apply.
@@ -8,6 +9,8 @@ enum AppSettings {
     static let opensDevicesKey = "opensDevicesWhenPluggedIn"
     /// The app's appearance (`AppAppearance`), whatever the system's.
     static let appearanceKey = "appearance"
+    /// Where the newest photos are in the grid (`ChronologicalOrder`), for every library.
+    static let chronologicalOrderKey = "chronologicalOrder"
 }
 
 /// Light or dark for the whole app, or whatever the system uses.
@@ -58,6 +61,7 @@ struct SettingsView: View {
 private struct GeneralSettings: View {
     @AppStorage(AppSettings.opensDevicesKey) private var opensDevices = true
     @AppStorage(AppSettings.appearanceKey) private var appearance = AppAppearance.system
+    @AppStorage(AppSettings.chronologicalOrderKey) private var order = ChronologicalOrder.newestFirst
 
     var body: some View {
         Form {
@@ -65,6 +69,13 @@ private struct GeneralSettings: View {
                 Picker("Appearance", selection: $appearance) {
                     ForEach(AppAppearance.allCases) { Text($0.title).tag($0) }
                 }
+            }
+            Section("Library") {
+                Picker("Newest photos", selection: $order) {
+                    Text("At the Top").tag(ChronologicalOrder.newestFirst)
+                    Text("At the Bottom").tag(ChronologicalOrder.oldestFirst)
+                }
+                .help("Where the most recent photos show in every library sorted by date. At the bottom, as in Photos, a library opens on them. The Sort menu still turns one library the other way.")
             }
             Section("Import") {
                 Toggle("Show a card or a camera when it is plugged in", isOn: $opensDevices)

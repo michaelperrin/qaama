@@ -13,6 +13,7 @@ Task {
         EditorOpenScenarios.scenario,
         GridOnlyScenarios.scenario,
         SelectionScenarios.scenario,
+        OrderScenarios.scenario,
     ])
     exit(status)
 }

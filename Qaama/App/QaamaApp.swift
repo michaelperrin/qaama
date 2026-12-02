@@ -12,6 +12,7 @@ struct QaamaApp: App {
     @State private var filterPanels = LibraryFilterPanels()
     /// Applied from both scenes, so a change in Settings reaches the app even with no window open.
     @AppStorage(AppSettings.appearanceKey) private var appearance = AppAppearance.system
+    @AppStorage(AppSettings.chronologicalOrderKey) private var order = ChronologicalOrder.newestFirst
 
     /// The catalog gets the rendering engine through a closure, so LibraryKit stays independent of it.
     private static func makeCatalog() -> LibraryCatalog {
@@ -29,6 +30,9 @@ struct QaamaApp: App {
                                      cameras: CameraDevices(browser: ImageCaptureBrowser(), history: ImportHistory(fileURL: ImportHistory.defaultURL())),
                                      importPresets: ImportPresetStore(fileURL: ImportPresetStore.defaultURL()),
                                      photosTrash: PhotosTrash(fileURL: PhotosTrash.defaultURL()))
+        // Before the first listing, so that no library is listed once the other way.
+        catalog.chronologicalOrder = UserDefaults.standard.string(forKey: AppSettings.chronologicalOrderKey)
+            .flatMap(ChronologicalOrder.init(rawValue:)) ?? .newestFirst
         catalog.previewRenderer = { input, recipeData in
             let recipe = try EditRecipe(jsonData: recipeData)
             return try await EditRenderer.jpeg(imageURL: input.imageURL, image: input.image, recipe: recipe)
@@ -42,12 +46,14 @@ struct QaamaApp: App {
                 .frame(minWidth: 900, minHeight: 550)
                 .environment(filterPanels)
                 .onChange(of: appearance, initial: true) { appearance.apply() }
+                .onChange(of: order) { catalog.chronologicalOrder = order }
         }
         .windowStyle(.automatic)
         .commands { EditorCommands() }
         Settings {
             SettingsView()
                 .onChange(of: appearance, initial: true) { appearance.apply() }
+                .onChange(of: order) { catalog.chronologicalOrder = order }
         }
     }
 }

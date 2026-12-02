@@ -595,6 +595,10 @@ can feed a website one day. Dates are when the feature landed.
   (2026-11-20).
 - Appearance: System, Light or Dark for the whole app, menus, panels, alerts and maps included,
   whatever macOS uses (2026-11-20).
+- Newest photos at the top or at the bottom of every library sorted by date, for every library
+  and device at once; at the bottom, as in Photos, a library opens on its latest photos and stays
+  there as photos arrive, until scrolled. A library's Sort menu still turns its own order around
+  (2026-12-02).
 - Export tab, Credits: a default author and copyright, written into the metadata of every photo
   exported, dragged or shared; the export window can set others. A JPEG or HEIC original that
   leaves without an edit gets them around its untouched image data, not encoded again; other

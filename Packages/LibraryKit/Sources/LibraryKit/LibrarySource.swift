@@ -9,7 +9,7 @@ import Observation
 public protocol LibrarySource: AnyObject, Observable {
     /// Name shown in the sidebar and as the window title.
     var displayName: String { get }
-    /// Photos of this source, newest first. Random access only: large sources compute rows on demand.
+    /// Photos of this source, in the order of its query. Random access only: large sources compute rows on demand.
     var assets: AssetCollection { get }
     /// One photo by identifier, without scanning the collection.
     func asset(id: LibraryAsset.ID) -> LibraryAsset?

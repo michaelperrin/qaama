@@ -8,6 +8,11 @@ public nonisolated struct LibraryQuery: Hashable, Sendable {
         case modificationDate
         case rating
         case fileName
+
+        /// Sorted by one of the photo's dates.
+        public var isChronological: Bool {
+            self == .captureDate || self == .modificationDate
+        }
     }
 
     public var sort: Sort = .captureDate
@@ -44,6 +49,19 @@ public nonisolated struct LibraryQuery: Hashable, Sendable {
     }
 
     public static let `default` = LibraryQuery()
+
+    /// True when the listing is by date with the newest photos last: the grid then opens at its end.
+    public var listsNewestLast: Bool {
+        ascending && sort.isChronological
+    }
+
+    /// The same query with its dates in this order; a sort that isn't by date keeps its own.
+    public func ordered(_ order: ChronologicalOrder) -> LibraryQuery {
+        guard sort.isChronological else { return self }
+        var ordered = self
+        ordered.ascending = order == .oldestFirst
+        return ordered
+    }
 
     /// True when no filter is active (sorting doesn't count).
     public var isUnfiltered: Bool {
@@ -83,6 +101,14 @@ public nonisolated struct LibraryQuery: Hashable, Sendable {
         }
         return ascending ? result : !result
     }
+}
+
+/// Where the newest photos of a listing by date are, chosen in Settings for every library: first,
+/// at the top of the grid, or last, at its bottom as in Photos. The Sort menu of a library can
+/// still turn its own the other way.
+public nonisolated enum ChronologicalOrder: String, CaseIterable, Sendable {
+    case newestFirst
+    case oldestFirst
 }
 
 /// Which parts of a `LibraryQuery` a source honors.

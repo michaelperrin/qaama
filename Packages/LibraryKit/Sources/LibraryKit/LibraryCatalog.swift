@@ -45,6 +45,19 @@ public final class LibraryCatalog {
         }
     }
 
+    /// Where the newest photos are in every library listed by date, from Settings: given to each
+    /// source as it is made, and to every source made so far when it changes. A library's Sort
+    /// menu turns its own the other way until then.
+    public var chronologicalOrder: ChronologicalOrder = .newestFirst {
+        didSet {
+            guard chronologicalOrder != oldValue else { return }
+            for source in orderedSources {
+                order(source)
+            }
+            cameras.chronologicalOrder = chronologicalOrder
+        }
+    }
+
     /// What a filter preset shows: a view of its library that is the preset's own, so its filters
     /// leave the library as its own entry of the sidebar shows it.
     public enum PresetLibrary {
@@ -111,6 +124,17 @@ public final class LibraryCatalog {
         }
         everywhere.prepare = scanFolders
         byDate.prepare = scanFolders
+    }
+
+    /// The sources the sidebar shows, and those made for presets and imports. The views of the
+    /// folders that the map and Dates hold take their query from them.
+    private var orderedSources: [any LibrarySource] {
+        [photos, recentlyDeleted, everywhere, byDate] + folders + Array(albumSources.values)
+            + presetLibraries.values.map(\.source) + importLibraries.values.map(\.source)
+    }
+
+    private func order(_ source: any LibrarySource) {
+        source.query = source.query.ordered(chronologicalOrder)
     }
 
     /// Restores the folders saved in the catalog. Unresolvable bookmarks are dropped.
@@ -185,6 +209,7 @@ public final class LibraryCatalog {
             return existing
         }
         let source = PhotosLibrarySource(album: album, index: photosIndex, trash: photosTrash)
+        order(source)
         albumSources[album.id] = source
         return source
     }
@@ -213,6 +238,7 @@ public final class LibraryCatalog {
         }
         if known == nil {
             library.source.query.filters = preset.settings.filters()
+            order(library.source)
         }
         presetLibraries[preset.id] = library
         return library
@@ -251,6 +277,7 @@ public final class LibraryCatalog {
             view.query.fixedAssetIDs = []
             library = .folder(view, scannedBy: folder, path: nil)
         }
+        order(library.source)
         importLibraries[record.id] = library
         return library
     }
@@ -270,6 +297,7 @@ public final class LibraryCatalog {
     private func makeSource(folder: CatalogFolder, url: URL) -> FolderLibrarySource {
         let source = FolderLibrarySource(folder: folder, url: url, store: store, previewCache: previewCache)
         source.previewRenderer = previewRenderer
+        order(source)
         folderViews[folder.id] = source.makeView()
         dateFolderViews[folder.id] = source.makeView()
         return source

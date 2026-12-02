@@ -17,6 +17,21 @@ struct LibraryQueryTests {
         #expect([old, new].sorted(by: query.areInIncreasingOrder).map(\.id) == ["new", "old"])
     }
 
+    @Test func theChronologicalOrderTurnsTheDatesOnly() {
+        let oldest = LibraryQuery().ordered(.oldestFirst)
+        #expect(oldest.ascending && oldest.listsNewestLast)
+        #expect(!oldest.ordered(.newestFirst).ascending)
+        var byModification = LibraryQuery()
+        byModification.sort = .modificationDate
+        #expect(byModification.ordered(.oldestFirst).listsNewestLast)
+        // A sort that isn't by date keeps the order its Sort menu gave it.
+        var byName = LibraryQuery()
+        byName.sort = .fileName
+        byName.ascending = true
+        #expect(byName.ordered(.newestFirst).ascending)
+        #expect(!byName.listsNewestLast)
+    }
+
     @Test func aGroupOfPhotosIsAScopeThatClearingFiltersKeeps() {
         var query = LibraryQuery()
         query.onlyAssetIDs = ["a"]

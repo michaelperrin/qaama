@@ -15,8 +15,23 @@ final class ScaleLibrarySource: LibrarySource {
     let capabilities: Set<LibraryCapability> = [.rating, .flag, .keywords, .captureDate, .location, .deletion, .duplication, .editing]
     let queryCapabilities: Set<QueryCapability> = [.rating, .flag, .edited, .favorite, .captureDates, .search]
     var query = LibraryQuery.default {
-        didSet { publish() }
+        didSet {
+            guard readsDatesLate else { return publish() }
+            // Photos lists a new query off the main actor: the old listing stays a moment.
+            listing?.cancel()
+            listing = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(230))
+                guard !Task.isCancelled else { return }
+                self?.publish()
+            }
+        }
     }
+
+    @ObservationIgnored private var listing: Task<Void, Never>?
+    /// The months of the first rows only, the rest pending for a moment, as the Photos library
+    /// publishes them for a new listing (`PhotosTimeline.firstRows`).
+    @ObservationIgnored var readsDatesLate = false
+    @ObservationIgnored private var completion: Task<Void, Never>?
 
     /// Bumped by `publish()`; read by `asset(id:)`, as the Photos library's lookup registers a
     /// dependency on its own version.
@@ -41,10 +56,26 @@ final class ScaleLibrarySource: LibrarySource {
     /// collection over the same rows and the months built again.
     func publish() {
         version += 1
-        let dates = dates
+        let ordered = query.ascending ? Array(dates.reversed()) : dates
+        let count = count
+        let ascending = query.ascending
         let size = size
-        assets = AssetCollection(count: count) { Self.makeAsset($0, date: dates[$0], size: size) }
-        timeline = DateTimeline(dates: dates)
+        assets = AssetCollection(count: count) { Self.makeAsset(ascending ? count - 1 - $0 : $0, date: ordered[$0], size: size) }
+        completion?.cancel()
+        guard readsDatesLate else {
+            timeline = DateTimeline(dates: ordered)
+            return
+        }
+        var first = DateTimeline.Builder()
+        for date in ordered.prefix(1000) {
+            first.append(date)
+        }
+        timeline = first.timeline(pendingUpTo: count)
+        completion = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(1500))
+            guard !Task.isCancelled else { return }
+            self?.timeline = DateTimeline(dates: ordered)
+        }
     }
 
     static func id(_ index: Int) -> LibraryAsset.ID {
@@ -66,8 +97,9 @@ final class ScaleLibrarySource: LibrarySource {
         return row(of: id).map { Self.makeAsset($0, date: dates[$0], size: size) }
     }
 
+    /// The row a photo is listed at, the order of the query turned in.
     func index(of id: LibraryAsset.ID) -> Int? {
-        row(of: id)
+        row(of: id).map { query.ascending ? count - 1 - $0 : $0 }
     }
 
     func load() async {}

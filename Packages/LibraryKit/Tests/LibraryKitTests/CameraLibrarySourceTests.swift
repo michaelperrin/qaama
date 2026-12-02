@@ -37,6 +37,19 @@ struct CameraLibrarySourceTests {
         #expect(listing.assets[4].pairedAssetID == nil)
     }
 
+    @Test func aDeviceListsItsPhotosOldestFirstWhenAsked() async {
+        let (source, connection) = makeSource()
+        await source.load()
+        connection.send(.added([CameraFile(id: "DCIM/100/IMG_0001.JPG", creationDate: date(1)),
+                                CameraFile(id: "DCIM/100/IMG_0002.JPG", creationDate: nil),
+                                CameraFile(id: "DCIM/100/IMG_0003.JPG", creationDate: date(3))]))
+        connection.send(.listed)
+        #expect(source.assets.map(\.id) == ["DCIM/100/IMG_0003.JPG", "DCIM/100/IMG_0001.JPG", "DCIM/100/IMG_0002.JPG"])
+        source.query = source.query.ordered(.oldestFirst)
+        // The photo without a date stays last.
+        #expect(source.assets.map(\.id) == ["DCIM/100/IMG_0001.JPG", "DCIM/100/IMG_0003.JPG", "DCIM/100/IMG_0002.JPG"])
+    }
+
     @Test func photosOfTheSameSecondKeepOneOrder() {
         let files = (0 ..< 6).map { CameraFile(id: "DCIM/100/IMG_000\($0).JPG", creationDate: date(0)) }
         #expect(CameraListing(files: files).assets.map(\.id) == CameraListing(files: files.reversed()).assets.map(\.id))
