@@ -18,6 +18,15 @@ detail in `docs/FEATURES.md`.
 - See a photo's author and copyright in the Info panel.
 - Choose in Settings whether the newest photos show at the top or at the bottom of the grid, as in
   Photos; at the bottom, libraries open on the latest photos.
+- Browse the photos of every library by keyword from Keywords in the sidebar, the keywords shown
+  as a hierarchy; a keyword lists the photos given it or a keyword inside it.
+- File a keyword inside another by dragging it in the sidebar, or back to the top level: the
+  photos given it take its new parents as plain keywords, which Photos and other apps see too.
+- Give keywords as tokens in the Info panel and the editor's Info tab: completions show where each
+  keyword sits, each token has a menu to remove it, and giving a keyword gives its parents.
+- Tick keywords in their hierarchy from the tag button next to the field, and add a new keyword
+  inside the one selected.
+- A keyword typed in Qaama can no longer hold “|”, kept for the hierarchy.
 
 ### Editor
 - Photos fly between the grid and the editor when one is opened or closed.
@@ -27,6 +36,9 @@ detail in `docs/FEATURES.md`.
 ### Export
 - Write an author and a copyright into exported and shared photos, with a switch to turn them off.
 - Labels of export options that are turned off are grayed out.
+
+### Import
+- Keywords given at import bring their parents in the hierarchy.
 
 ### Fixes
 - Selecting photos with a rectangle no longer misses photos after the grid scrolled.
