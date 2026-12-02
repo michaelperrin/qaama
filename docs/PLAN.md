@@ -3247,6 +3247,21 @@ Interface
         enfant (envelopper le composant dans un élément de la page) ; `pkill -f "astro
         preview"` ne trouve pas le processus, lancé comme `astro.mjs preview` : un aperçu
         est resté ouvert toute une séance.
+- [x] **Journal des modifications** (02/12/2026) : `CHANGELOG.md`, en anglais, jour par jour
+      depuis le 29/10/2026, repris des commits et rangé par rubrique (Library, Editor, Export,
+      Import, App, Fixes). La règle est dans `AGENTS.md` : on le met à jour avec ce
+      qu'on livre. Le site web en est exclu (Michaël : « je pense qu'on peut exclure les
+      changements liés au site Web ») : le journal ne parle que de l'application.
+      - Directions de Michaël : « à terme, je pense qu'on fera par numéro de version, mais pour
+        le moment par jour, c'est très bien » ; « le changelog est fonctionnel et non
+        technique » : il ne faut pas hésiter à regrouper plusieurs commits en une entrée, ni à
+        découper un commit en plusieurs lignes. Le classement par rubrique venait de l'agent ;
+        Michaël l'a approuvé.
+      - Effet : la première version reprenait presque mot pour mot les sujets des commits. On l'a
+        réécrite du point de vue de l'utilisateur : le travail sans effet visible (refonte,
+        tests, plan, benchmark) est retiré, et une accélération ou une correction est décrite
+        par ce que l'utilisateur constate (« des centaines de photos notées en une fraction de
+        seconde » plutôt que « écrire les décisions d'une sélection d'un coup »).
 - [x] **Rouvrir là où on était** (30/11/2026). Question de Michaël : « Tu penses que ça
       vaudrait le coup de faire en sorte que quand on quitte / rouvre l'appli on se retrouve
       au même endroit (même album ou même dossier) ? » Trois niveaux proposés, son arbitrage :

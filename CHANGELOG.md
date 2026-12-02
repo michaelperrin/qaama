@@ -1,0 +1,269 @@
+# Changelog
+
+What changed in Qaama for its users, day by day. Newest first. Each feature is described in more
+detail in `docs/FEATURES.md`.
+
+## 2026-12-02
+
+### Library
+- Browse every library by year and month from the sidebar.
+- Move albums and folders by dragging them in the sidebar.
+- Filter the sidebar's albums by name.
+- Collapse the sidebar's sections from their headers.
+- Add a folder from the sidebar's Folders section.
+- The library toolbar is regrouped: Go to Month next to Back, Sort next to Filter.
+- Copy a photo's location and paste it onto other photos.
+- See a photo's author and copyright in the Info panel.
+
+### Editor
+- Photos fly between the grid and the editor when one is opened or closed.
+- The editor's bottom bar is gone: its controls moved to the Info tab and the toolbar.
+- Sliders move more smoothly in the adjustments inspector.
+
+### Export
+- Write an author and a copyright into exported and shared photos, with a switch to turn them off.
+- Labels of export options that are turned off are grayed out.
+
+### Fixes
+- Selecting photos with a rectangle no longer misses photos after the grid scrolled.
+
+## 2026-12-01
+
+### Library
+- Rating, flagging, tagging, redating or relocating hundreds of photos at once takes a fraction of
+  a second instead of several seconds, in Photos libraries and folders alike.
+- Rating or flagging an edited photo no longer renders its thumbnail again.
+- The library window stays responsive in large libraries and while a folder is being scanned.
+
+### Editor
+- Sliders follow the pointer more closely; the color mixer and color masks react instantly.
+- Retouches fill several times faster.
+- Dehaze renders faster and uses far less memory.
+
+### Fixes
+- A rating, flag or edit saved while a folder is being scanned is no longer lost, nor are two
+  changes made close together.
+- A rating, flag or keyword set in the editor can still be undone after moving to another photo.
+- Changes made with VoiceOver or the keyboard on a slider are saved and undoable.
+- A step that failed or was refused (a deletion declined in Photos' alert) no longer leaves an
+  inert Redo behind.
+- Masks always match the photo after straightening, rotating or flipping it.
+- Pasting adjustments or rotating from the grid skips a photo that can't be read instead of
+  failing the whole batch.
+- The export preview always shows the photo and the look that were asked for.
+- Moving a noise reduction slider no longer fills memory.
+
+## 2026-11-30
+
+### App
+- A new app icon.
+- Qaama opens on the library it was left on, with the grid scrolled where it was and the sidebar
+  as it was left.
+- Each library keeps its place in the grid while the window is open.
+- Go back and forward among the libraries the window showed, devices included.
+
+### Library
+- Drag photos from the grid to other apps and to the Finder.
+- Share photos.
+
+### Editor
+- Edits apply as they are made, without Save or Close, and the last ones are saved on quit.
+- Drag the open photo out of the editor.
+- Pan a zoomed photo with two fingers, within its edges.
+- Show clipped blacks and whites from the histogram, or from View › Show Clipping.
+- No more timings shown on screen.
+
+### Export
+- Export unmodified originals.
+
+## 2026-11-26
+
+### Editor
+- The editor responds faster on large photos: it works on a half-size copy while the screen
+  doesn't need more pixels.
+
+## 2026-11-25
+
+### Editor
+- Texture and clarity adjustments.
+
+## 2026-11-22
+
+### Editor
+- Crop ratio presets.
+- Rotate and flip commands.
+
+### Library
+- Photos deleted from the Photos library go to a Recently Deleted of Qaama's own, from which they
+  can be restored or deleted for good.
+
+## 2026-11-20
+
+### Import
+- Import the videos of a card or a camera along with its photos.
+- Copy imports to a second folder as a backup.
+- File imports by date in more ways.
+- Add keywords to photos as they are imported.
+- Save the import sheet's settings as presets.
+- Open a card in Qaama when it is plugged in.
+- Select All in a device's toolbar, and the filter of already imported photos shown as an eye.
+
+### Library
+- Select photos in the grid by dragging a rectangle.
+
+### App
+- Choose the app's appearance (light, dark or system) in Settings; maps follow it.
+
+## 2026-11-19
+
+### Import
+- Import photos from a card or a camera.
+- See the last imports by date, and hide the photos already imported.
+
+### Library
+- Filter photos from a panel of checkboxes, and save filters as presets.
+- Rate and flag photos from their context menus.
+
+### Editor
+- Noise reduction on luminance and color, applied as the photo is decoded.
+
+## 2026-11-18
+
+### Library
+- Assign, remove and revert the place where photos were taken, with a pin to turn location editing
+  on and off.
+- Move the grid's selection with the arrow keys, holding a key to keep moving.
+
+### App
+- Each step in Edit › Undo and Redo is named after what it changed.
+
+## 2026-11-17
+
+### Library
+- Delete and duplicate photos.
+- Remove a photo from an album, from the editor too.
+- See a photo's albums in the Info panel.
+- A secondary click selects the photo it lands on.
+
+## 2026-11-16
+
+### Editor
+- Apply LUTs, previewed from the menu before one is chosen.
+
+### App
+- The inspector is the system's, with toggles that show their state.
+- A neutral gray accent, and a ring around selected photos.
+
+## 2026-11-13
+
+### Library
+- See the photos of a Photos library or a folder on a map, with satellite imagery.
+- See the photos of every library on one map.
+- The Info panel's map names the place.
+- Search albums by name when adding photos to one.
+
+### Fixes
+- The grid no longer crashes when a listing spread over several months shrinks.
+
+## 2026-11-12
+
+### Editor
+- A tighter adjustments inspector: sliders, group switches and color mixer.
+
+### Library
+- Show folder photos in the Finder.
+
+## 2026-11-11
+
+### Editor
+- The vignette gets a switch and five settings.
+
+## 2026-11-10
+
+### Editor
+- A retouch tool that paints objects out of a photo.
+
+### Library
+- Browse the grid by month.
+
+### Export
+- Selected photos are exported in the order of the grid.
+
+## 2026-11-09
+
+### Editor
+- A zoom slider, and View menu commands for the canvas.
+
+## 2026-11-08
+
+### Library
+- Zoom the grid in and out.
+- Show thumbnails square or whole, from a toolbar button.
+
+## 2026-11-07
+
+### Library
+- Manage Photos albums: create and delete them, drag photos to them, add and remove photos.
+
+## 2026-11-06
+
+### Library
+- Show only RAW photos, or JPEG twins, in the Photos library; search it by name and keyword.
+- An Info panel next to the grid, with a map of geotagged photos.
+- Rate, flag and tag photos from the grid's Info panel and the Image menu.
+- Adjust Date & Time to correct capture dates, carried into exports.
+
+## 2026-11-05
+
+### Editor
+- Inspector tabs, and moving from one photo to the next in the editor.
+- RAW photos show a draft first, and the next photos are read ahead.
+- A Back button in the editor's toolbar.
+
+## 2026-11-01
+
+### Editor
+- Brush painting follows the mouse.
+
+## 2026-10-30
+
+### Library
+- Sort, filter and search the grid.
+- Photos albums and their folders, and the subfolders of a folder, in the sidebar.
+- RAW and JPEG twins in a folder shown as one photo; RAW badges on thumbnails.
+- Folders update by themselves when their files change.
+- Select several photos in the grid.
+- Thumbnails of the Photos library load ahead of scrolling.
+
+### Editor
+- A histogram and an EXIF info panel.
+- White balance, highlights, shadows, vibrance and black point.
+- Compare with the original.
+- Crop and straighten.
+- Sharpness, noise reduction and vignette.
+- Tone curves with a graphical editor.
+- Black and white conversion and film grain.
+- A color mixer: hue, saturation and luminance per color range.
+- Dehaze.
+- Adjustment presets.
+- Copy and paste adjustments, from the editor and the grid (Image › Adjustments).
+- Every change is undoable.
+- Masked adjustment layers: subject, background, people, sky and scene masks found automatically,
+  brush masks, and gradient masks edited on the canvas.
+
+### Export
+- Export one photo or the grid's selection (File › Export…), from a window with tabs, a large
+  preview and a filmstrip.
+- A solid color frame.
+- Text and picture watermarks.
+- Naming, overwrite and metadata options.
+- Export presets.
+
+## 2026-10-29
+
+### First version
+- Browse the Photos library, with its star ratings.
+- Add folders as libraries, kept across launches.
+- An editor that never touches the original: edits are saved beside the photo.
+- Thumbnails show the edits.
+- Rate, flag and tag photos, in the grid and the editor.

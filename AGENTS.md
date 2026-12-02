@@ -20,6 +20,12 @@ anyone, human or agent, contributing code. The roadmap lives in `docs/PLAN.md`.
   (French) when a step is done or a lesson is learned.
 - **Feature list.** Every user-visible feature goes into `docs/FEATURES.md` (English, by area and
   sub-area, dated) in the same change that ships it. It is the source for a future website.
+- **Changelog.** `CHANGELOG.md` (English) tells what changed for the user, by day for now (by
+  version once there are releases), newest first, under areas (Library, Editor, Export, Import,
+  App, Fixes). It is functional, not technical: one entry may gather several commits or one
+  commit give several entries, and what doesn't change the app (refactoring, tests, plans, the
+  website) stays out, while a speed-up or a fix is told as what the user notices. Update it in
+  the same change that ships what it tells.
 - **Commits.** Only when the maintainer asks. English, imperative subject, body with bullet
   points, attribution trailers as configured.
 
