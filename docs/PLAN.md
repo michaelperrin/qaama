@@ -3282,6 +3282,30 @@ Interface
         section, section non repliable) ; Michaël a retenu la ligne « Add Folder… » en fin de
         section. Le bouton quitte la barre d'outils ; File › Add Folder…, qui manquait, est
         ajouté. Le clic sur la ligne reste à vérifier à l'écran.
+- [x] **Filtre des albums dans la barre latérale** (2/12/2026). Michaël : « Tu penses pouvoir
+      mettre une petite case de recherche pour filtrer sur le nom des albums dans la sidebar ? ».
+      Un champ de recherche système (`SearchField`, petit, sans prendre le clavier) en première
+      ligne sous « Albums » ouvert : il dit ce qu'il filtre, et reste hors du `ForEach` des
+      albums pour ne pas décaler l'index d'un album déposé entre deux lignes. L'arborescence est
+      réduite par `PhotosAlbumSearch.tree(_:filteredBy:)` (même règle que la recherche Add to
+      Album : chaque mot dans le titre ou un dossier parent, sans casse ni accents), dossiers
+      vides retirés. Les dossiers trouvés s'affichent ouverts sans entrer dans les dépliages
+      retenus (`SidebarExpansion`) ; l'ouverture vers la sélection se calcule sur l'arborescence
+      complète, si bien qu'un album cliqué pendant le filtre est à sa place une fois le champ
+      vidé. Retour ouvre le premier album trouvé. Le bouton d'effacement passe désormais aussi
+      par l'action du champ.
+      - Michaël : « Je tape quelques caractères dans la case de recherche, puis je les efface un
+        à un, quand il reste zéro caractère, l'appli plante. » Assertion de SwiftUI
+        (`ViewListTree.visitItem`, appelée par `NSOutlineView` pendant `collapseItem`) : vider le
+        champ refermait d'un coup tous les dossiers ouverts par le filtre. Leçon de sonde
+        (macOS 27.2) : la liste de barre latérale plante quand une même mise à jour referme une
+        dizaine de dossiers (cinq passent), avec ou sans changement de leur contenu ; un seul,
+        même hors écran ou avec ses sous-dossiers, passe. Correctif : les lignes filtrées ont
+        leurs propres identifiants (`SidebarItem.filteredID`), si bien que SwiftUI retire les
+        lignes du filtre et remet l'arborescence, sans rien refermer ; la sonde, qui plantait
+        à tous les coups avec les identifiants des albums, passe. Pendant le filtre, un album ne
+        se dépose plus entre deux lignes (l'index serait celui des albums trouvés, pas celui du
+        dossier), seulement sur un dossier.
 - [x] **Sort et Filter dans une même capsule** (2/12/2026). Michaël : « C'est possible tu
       penses de mettre ces deux boutons de la toolbar au sein du même groupe ? ». Leçon de
       sonde (macOS 27.2) : un `Menu` qui montre son indicateur garde sa propre capsule et

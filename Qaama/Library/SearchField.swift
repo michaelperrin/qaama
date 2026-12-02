@@ -33,6 +33,9 @@ struct SearchField: NSViewRepresentable {
         field.controlSize = controlSize
         field.placeholderString = prompt
         field.delegate = context.coordinator
+        // The Clear button empties the field without a change of text to tell: its action does.
+        field.target = context.coordinator
+        field.action = #selector(Coordinator.searched(_:))
         return field
     }
 
@@ -51,6 +54,12 @@ struct SearchField: NSViewRepresentable {
 
         init(_ parent: SearchField) {
             self.parent = parent
+        }
+
+        @objc func searched(_ field: NSSearchField) {
+            if parent.text != field.stringValue {
+                parent.text = field.stringValue
+            }
         }
 
         func controlTextDidChange(_ notification: Notification) {

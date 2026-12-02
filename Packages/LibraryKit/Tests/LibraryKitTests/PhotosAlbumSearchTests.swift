@@ -140,4 +140,39 @@ struct PhotosAlbumSearchTests {
         // An album is no place for an album; a library without folders offers none.
         #expect(PhotosAlbumFolderChoice.all(in: [Self.album("Loose")]).isEmpty)
     }
+
+    /// The titles of a hierarchy as the sidebar lists them, a folder's followed by its own in brackets.
+    private static func outline(_ nodes: [PhotosAlbumNode]) -> String {
+        nodes.map { node in
+            switch node {
+            case let .album(album): album.title
+            case let .folder(_, title, children): "\(title) [\(outline(children))]"
+            }
+        }.joined(separator: ", ")
+    }
+
+    private func filtered(_ query: String) -> String {
+        Self.outline(PhotosAlbumSearch.tree(Self.tree, filteredBy: query))
+    }
+
+    @Test func filteringKeepsTheAlbumsFoundInTheirFoldersAndOrder() {
+        #expect(filtered("") == Self.outline(Self.tree))
+        #expect(filtered("  ") == Self.outline(Self.tree))
+        #expect(filtered("japon") == "Voyages [Asie [Japon 2024], Retour du Japon], Japonaiseries")
+        #expect(filtered("NOEL") == "Famille [Noël 2024]")
+        #expect(filtered("zzz").isEmpty)
+    }
+
+    @Test func filteringByAFolderNameKeepsEverythingInIt() {
+        #expect(filtered("asie") == "Voyages [Asie [Japon 2024, Viêt Nam]]")
+        #expect(filtered("voyages jap") == "Voyages [Asie [Japon 2024], Retour du Japon]")
+        // A word can't straddle a folder and the title.
+        #expect(filtered("asiejapon").isEmpty)
+    }
+
+    @Test func filteringLeavesNoEmptyFolder() {
+        let tree = [Self.folder("Empty", []), Self.folder("Travels", [Self.folder("2024", []), Self.album("Rome")])]
+        #expect(Self.outline(PhotosAlbumSearch.tree(tree, filteredBy: "o")) == "Travels [Rome]")
+        #expect(PhotosAlbumSearch.folderIDs(in: Self.tree) == ["folder-Voyages", "folder-Asie", "folder-Famille"])
+    }
 }

@@ -124,6 +124,43 @@ public nonisolated extension PhotosAlbumSearch.Match {
     }
 }
 
+public nonisolated extension PhotosAlbumSearch {
+    /// The hierarchy cut down to the albums answering `query`, in the folders they are in and in
+    /// their order there: what the sidebar shows while its albums are filtered. An album answers as
+    /// in `matches(for:)`, every word in its title or in a folder it is in, so a folder's name
+    /// keeps everything in it. Folders left with nothing go; the whole tree when nothing is typed.
+    static func tree(_ tree: [PhotosAlbumNode], filteredBy query: String) -> [PhotosAlbumNode] {
+        let words = SearchText.words(in: query)
+        guard !words.isEmpty else { return tree }
+        func filter(_ nodes: [PhotosAlbumNode], in folders: String) -> [PhotosAlbumNode] {
+            nodes.compactMap { node in
+                switch node {
+                case let .album(album):
+                    let path = folders + SearchText.fold(album.title)
+                    return words.allSatisfy(path.contains) ? node : nil
+                case let .folder(id, title, children):
+                    let kept = filter(children, in: folders + SearchText.fold(title) + "\n")
+                    return kept.isEmpty ? nil : .folder(id: id, title: title, children: kept)
+                }
+            }
+        }
+        return filter(tree, in: "")
+    }
+
+    /// The folders of a hierarchy, at any depth: the ones the sidebar opens while it is filtered.
+    static func folderIDs(in tree: [PhotosAlbumNode]) -> Set<String> {
+        var ids: Set<String> = []
+        func collect(_ nodes: [PhotosAlbumNode]) {
+            for case let .folder(id, _, children) in nodes {
+                ids.insert(id)
+                collect(children)
+            }
+        }
+        collect(tree)
+        return ids
+    }
+}
+
 /// A folder of albums a new album can be made in, with the folders it is in itself.
 public nonisolated struct PhotosAlbumFolderChoice: Hashable, Sendable, Identifiable {
     public let id: String

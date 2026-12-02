@@ -182,6 +182,10 @@ site/             The website: a standalone Astro project (its own package.json)
   and the lazy grid then keeps the old cells on screen without ever installing the new ones (seen
   with a probe: the rows are built, neither `==` nor `body` of their cells is called). Scroll to a
   row through `DateTimeline.rowID(_:)`.
+- The sidebar's `List` crashes (an assertion in `ViewListTree.visitItem`) when one update closes
+  about ten of its disclosure rows or more. Rows that only show for a while, such as the albums
+  found by the sidebar's filter, take identifiers of their own (`SidebarItem.filteredID`): they
+  are then removed and inserted, never closed.
 - Every row of a `ForEach` in a lazy container is exactly one view. A row made of an `if` without
   `else` is zero or one view: the container can't tell where a row is without building every row
   above it, and does so at each update (measured with 74,000 photos: 3.6 s to toggle the sidebar,

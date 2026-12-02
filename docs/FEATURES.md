@@ -270,6 +270,12 @@ can feed a website one day. Dates are when the feature landed.
     for them, the order they are moved into (2026-12-02). A closed folder held
     over opens after a moment, as in the Finder, to reach the folders inside it; the wait is the
     system's spring-loading setting, and nothing opens when that is off.
+  - Filter Albums, a search field at the top of the sidebar's open Albums row, cuts the albums
+    down to the ones whose name, or the name of a folder they are in, holds what is typed
+    (without case or accents, every word counting), each in its folders, which open for the
+    time of the search; Return opens the first one found. Clearing the field puts the folders
+    back as they were, with the album chosen in its place (2026-12-02). While the albums are
+    filtered, an album is moved by dropping it onto a folder, not between two rows.
   - Add photos to an album by dragging them from the grid onto the album in the sidebar, or with
     Add to Album in the thumbnails' context menu and in the Image menu, which lists the albums
     in their folders and starts with New Album… to make one from the selection.
