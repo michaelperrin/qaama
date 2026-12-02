@@ -9,6 +9,7 @@ detail in `docs/FEATURES.md`.
 - Browse every library by year and month from the sidebar.
 - Move albums and folders by dragging them in the sidebar.
 - Filter the sidebar's albums by name.
+- Add to Album › Search… lists the albums in their folders, which open and close as in the sidebar; a click selects an album, Add confirms.
 - Collapse the sidebar's sections from their headers.
 - Add a folder from the sidebar's Folders section.
 - The library toolbar is regrouped: Go to Month next to Back, Sort next to Filter.

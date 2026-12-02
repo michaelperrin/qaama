@@ -296,6 +296,11 @@ can feed a website one day. Dates are when the feature landed.
     the photos to it, the arrow keys or a click choose another (2026-11-12). The search sheet
     can be resized to show long names in full, and opens again at the size it was given
     (2026-11-13).
+    Its list shows the albums in their folders, which open and close as in the sidebar (their
+    chevron, Return, or the left and right arrows while nothing is typed); a click highlights an
+    album and Add files the photos in it, a double click adds at once; typing cuts it down to the
+    albums found, their folders open, and clearing the field puts the folders back as they were
+    (2026-12-02).
   - Add to “<album>” (⌃⌘A) sends photos to the album last used, remembered between sessions.
   - Remove from Album, in an album, for the selected photos; they stay in the library. Also for
     the photo open in the editor, from the Image menu or a secondary click on it: the editor

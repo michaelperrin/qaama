@@ -9,9 +9,12 @@ struct AlbumSearchRequest: Identifiable {
     let model: PhotosAlbumPickerModel
 }
 
-/// The Add to Album search: a field for part of an album's name and, below it, the albums it finds
-/// in every folder. Return files the photos in the highlighted album, the arrow keys move the
-/// highlight, a click on an album chooses it.
+/// The Add to Album search: a field for part of an album's name and, below it, the albums in their
+/// folders, which open as in the sidebar; typing cuts the list down to the albums it finds, their
+/// folders open. Return files the photos in the highlighted album (or opens the highlighted
+/// folder), the arrow keys move the highlight, and while nothing is typed the left and right arrows
+/// close and open folders. A click highlights a row and Add files the photos, as in a dialog;
+/// a double click on an album adds at once, on a folder opens it, as does its chevron.
 ///
 /// The keyboard stays in the field the whole time, as in a menu being typed in: the list is drawn
 /// by hand so its highlight can follow the arrow keys without taking the focus.
@@ -39,7 +42,8 @@ struct AlbumSearchView: View {
                     .keyboardShortcut(.cancelAction)
                 Button("Add", action: pickHighlighted)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(model.highlightedID == nil)
+                    // Off on a folder: Return then reaches the field, which opens it.
+                    .disabled(model.highlighted == nil)
             }
         }
         .padding(20)
@@ -53,16 +57,23 @@ struct AlbumSearchView: View {
     }
 
     private var field: some View {
-        SearchField(text: $model.query, prompt: "Album or folder name", onMove: { model.moveHighlight(by: $0) }, onSubmit: pickHighlighted)
+        SearchField(text: $model.query, prompt: "Album or folder name", onMove: { model.moveHighlight(by: $0) },
+                    onMoveSideways: moveSideways, onSubmit: pickHighlighted)
     }
 
     private var results: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    ForEach(model.matches) { match in
-                        AlbumSearchRow(match: match, isHighlighted: match.id == model.highlightedID) { onPick(match.album) }
-                            .id(match.id)
+                    ForEach(model.rows) { row in
+                        AlbumSearchRow(row: row, isHighlighted: row.id == model.highlightedID,
+                                       select: { model.highlight(row.id) },
+                                       activate: {
+                                           model.highlight(row.id)
+                                           pickHighlighted()
+                                       },
+                                       toggle: { model.toggle(row.id) })
+                            .id(row.id)
                     }
                 }
                 .padding(4)
@@ -76,7 +87,7 @@ struct AlbumSearchView: View {
         // Takes whatever height the sheet has beyond the field and the buttons.
         .frame(maxHeight: .infinity)
         .overlay {
-            if model.matches.isEmpty {
+            if model.rows.isEmpty {
                 Text(model.albumCount == 0 ? "No Albums" : "No Albums Found")
                     .foregroundStyle(.secondary)
             }
@@ -86,9 +97,21 @@ struct AlbumSearchView: View {
     }
 
     private func pickHighlighted() {
-        if let album = model.highlighted {
+        if let album = model.activateHighlighted() {
             onPick(album)
         }
+    }
+
+    /// The left and right arrows walk the folders while nothing is typed; in a search they move
+    /// the insertion point, and every folder is open anyway.
+    private func moveSideways(_ direction: Int) -> Bool {
+        guard model.query.isEmpty else { return false }
+        if direction < 0 {
+            model.collapseHighlighted()
+        } else {
+            model.expandHighlighted()
+        }
+        return true
     }
 }
 
@@ -112,86 +135,86 @@ private enum AlbumSearchSize {
     }
 }
 
-/// One album found: its title and, dimmed, the folders it is in, each with the symbol it has in
-/// the sidebar. Chosen by a click.
+/// One row of the hierarchy, indented by its depth: an album or a folder with its disclosure. A click
+/// highlights it, a double click adds to the album or opens the folder, as Return does.
 private struct AlbumSearchRow: View {
     static let height: CGFloat = 26
+    /// The indentation of a level, as in the sidebar.
+    private static let indent: CGFloat = 16
 
-    let match: PhotosAlbumSearch.Match
+    let row: PhotosAlbumPickerModel.Row
     let isHighlighted: Bool
-    let pick: () -> Void
+    let select: () -> Void
+    let activate: () -> Void
+    let toggle: () -> Void
 
     var body: some View {
-        Button(action: pick) {
+        HStack(spacing: 2) {
+            disclosure
             HStack(spacing: 6) {
-                Image(systemName: "rectangle.stack")
+                Image(systemName: isFolder ? "folder" : "rectangle.stack")
                     .foregroundStyle(dimmed)
                     // Symbols differ in width: the titles stay aligned.
                     .frame(width: 20)
-                TitleAndDetailLayout(spacing: 12, maxDetailWidth: 170) {
-                    Text(match.album.title)
-                        .lineLimit(1)
-                        // Long titles often differ by their end (a year): keep both ends.
-                        .truncationMode(.middle)
-                    if !match.folders.isEmpty {
-                        HStack(spacing: 4) {
-                            Image(systemName: "folder")
-                                .imageScale(.small)
-                            Text(match.folders.joined(separator: " › "))
-                                .lineLimit(1)
-                                .truncationMode(.head)
-                        }
-                        .font(.callout)
-                        .foregroundStyle(dimmed)
-                    }
-                }
+                Text(row.title)
+                    .lineLimit(1)
+                    // Long titles often differ by their end (a year): keep both ends.
+                    .truncationMode(.middle)
             }
-            .padding(.horizontal, 8)
-            .frame(height: Self.height)
-            // The colors of a selected row in a list that has the keyboard, as the system draws it.
-            .foregroundStyle(isHighlighted ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : AnyShapeStyle(.primary))
-            .background(isHighlighted ? AnyShapeStyle(Color(nsColor: .selectedContentBackgroundColor)) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 5))
-            .contentShape(.rect)
+            Spacer(minLength: 0)
         }
-        .buttonStyle(.plain)
+        .padding(.leading, 4 + CGFloat(row.depth) * Self.indent)
+        .padding(.trailing, 8)
+        .frame(height: Self.height)
+        // The colors of a selected row in a list that has the keyboard, as the system draws it.
+        .foregroundStyle(isHighlighted ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor)) : AnyShapeStyle(.primary))
+        .background(isHighlighted ? AnyShapeStyle(Color(nsColor: .selectedContentBackgroundColor)) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 5))
+        .contentShape(.rect)
+        // Gestures, not a button: a view that takes no focus leaves the keyboard in the field. The
+        // first click of a double click highlights at once, without waiting to tell them apart.
+        .onTapGesture(perform: select)
+        .simultaneousGesture(TapGesture(count: 2).onEnded(activate))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(.default, activate)
         // The whole of what may be truncated.
-        .help((match.folders + [match.album.title]).joined(separator: " › "))
+        .help((row.folders + [row.title]).joined(separator: " › "))
         .accessibilityAddTraits(isHighlighted ? .isSelected : [])
+        .accessibilityValue(accessibilityState)
+    }
+
+    /// The chevron of a folder that holds something, turned down when open; room for it otherwise,
+    /// so that titles of a level stay aligned.
+    private var disclosure: some View {
+        ZStack {
+            if case let .folder(_, isExpanded, isEmpty) = row.kind, !isEmpty {
+                Button(isExpanded ? "Collapse" : "Expand", systemImage: "chevron.right", action: toggle)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.plain)
+                    .font(.caption.weight(.semibold))
+                    .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                    .foregroundStyle(dimmed)
+                    .frame(width: 14, height: Self.height)
+                    .contentShape(.rect)
+            }
+        }
+        .frame(width: 14)
+    }
+
+    private var isFolder: Bool {
+        if case .folder = row.kind {
+            return true
+        }
+        return false
+    }
+
+    private var accessibilityState: String {
+        guard case let .folder(_, isExpanded, isEmpty) = row.kind, !isEmpty else { return "" }
+        return isExpanded ? "Expanded" : "Collapsed"
     }
 
     /// The color of what comes second to the title, on the highlight or off it.
     private var dimmed: AnyShapeStyle {
         isHighlighted ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor).opacity(0.8)) : AnyShapeStyle(.secondary)
-    }
-}
-
-/// A title at the leading edge and a detail at the trailing edge of one line, for single-line
-/// texts. The detail gets the width it asks for up to `maxDetailWidth`, the title the rest, and
-/// what the title doesn't use goes back to the detail: nothing is truncated while the row has room,
-/// and a long title can't squeeze the detail out. A `frame(maxWidth:)` on the detail would take
-/// that width even when the detail is short, truncating titles next to empty space.
-private struct TitleAndDetailLayout: Layout {
-    let spacing: CGFloat
-    let maxDetailWidth: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
-        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
-        let ideal = sizes.map(\.width).reduce(0, +) + spacing * CGFloat(max(subviews.count - 1, 0))
-        return CGSize(width: proposal.width ?? ideal, height: sizes.map(\.height).max() ?? 0)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
-        guard let title = subviews.first else { return }
-        var titleWidth = min(title.sizeThatFits(.unspecified).width, bounds.width)
-        if subviews.count > 1 {
-            let detail = subviews[1]
-            let available = max(bounds.width - spacing, 0)
-            let detailIdeal = detail.sizeThatFits(.unspecified).width
-            titleWidth = min(titleWidth, max(available - min(detailIdeal, maxDetailWidth), 0))
-            detail.place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing,
-                         proposal: ProposedViewSize(width: min(detailIdeal, available - titleWidth), height: bounds.height))
-        }
-        title.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(width: titleWidth, height: bounds.height))
     }
 }
 

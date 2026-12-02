@@ -92,28 +92,85 @@ struct PhotosAlbumSearchTests {
         #expect(PhotosAlbumSearch(tree: Self.tree, excluding: "album-Japon 2024").count == 7)
     }
 
+    /// The rows of a picker, indented by depth, an open folder marked with "v", a closed one with ">".
     @MainActor
-    @Test func pickerHighlightsTheBestMatchAndFollowsTheArrowKeys() {
+    private func shown(_ model: PhotosAlbumPickerModel) -> [String] {
+        model.rows.map { row in
+            let indent = String(repeating: "  ", count: row.depth)
+            switch row.kind {
+            case .album: return indent + row.title
+            case let .folder(_, isExpanded, _): return indent + (isExpanded ? "v " : "> ") + row.title
+            }
+        }
+    }
+
+    @MainActor
+    @Test func pickerShowsTheHierarchyWithItsFoldersClosed() {
         let model = PhotosAlbumPickerModel(tree: Self.tree)
         #expect(model.albumCount == 8)
-        #expect(model.highlighted?.title == "À trier")
+        #expect(shown(model) == ["> Voyages", "> Famille", "Japonaiseries", "À trier"])
+        #expect(model.highlightedID == "folder-Voyages")
+        #expect(model.highlighted == nil, "a folder is no album to add to")
+
+        // Return on a folder opens it, the right arrow goes into it, then opens the next.
+        #expect(model.activateHighlighted() == nil)
+        #expect(shown(model) == ["v Voyages", "  > Asie", "  Islande", "  Retour du Japon", "> Famille", "Japonaiseries", "À trier"])
+        model.expandHighlighted()
+        #expect(model.highlightedID == "folder-Asie")
+        model.expandHighlighted()
+        model.moveHighlight(by: 1)
+        #expect(model.highlighted?.title == "Japon 2024")
+        #expect(model.activateHighlighted()?.title == "Japon 2024")
+
+        // The left arrow goes up to the folder, then closes it.
+        model.collapseHighlighted()
+        #expect(model.highlightedID == "folder-Asie")
+        model.collapseHighlighted()
+        #expect(shown(model) == ["v Voyages", "  > Asie", "  Islande", "  Retour du Japon", "> Famille", "Japonaiseries", "À trier"])
+
+        // Closing a folder from its disclosure, the highlight inside, highlights the folder.
+        model.moveHighlight(by: 2)
+        #expect(model.highlighted?.title == "Retour du Japon")
+        model.toggle("folder-Voyages")
+        #expect(model.highlightedID == "folder-Voyages")
+        model.moveHighlight(by: -1)
+        #expect(model.highlightedID == "folder-Voyages", "stops at the top")
+
+        // A click highlights a row shown, never one hidden in a closed folder.
+        model.highlight("album-Japonaiseries")
+        #expect(model.highlighted?.title == "Japonaiseries")
+        model.highlight("album-Islande")
+        #expect(model.highlighted?.title == "Japonaiseries")
+        model.highlight("folder-Voyages")
+        model.moveHighlight(by: 10)
+        #expect(model.highlighted?.title == "À trier", "stops at the bottom")
+    }
+
+    @MainActor
+    @Test func pickerSearchOpensTheFoldersFoundAndHighlightsTheBestMatch() {
+        let model = PhotosAlbumPickerModel(tree: Self.tree)
+        model.toggle("folder-Famille")
 
         model.query = "jap"
-        #expect(model.matches.map(\.album.title) == ["Japon 2024", "Japonaiseries", "Retour du Japon", "Bajapur"])
+        #expect(shown(model) == ["v Voyages", "  v Asie", "    Japon 2024", "  Retour du Japon", "v Famille", "  Bajapur", "Japonaiseries"])
         #expect(model.highlighted?.title == "Japon 2024")
-        model.moveHighlight(by: -1)
-        #expect(model.highlighted?.title == "Japon 2024", "stops at the top")
-        model.moveHighlight(by: 1)
         model.moveHighlight(by: 1)
         #expect(model.highlighted?.title == "Retour du Japon")
-        model.moveHighlight(by: 5)
-        #expect(model.highlighted?.title == "Bajapur", "stops at the bottom")
 
         // Typing more starts again from the best match.
+        model.query = "japonai"
+        #expect(shown(model) == ["Japonaiseries"])
         model.query = "japo"
         #expect(model.highlighted?.title == "Japon 2024")
+
+        // Clearing puts the folders back as they were, and opens the highlighted album's.
+        model.query = ""
+        #expect(shown(model) == ["v Voyages", "  v Asie", "    Japon 2024", "    Viêt Nam", "  Islande", "  Retour du Japon",
+                                 "v Famille", "  Noël 2024", "  Bajapur", "Japonaiseries", "À trier"])
+        #expect(model.highlighted?.title == "Japon 2024")
+
         model.query = "zzz"
-        #expect(model.matches.isEmpty)
+        #expect(model.rows.isEmpty)
         #expect(model.highlighted == nil)
         model.moveHighlight(by: 1)
         #expect(model.highlighted == nil)
@@ -123,8 +180,10 @@ struct PhotosAlbumSearchTests {
     @Test func pickerLeavesTheAlbumOnScreenOut() {
         let model = PhotosAlbumPickerModel(tree: Self.tree, excluding: "album-Islande")
         #expect(model.albumCount == 7)
+        model.toggle("folder-Voyages")
+        #expect(!model.rows.contains { $0.id == "album-Islande" })
         model.query = "islande"
-        #expect(model.matches.isEmpty)
+        #expect(model.rows.isEmpty)
     }
 
     @Test func theFoldersANewAlbumCanGoInComeInTheSidebarsOrderWithTheirDepth() {

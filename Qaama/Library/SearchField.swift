@@ -19,6 +19,9 @@ struct SearchField: NSViewRepresentable {
     var takesKeyboard = true
     /// The up (-1) and down (1) arrow keys, which a single line has no use for.
     var onMove: (Int) -> Void = { _ in }
+    /// The left (-1) and right (1) arrow keys, before they move the insertion point: true when
+    /// they were used, as an outline of results uses them while nothing is typed.
+    var onMoveSideways: (Int) -> Bool = { _ in false }
     /// The Return key.
     var onSubmit: () -> Void = {}
 
@@ -74,6 +77,10 @@ struct SearchField: NSViewRepresentable {
                 parent.onMove(1)
             case #selector(NSResponder.moveUp(_:)):
                 parent.onMove(-1)
+            case #selector(NSResponder.moveLeft(_:)):
+                return parent.onMoveSideways(-1)
+            case #selector(NSResponder.moveRight(_:)):
+                return parent.onMoveSideways(1)
             case #selector(NSResponder.insertNewline(_:)):
                 parent.onSubmit()
             default:
