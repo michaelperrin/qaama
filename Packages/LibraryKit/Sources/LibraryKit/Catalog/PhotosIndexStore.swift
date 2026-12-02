@@ -97,7 +97,15 @@ public final nonisolated class PhotosIndexStore: Sendable {
                     try insert.execute(arguments: [entry.id, keyword, SearchText.fold(keyword)])
                 }
             }
+            try Self.notifyKeywordChanges(db)
         }
+    }
+
+    /// Tells the observations of the catalog (Keywords in the sidebar) that the keywords changed.
+    /// The table has no rowid, and SQLite tells nothing of the changes to such a table: GRDB's
+    /// observations never saw a keyword given in Photos, nor those a deleted asset took with it.
+    private static func notifyKeywordChanges(_ db: Database) throws {
+        try db.notifyChanges(in: Table("photosAssetKeyword"))
     }
 
     /// Every keyword of the Photos library the index knows, each once.
@@ -119,6 +127,8 @@ public final nonisolated class PhotosIndexStore: Sendable {
             for slice in Self.slices(of: ids) {
                 try PhotosAssetEntry.deleteAll(db, keys: slice)
             }
+            // Their keywords went with them (on delete cascade).
+            try Self.notifyKeywordChanges(db)
         }
     }
 
@@ -127,6 +137,7 @@ public final nonisolated class PhotosIndexStore: Sendable {
         try await writer.write { db in
             try PhotosAssetEntry.deleteAll(db)
             try db.execute(sql: "DELETE FROM photosIndexState")
+            try Self.notifyKeywordChanges(db)
         }
     }
 
