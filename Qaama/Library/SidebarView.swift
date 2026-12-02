@@ -190,10 +190,16 @@ struct SidebarView: View {
                             }
                         }
                 }
-                if catalog.folders.isEmpty {
-                    Text("No folders yet")
-                        .foregroundStyle(.secondary)
+                // Last of the folders rather than at the top of the sidebar: it says what it adds
+                // to. A row of its own, not a button in the header, where the section's disclosure
+                // button sits over whatever is at the trailing edge.
+                Button(action: addFolder) {
+                    Label("Add Folder…", systemImage: "plus")
                 }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help("Add a folder of photos")
+                .selectionDisabled()
             }
             // Only once there is one: the section is made from the Filter panel.
             if !catalog.filterPresets.presets.isEmpty {
@@ -215,20 +221,14 @@ struct SidebarView: View {
         // inspector's does at the other end of the toolbar.
         .toolbar(removing: .sidebarToggle)
         .toolbar {
-            // At the trailing edge of the sidebar's header, where the system's toggle was. No fixed
-            // spacer to set the toggle apart from Add Folder: with one, the toggle went to the
-            // overflow menu once the sidebar was hidden, out of reach to bring it back.
+            // At the trailing edge of the sidebar's header, where the system's toggle was.
             ToolbarSpacer(.flexible)
-            ToolbarItem {
-                Button(action: addFolder) {
-                    Label("Add Folder…", systemImage: "folder.badge.plus")
-                }
-                .help("Add a folder of photos")
-            }
             ToolbarItem {
                 SidebarVisibilityToggle(visibility: $visibility)
             }
         }
+        // File › Add Folder…, as the button of the Folders section.
+        .focusedSceneValue(\.addFolderAction, AddFolderAction(run: addFolder))
         // File › New Album… and New Album Folder…, at the top level; nil until the albums are listed.
         .focusedSceneValue(\.newAlbumAction, catalog.photosAlbums.isLoaded ? NewAlbumAction(
             newAlbum: { albumDialog = .newAlbum(folderID: nil, assetIDs: []) },

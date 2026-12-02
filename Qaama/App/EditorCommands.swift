@@ -244,6 +244,22 @@ extension FocusedValues {
     }
 }
 
+/// What File › Add Folder… does in the key window: ask for a folder of photos to list in the sidebar.
+struct AddFolderAction {
+    let run: () -> Void
+}
+
+struct FocusedAddFolderKey: FocusedValueKey {
+    typealias Value = AddFolderAction
+}
+
+extension FocusedValues {
+    var addFolderAction: AddFolderAction? {
+        get { self[FocusedAddFolderKey.self] }
+        set { self[FocusedAddFolderKey.self] = newValue }
+    }
+}
+
 /// What File › New Album… and File › New Album Folder… do in the key window: ask for a name, then
 /// create it at the top level of the Photos library's albums.
 struct NewAlbumAction {
@@ -262,7 +278,7 @@ extension FocusedValues {
     }
 }
 
-/// File › New Album…, New Album Folder…, Export…, Export Unmodified Original…, Share and Show in Finder, View › Show Inspector, Zoom In and Out (the
+/// File › New Album…, New Album Folder…, Add Folder…, Export…, Export Unmodified Original…, Share and Show in Finder, View › Show Inspector, Zoom In and Out (the
 /// canvas of the open photo, else the grid), Zoom to Fit and Actual Size, the thumbnail shape (square
 /// or whole photo), Go to Month, and the Image menu:
 /// Adjust Date & Time, Rating and Flag (`DecisionMenuItems`), the albums (Add to Album, Add to the last album, Remove from
@@ -293,6 +309,7 @@ struct EditorCommands: Commands {
     @FocusedValue(\.albumsCommand) private var albumsCommand
     @FocusedValue(\.photoFilingAction) private var filing
     @FocusedValue(\.newAlbumAction) private var newAlbumAction
+    @FocusedValue(\.addFolderAction) private var addFolderAction
     @FocusedValue(\.goToMonthAction) private var goToMonthAction
     @FocusedValue(\.libraryDisplayAction) private var libraryDisplayAction
     @FocusedValue(\.mapZoomAction) private var mapZoomAction
@@ -414,6 +431,10 @@ struct EditorCommands: Commands {
                 .disabled(newAlbumAction == nil)
             Button("New Album Folder…") { newAlbumAction?.newFolder() }
                 .disabled(newAlbumAction == nil)
+            Divider()
+            // The button of the sidebar's Folders section: a folder on disk, to list its photos.
+            Button("Add Folder…") { addFolderAction?.run() }
+                .disabled(addFolderAction == nil)
         }
         CommandGroup(after: .saveItem) {
             Divider()
