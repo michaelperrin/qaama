@@ -62,13 +62,16 @@ targets:
         NSAccentColorName: AccentColor
         NSHumanReadableCopyright: "© 2026 Michaël Perrin"
         # Photos dragged from the grid to an album of the sidebar, by identifier (see PhotoDrag), and
-        # albums moved in the sidebar (see AlbumDrag).
+        # albums and keywords moved in the sidebar (see AlbumDrag and KeywordDrag).
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: fr.michaelperrin.qaama.photos
             UTTypeDescription: Qaama photos
             UTTypeConformsTo: [public.data]
           - UTTypeIdentifier: fr.michaelperrin.qaama.album
             UTTypeDescription: Qaama album
+            UTTypeConformsTo: [public.data]
+          - UTTypeIdentifier: fr.michaelperrin.qaama.keyword
+            UTTypeDescription: Qaama keyword
             UTTypeConformsTo: [public.data]
     entitlements:
       path: Qaama/Qaama.entitlements

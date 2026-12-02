@@ -50,6 +50,19 @@ can feed a website one day. Dates are when the feature landed.
   be rated, tagged, re-dated and edited like anywhere else. The hierarchy is Qaama's own: photos
   keep plain keywords, which Photos and other apps read as they are. The keywords are read from
   Qaama's own index, never from Photos (2026-12-02).
+  - A keyword dragged onto another goes under it, and onto Keywords back to the top (or Move to
+    Top Level from its menu); a closed keyword opens while one is held over it. Every photo
+    given the keyword, or one under it, in any library, then holds its new parents and loses the
+    old ones, so Photos' search and other apps find it under them too; undoable as one change
+    (2026-12-02).
+  - Keywords in the Info panel (grid and editor) are tokens, as at import: typing offers the
+    keywords in use, a keyword inside another showing its path (Animals › Birds › Tit). Each token
+    has a menu, from the arrow it shows under the pointer, to remove the keyword, with its path
+    when it sits inside another. Only the innermost keywords show: giving Tit gives Birds and
+    Animals with it, and taking it away takes them along unless another keyword of the photo sits
+    under them. The tag button opens every keyword as their hierarchy, each with a box to tick
+    (those that come with a keyword below show ticked and dimmed), a field to narrow them down, and
+    a way to add a new keyword inside the one selected (2026-12-02).
 - Devices, at the top of the sidebar while one is plugged in: an SD card in a reader, a camera
   or an iPhone shows there, and its photos in the same grid as a library, by month, newest
   first. While the device is read, the grid already shows as many empty thumbnails as it holds

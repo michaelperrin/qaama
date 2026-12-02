@@ -46,6 +46,7 @@ struct QaamaApp: App {
             MainWindowView(catalog: catalog)
                 .frame(minWidth: 900, minHeight: 550)
                 .environment(filterPanels)
+                .environment(\.keywordVocabulary, KeywordVocabulary(catalog))
                 .onChange(of: appearance, initial: true) { appearance.apply() }
                 .onChange(of: order) { catalog.chronologicalOrder = order }
         }

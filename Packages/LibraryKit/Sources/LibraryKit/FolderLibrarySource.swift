@@ -350,6 +350,15 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
             }
             jobs.append(SidecarJob(index: index, item: item, url: url, change: request.change))
         }
+        await failures.merge(run(jobs)) { first, _ in first }
+        logger.notice("Wrote \(jobs.count - failures.count) changes to sidecars, \(failures.count) failed, in \((clock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
+        return failures
+    }
+
+    /// Writes the sidecars of the jobs off the main actor, then their items to the catalog, and
+    /// returns the errors by the jobs' indices. The caller holds `sidecarWrites`.
+    private func run(_ jobs: [SidecarJob]) async -> [Int: any Error] {
+        var failures: [Int: any Error] = [:]
         let results = await Task.detached { Self.writeSidecars(jobs) }.value
         var updated: [UUID: CatalogItem] = [:]
         var written: [Int] = []
@@ -364,12 +373,14 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
         }
         do {
             try await store.saveDecisions(of: Array(updated.values))
-            itemsByID.merge(updated) { _, new in new }
+            // Only the photos listed: the others aren't looked up here.
+            for (id, item) in updated where itemsByID[id] != nil {
+                itemsByID[id] = item
+            }
         } catch {
             // The sidecars are written, and they win: the next scan brings the catalog back in line.
             written.forEach { failures[$0] = error }
         }
-        logger.notice("Wrote \(written.count) changes to sidecars, \(failures.count) failed, in \((clock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
         return failures
     }
 
@@ -778,5 +789,55 @@ private final class SerialAccess {
         } else {
             waiting.removeFirst().resume()
         }
+    }
+}
+
+// MARK: - Keywords of photos not listed
+
+/// The catalog holds every photo's keywords, as its sidecar does: a keyword put under another is
+/// written into the sidecars of the photos that hold it, whatever this view lists.
+extension FolderLibrarySource: KeywordRewriting {
+    public var keywordLibraryID: String {
+        id.uuidString
+    }
+
+    public func photosGiven(_ keywords: Set<String>) async throws -> [String: [String]] {
+        var query = LibraryQuery()
+        query.keywordScope = keywords
+        query.includesPairedJPEGs = true
+        let items = try await store.items(inFolder: id, query: query)
+        return Dictionary(items.map { ($0.id.uuidString, $0.keywords) }) { first, _ in first }
+    }
+
+    public func keywords(ofPhotos ids: [String]) async throws -> [String: [String]] {
+        let items = try await store.items(ids: ids.compactMap(UUID.init(uuidString:)))
+        return Dictionary(items.filter { $0.folderID == id && !$0.isMissing }.map { ($0.id.uuidString, $0.keywords) }) { first, _ in first }
+    }
+
+    public func writeKeywords(_ keywords: [String: [String]]) async -> [String: any Error] {
+        await sidecarWrites.acquire()
+        defer { sidecarWrites.release() }
+        let ids = Array(keywords.keys)
+        let items: [CatalogItem]
+        do {
+            items = try await store.items(ids: ids.compactMap(UUID.init(uuidString:)))
+        } catch {
+            return Dictionary(uniqueKeysWithValues: ids.map { ($0, error) })
+        }
+        let found = Dictionary(items.filter { $0.folderID == id }.map { ($0.id.uuidString, $0) }) { first, _ in first }
+        var failures: [String: any Error] = [:]
+        var jobs: [SidecarJob] = []
+        for (index, photoID) in ids.enumerated() {
+            guard let item = found[photoID], let wanted = keywords[photoID] else {
+                failures[photoID] = LibrarySourceError.assetUnavailable
+                continue
+            }
+            jobs.append(SidecarJob(index: index, item: item, url: folderURL.appendingPathComponent(item.relativePath), change: .keywords(wanted)))
+        }
+        for (index, error) in await run(jobs) {
+            failures[ids[index]] = error
+        }
+        logger.notice("Rewrote the keywords of \(jobs.count - failures.count) photos, \(failures.count) failed")
+        return failures
     }
 }

@@ -19,7 +19,11 @@ struct DecisionsSection: View {
     var errorMessage: String?
     let setRating: (Int) -> Void
     let setFlag: (ItemFlag) -> Void
-    let setKeywords: ([String]) -> Void
+    /// The keywords shown, the leaves of `tree`, as edited: the owner gives the photos the keywords
+    /// above them too.
+    let setKeywords: (_ leaves: [String], _ tree: KeywordTree) -> Void
+
+    @Environment(\.keywordVocabulary) private var vocabulary
 
     /// True when the source stores any of the three: otherwise the section is left out.
     static func isShown(in capabilities: Set<LibraryCapability>) -> Bool {
@@ -49,12 +53,12 @@ struct DecisionsSection: View {
                 }
             }
             if capabilities.contains(.keywords) {
-                KeywordsField(keywords: keywordsAreReady ? keywords : [], onCommit: setKeywords)
+                KeywordsEditor(keywords: leaves, reportsWhileTyping: false)
                     .disabled(!keywordsAreReady)
                     .id(assetIDs)
                     .help(assetIDs.count > 1
                         ? "Keywords every selected photo has. One added here is added to all; one removed is removed from all."
-                        : "Keywords (comma separated). Return or a comma saves.")
+                        : "Keywords of the photo. A keyword inside another brings it along.")
             }
             if let errorMessage {
                 Text(errorMessage).font(.callout).foregroundStyle(.red)
@@ -64,6 +68,14 @@ struct DecisionsSection: View {
                 Text("\(assetIDs.count) Photos Selected")
             }
         }
+    }
+
+    /// The keywords no other sits under, as the field shows them; read from the tree of now at each
+    /// change, so a keyword just filed inside another brings its parents.
+    private var leaves: Binding<[String]> {
+        let store = vocabulary?.tree
+        return Binding(get: { (store?.tree ?? KeywordTree()).leaves(of: keywordsAreReady ? keywords : []) },
+                       set: { setKeywords($0, store?.tree ?? KeywordTree()) })
     }
 
     private var mixed: some View {

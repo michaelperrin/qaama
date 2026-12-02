@@ -62,6 +62,17 @@ public final nonisolated class CatalogStore: Sendable {
     }
 
     /// Items of a folder, newest capture first (files without a capture date last).
+    /// The items with these identifiers, in no particular order; those not in the catalog are left out.
+    public func items(ids: [UUID]) async throws -> [CatalogItem] {
+        try await writer.read { db in
+            var items: [CatalogItem] = []
+            for start in stride(from: 0, to: ids.count, by: 500) {
+                try items += CatalogItem.fetchAll(db, keys: ids[start ..< min(start + 500, ids.count)])
+            }
+            return items
+        }
+    }
+
     public func items(inFolder folderID: UUID, includeMissing: Bool = false) async throws -> [CatalogItem] {
         try await writer.read { db in
             var request = CatalogItem.filter(CatalogItem.Col.folderID == folderID)

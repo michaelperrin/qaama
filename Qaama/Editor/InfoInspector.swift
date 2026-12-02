@@ -46,7 +46,7 @@ struct InfoInspector: View {
                              assetIDs: [asset.id],
                              setRating: { value in Task { await model.setRating(value) } },
                              setFlag: { value in Task { await model.setFlag(value) } },
-                             setKeywords: { edited in Task { await model.setKeywords(edited) } })
+                             setKeywords: { leaves, tree in Task { await model.setKeywords(tree.withAncestors(leaves)) } })
         }
     }
 }

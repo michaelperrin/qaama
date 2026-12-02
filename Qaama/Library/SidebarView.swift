@@ -22,6 +22,7 @@ struct SidebarView: View {
     /// The album question being asked: a name for a new album or folder, or a deletion to confirm.
     @State private var albumDialog: AlbumDialog?
     @State private var albumError: String?
+    @State private var keywordError: String?
     /// The import being named, and what is typed for it.
     @State private var renamedImport: ImportRecord?
     @State private var importName = ""
@@ -102,6 +103,15 @@ struct SidebarView: View {
             Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text("Leave the name empty to list the import under its date.")
+        }
+        .alert("Couldn't Move the Keyword", isPresented: Binding(get: { keywordError != nil }, set: {
+            if !$0 {
+                keywordError = nil
+            }
+        })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(keywordError ?? "")
         }
         .alert("Couldn't Update the Albums", isPresented: Binding(get: { albumError != nil }, set: {
             if !$0 {
@@ -189,6 +199,8 @@ struct SidebarView: View {
                 .tag(LibrarySelection.map)
             SidebarOutline(items: [datesItem, keywordsItem], expanded: $expanded) { item in
                 row(item)
+                    .contextMenu { keywordMenu(for: item) }
+                    .modifier(SidebarDragSource(role: item.role))
             }
             // Once photos were imported: the last batches, by date, to go on with (rate, file in albums).
             if let imports = catalog.cameras.history?.imports, !imports.isEmpty {
@@ -229,7 +241,7 @@ struct SidebarView: View {
                 { item in
                     row(item)
                         .contextMenu { albumMenu(for: item) }
-                        .modifier(AlbumDragSource(id: item.role.movableID))
+                        .modifier(SidebarDragSource(role: item.role))
                 }
             }
             Section("Folders", isExpanded: isExpanded(.folders)) {
@@ -334,6 +346,19 @@ struct SidebarView: View {
                 .dropDestination(for: AlbumDrag.self) { drags, _ in
                     drags.first.map { moveAlbum($0.id, into: nil, at: nil) } ?? false
                 } isTargeted: { targeted(item, $0) }
+        case let .keyword(name):
+            dropTarget(item)
+                .dropDestination(for: KeywordDrag.self) { drags, _ in
+                    drags.first.map { moveKeyword($0.name, under: name) } ?? false
+                } isTargeted: { isTargeted in
+                    targeted(item, isTargeted)
+                    springLoad(item, isTargeted)
+                }
+        case .keywordsRoot:
+            dropTarget(item)
+                .dropDestination(for: KeywordDrag.self) { drags, _ in
+                    drags.first.map { moveKeyword($0.name, under: nil) } ?? false
+                } isTargeted: { targeted(item, $0) }
         case .plain:
             Label(item.title, systemImage: item.symbol)
         }
@@ -368,8 +393,16 @@ struct SidebarView: View {
             Button("New Folder…") { albumDialog = .newFolder(parentID: id) }
         case let .album(album):
             Button("Delete Album…", role: .destructive) { albumDialog = .delete(album) }
-        case .plain:
+        case .plain, .keyword, .keywordsRoot:
             EmptyView()
+        }
+    }
+
+    /// A keyword under another can be put back at the top without dragging it.
+    @ViewBuilder
+    private func keywordMenu(for item: SidebarItem) -> some View {
+        if case let .keyword(name) = item.role, catalog.keywordTree.tree.parent(of: name) != nil {
+            Button("Move to Top Level") { moveKeyword(name, under: nil) }
         }
     }
 
@@ -387,7 +420,12 @@ struct SidebarView: View {
         springLoading?.task.cancel()
         springLoading = nil
         // Filtered, the folders found show open already, and their rows aren't the ones kept open.
-        guard albumFilter.isEmpty, item.children != nil, !expanded.contains(item.id), let delay = SpringLoading.delay else { return }
+        let isKeyword = if case .keyword = item.role {
+            true
+        } else {
+            false
+        }
+        guard albumFilter.isEmpty || isKeyword, item.children != nil, !expanded.contains(item.id), let delay = SpringLoading.delay else { return }
         let task = Task {
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled else { return }
@@ -408,6 +446,26 @@ struct SidebarView: View {
                 try await catalog.photosAlbumEditor.move(move, undoManager: undoManager)
             } catch {
                 albumError = error.localizedDescription
+            }
+        }
+        return true
+    }
+
+    /// Puts a keyword dropped under Keywords under another (nil: at the top), rewriting the photos
+    /// that hold it. Returns whether the drop moves anything: not where it already is, nor under
+    /// itself or a keyword below it.
+    @discardableResult
+    private func moveKeyword(_ keyword: String, under parent: String?) -> Bool {
+        let organizer = catalog.keywordOrganizer
+        guard organizer.canMove(keyword, under: parent) else { return false }
+        if let parent {
+            expanded.insert(SidebarItem.keywordID(parent))
+        }
+        Task {
+            do {
+                try await organizer.move(keyword, under: parent, undoManager: undoManager)
+            } catch {
+                keywordError = error.localizedDescription
             }
         }
         return true
@@ -477,13 +535,13 @@ struct SidebarView: View {
         func items(_ nodes: [KeywordNode]) -> [SidebarItem] {
             nodes.map { node in
                 SidebarItem(id: SidebarItem.keywordID(node.name), title: node.name, symbol: "tag", selection: .keyword(node.name),
-                            children: node.children.isEmpty ? nil : items(node.children))
+                            role: .keyword(node.name), children: node.children.isEmpty ? nil : items(node.children))
             }
         }
         let keywords = items(catalog.keywordTree.tree.outline(known: list.keywords))
         return SidebarItem(id: SidebarItem.keywordsID, title: "Keywords", symbol: "tag", selection: nil,
-                           help: "The photos of every library by the keywords they were given",
-                           children: list.isLoaded && keywords.isEmpty ? nil : keywords)
+                           help: "The photos of every library by the keywords they were given. Drag a keyword onto another to put it under it.",
+                           role: .keywordsRoot, children: list.isLoaded && keywords.isEmpty ? nil : keywords)
     }
 
     private var folderItems: [SidebarItem] {
@@ -557,17 +615,18 @@ private enum SpringLoading {
     }
 }
 
-/// Makes an album or a folder of albums draggable, to move it; other rows stay as they are.
+/// Makes an album, a folder of albums or a keyword draggable, to move it; other rows stay as they are.
 ///
 /// Outermost on the row: the list then starts the drag itself, as for any row. With `badge` (or any
 /// row modifier) applied over it, the list gave nothing to drag (seen with a probe, macOS 27.2).
-private struct AlbumDragSource: ViewModifier {
-    /// The album or folder; nil for a row that doesn't move.
-    let id: String?
+private struct SidebarDragSource: ViewModifier {
+    let role: SidebarItem.Role
 
     func body(content: Content) -> some View {
-        if let id {
+        if let id = role.movableID {
             content.draggable(AlbumDrag(id: id))
+        } else if case let .keyword(name) = role {
+            content.draggable(KeywordDrag(name: name))
         } else {
             content
         }
@@ -668,13 +727,17 @@ private struct SidebarItem: Identifiable {
         case albumFolder(id: String)
         /// An album of the user's, as opposed to Favorites.
         case album(PhotosAlbum)
+        /// A keyword under Keywords, which can be dragged onto another, and the row of Keywords,
+        /// which takes a keyword back to the top.
+        case keyword(String)
+        case keywordsRoot
 
         /// The album or folder the row stands for, which can be dragged elsewhere among the albums.
         var movableID: String? {
             switch self {
             case let .album(album): album.id
             case let .albumFolder(id): id
-            case .albumsRoot, .plain: nil
+            case .albumsRoot, .plain, .keyword, .keywordsRoot: nil
             }
         }
 
@@ -684,7 +747,7 @@ private struct SidebarItem: Identifiable {
             switch self {
             case .albumsRoot: .some(nil)
             case let .albumFolder(id): .some(id)
-            case .album, .plain: nil
+            case .album, .plain, .keyword, .keywordsRoot: nil
             }
         }
     }

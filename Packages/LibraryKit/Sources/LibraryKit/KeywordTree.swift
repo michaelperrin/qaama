@@ -73,6 +73,41 @@ public nonisolated struct KeywordTree: Codable, Hashable, Sendable {
         return nodes(roots)
     }
 
+    /// The keyword after the keywords above it, the one at the top first: `Animals`, `Birds`, `Tit`.
+    public func path(of keyword: String) -> [String] {
+        ancestors(of: keyword).reversed() + [keyword]
+    }
+
+    /// The keywords of a photo that no other of its keywords sits under: what the panel shows, the
+    /// others coming with them. A keyword given on its own above another one can't be told apart,
+    /// and isn't shown either.
+    public func leaves(of keywords: [String]) -> [String] {
+        let above = Set(keywords.flatMap(ancestors(of:)))
+        return keywords.filter { !above.contains($0) }
+    }
+
+    /// The keywords with every keyword above each of them, those added after the ones given: what a
+    /// photo holds, as Photos and other apps read it.
+    public func withAncestors(_ keywords: [String]) -> [String] {
+        var result = keywords
+        var seen = Set(keywords)
+        for keyword in keywords {
+            for ancestor in ancestors(of: keyword) where seen.insert(ancestor).inserted {
+                result.append(ancestor)
+            }
+        }
+        return result
+    }
+
+    /// The keywords of a photo once `keyword` moved from where `old` had it to where this tree has
+    /// it. The keywords that were above it go, unless another keyword of the photo sits under them
+    /// here; then every keyword gets the keywords above it here. A keyword above it that was given
+    /// on its own can't be told from one that came with it: it goes too.
+    public func keywords(_ keywords: [String], afterMoving keyword: String, from old: KeywordTree) -> [String] {
+        let previousAncestors = Set(old.ancestors(of: keyword))
+        return withAncestors(keywords.filter { !previousAncestors.contains($0) })
+    }
+
     /// Whether going from parent to parent ends at a keyword at the top, rather than in a loop.
     private func reachesTop(_ keyword: String) -> Bool {
         var seen: Set<String> = [keyword]

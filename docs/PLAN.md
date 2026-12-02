@@ -3143,11 +3143,40 @@ Interface
               `CombinedLibrarySource` de plus, avec la portée `LibraryQuery.keywordScope` (le mot-clé
               et ses descendants, mots entiers, sans casse ni accents) : SQL du catalogue pour les
               dossiers, index Photos pour Photos (PhotoKit ne sait pas chercher par mot-clé).
-            - [ ] Ranger : glisser un mot-clé sur un autre (ou sur Keywords pour le sortir), réécrire
-              en lot les photos concernées par `write(_:)`, le tout annulable ; renommer.
-            - [ ] Saisie : donner un mot-clé ajoute ses parents ; le retirer retire les parents qu'aucun
-              autre ne justifie ; le panneau Info ne montre que les feuilles, avec la hiérarchie au
-              survol ; peut-être la saisie d'un chemin `Animaux > Oiseaux > Mésange`.
+            - [x] Ranger par glisser-déposer (demandé le même jour, « on passe au rangement des
+              mots-clés par glisser-déposer ») : un mot-clé glissé sur un autre passe dessous, sur
+              Keywords il revient en haut (ou « Move to Top Level » dans son menu). `KeywordOrganizer`
+              range l'arbre et réécrit les photos de chaque bibliothèque en une étape annulable
+              (`UndoableSteps`) : les anciens parents partent, sauf si un autre mot-clé de la photo
+              est dessous, puis chaque mot-clé prend ses nouveaux parents
+              (`KeywordTree.keywords(_:afterMoving:from:)`). Un parent donné seul ne se distingue pas
+              d'un parent venu avec son enfant : il part aussi. Les sources ne réécrivent que les
+              photos de leur listage par `write(_:)` : `KeywordRewriting` retrouve les photos par
+              mot-clé là où chaque source les garde (le catalogue pour un dossier, l'index puis
+              PhotoKit pour Photos), quel que soit le listage.
+            - [ ] Renommer un mot-clé (partout, annulable) ; déposer des photos de la grille sur un
+              mot-clé pour le leur donner.
+            - Limite : l'arbre compare les noms tels qu'écrits, alors que la liste par mot-clé ignore
+              la casse ; une photo marquée « tit » n'a pas les parents de « Tit ».
+            - Bogue signalé par Michaël (« quand on ajoute un nouveau keyword sur une photo, il faut que
+              la liste des keywords dans la barre latérale se mette à jour ») : vrai pour Photos
+              seulement. `photosAssetKeyword` est une table `WITHOUT ROWID`, dont SQLite ne signale
+              pas les changements : les observations de GRDB ne les voient pas. L'index les signale
+              lui-même (`notifyChanges`) à chaque écriture, suppression comprise (cascade). Leçon :
+              toute table sans rowid qu'une observation lit doit faire de même.
+            - [x] Saisie, demandée par Michaël (« simplifier la saisie des keywords sur une photo pour
+              voir facilement ceux qui existent déjà avec leur hiérarchie et les sélectionner +
+              ajouter un nouveau »). Choix : jetons et arbre à cocher ; un nouveau mot-clé va « sous
+              le mot-clé choisi » (sélectionné dans l'arbre), à la racine sinon. Le champ à jetons de
+              l'import (`KeywordsEditor`) remplace le champ à virgules du panneau Info (grille et
+              éditeur) : feuilles seules (`KeywordTree.leaves(of:)`), chemin dans les complétions et
+              dans le menu du jeton, écriture à chaque jeton fait (`reportsWhileTyping` éteint).
+              Donner une feuille donne ses parents, la retirer retire ceux qu'aucun autre mot-clé ne
+              justifie, photo par photo (`AssetInfoModel.setKeywords(_:tree:)`). Le popover : l'arbre à
+              cocher, parents d'un mot-clé donné cochés et grisés, un filtre qui sert aussi à ajouter
+              (`KeywordOrganizer.add`, « New Keyword » dans Édition, avant d'écrire la photo).
+              L'appli passe le vocabulaire aux champs par l'environnement (`KeywordVocabulary`).
+              Pas de saisie d'un chemin tapé (`Animaux > Oiseaux`) : non retenue.
             - Reste à voir : un mot-clé que seules des photos supprimées dans Qaama portent apparaît
               encore (la liste ne retire pas `PhotosTrash`).
           - Réglages : première fenêtre « Settings » de l'appli (`SettingsView`), un volet

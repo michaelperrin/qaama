@@ -91,10 +91,10 @@ struct LibraryInspector: View {
                              assetIDs: assets.map(\.id), errorMessage: model.errorMessage,
                              setRating: { value in Task { await model.setRating(value, in: source, undoManager: undoManager) } },
                              setFlag: { value in Task { await model.setFlag(value, in: source, undoManager: undoManager) } },
-                             setKeywords: { edited in
+                             setKeywords: { edited, tree in
                                  // A keyword half typed belongs to the photos it was typed for.
                                  guard model.isShowing(assets) else { return }
-                                 Task { await model.setKeywords(edited, in: source, undoManager: undoManager) }
+                                 Task { await model.setKeywords(edited, tree: tree, in: source, undoManager: undoManager) }
                              })
         }
     }

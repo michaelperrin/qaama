@@ -27,6 +27,13 @@ public final class LibraryCatalog {
     public let keywords: KeywordList
     /// Which keyword sits under which.
     public let keywordTree: KeywordTreeStore
+    /// Puts keywords under others, rewriting the photos of the Photos library and of the folders,
+    /// through their own sources: the folders' hold their access to the folder.
+    @ObservationIgnored public private(set) lazy var keywordOrganizer = KeywordOrganizer(store: keywordTree) { [weak self] in
+        guard let self else { return [] }
+        return [photos] + folders
+    }
+
     public let photosAlbums = PhotosAlbumList()
     /// Creates and deletes the albums of the Photos library and files photos in them.
     public let photosAlbumEditor: PhotosAlbumEditor

@@ -24,6 +24,16 @@ struct KeywordTreeTests {
         #expect(tree.descendants(of: "Unknown").isEmpty)
     }
 
+    @Test func aPhotoShowsTheKeywordsNoOtherSitsUnder() {
+        let tree = animals
+        #expect(tree.path(of: "Tit") == ["Animals", "Birds", "Tit"])
+        #expect(tree.path(of: "Winter") == ["Winter"])
+        #expect(tree.leaves(of: ["Tit", "Birds", "Animals", "Winter"]) == ["Tit", "Winter"])
+        #expect(tree.leaves(of: ["Birds", "Animals"]) == ["Birds"])
+        // What the panel shows gives back what the photo holds.
+        #expect(tree.withAncestors(tree.leaves(of: ["Tit", "Birds", "Animals"])) == ["Tit", "Birds", "Animals"])
+    }
+
     @Test func refusesToPutAKeywordUnderItselfOrItsDescendants() {
         var tree = animals
         let underItself = tree.move("Animals", under: "Animals")
@@ -137,5 +147,31 @@ struct KeywordTreeTests {
             try await Task.sleep(for: .milliseconds(10))
         }
         #expect(await list.keywords == ["Tit", "Birds", "Robin"])
+    }
+
+    /// The keywords of the Photos library sit in a table without rowid, whose changes SQLite doesn't
+    /// tell: the index tells them itself.
+    @Test func theKeywordsInUseFollowAKeywordGivenOrTakenInThePhotosLibrary() async throws {
+        let catalog = try CatalogStore.inMemory()
+        let index = PhotosIndexStore(catalog: catalog)
+        let photo = PhotosAssetEntry(id: "p", fileName: "p.jpg", captureDate: nil, isRAW: false)
+        try await index.save([photo], keywords: ["p": ["Robin"]])
+
+        let list = await KeywordList(store: catalog)
+        await list.start()
+        for _ in 0 ..< 200 where await !list.isLoaded {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try await index.save([photo], keywords: ["p": ["Robin", "Worldwide"]])
+        for _ in 0 ..< 200 where await list.keywords != ["Robin", "Worldwide"] {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(await list.keywords == ["Robin", "Worldwide"])
+
+        try await index.delete(ids: ["p"])
+        for _ in 0 ..< 200 where await !list.keywords.isEmpty {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(await list.keywords.isEmpty)
     }
 }

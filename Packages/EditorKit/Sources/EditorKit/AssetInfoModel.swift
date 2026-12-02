@@ -238,17 +238,26 @@ public final class AssetInfoModel {
     /// Takes the keywords as edited in the panel. With several photos the panel shows the shared
     /// ones: a keyword added there is added to every photo, one removed is removed from every photo,
     /// and the keywords only some photos have stay where they are.
-    public func setKeywords(_ edited: [String], in source: any LibrarySource, undoManager: UndoManager?) async {
+    ///
+    /// The panel shows the leaves of `tree` (`KeywordTree.leaves(of:)`): each photo then holds its
+    /// leaves and every keyword above them, so a keyword added brings its parents, and one removed
+    /// takes along those no other keyword of the photo sits under. Without a hierarchy, every
+    /// keyword is a leaf.
+    public func setKeywords(_ edited: [String], tree: KeywordTree = KeywordTree(), in source: any LibrarySource,
+                            undoManager: UndoManager?) async
+    {
         guard hasLoadedKeywords else { return }
-        let added = edited.filter { !keywords.contains($0) }
-        let removed = Set(keywords.filter { !edited.contains($0) })
+        let shown = tree.leaves(of: keywords)
+        let added = edited.filter { !shown.contains($0) }
+        let removed = Set(shown.filter { !edited.contains($0) })
         guard !added.isEmpty || !removed.isEmpty else { return }
         var changes: [(LibraryAsset, LibraryDecision)] = []
         for asset in assets {
             let own = keywordsByID[asset.id] ?? []
-            let kept = own.filter { !removed.contains($0) }
-            let updated = kept + added.filter { !kept.contains($0) }
-            if updated != own {
+            let kept = tree.leaves(of: own).filter { !removed.contains($0) }
+            let updated = tree.withAncestors(kept + added.filter { !kept.contains($0) })
+            // The same keywords in another order are no change.
+            if Set(updated) != Set(own) {
                 keywordsByID[asset.id] = updated
                 changes.append((asset, .keywords(updated)))
             }

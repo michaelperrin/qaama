@@ -69,14 +69,21 @@ struct CameraImportSheet: View {
     /// empty for none.
     @AppStorage("importSecondCopyBookmark") private var secondCopyBookmark = Data()
     @AppStorage("importIncludesVideos") private var includesVideos = true
-    /// For this import only: the next one is about other photos.
+    /// For this import only: the next one is about other photos. The leaves of the hierarchy, as the
+    /// field shows them (`keywordsGiven` adds the keywords above them).
     @State private var keywords: [String] = []
+    @Environment(\.keywordVocabulary) private var vocabulary
     @State private var isChoosingSecondCopy = false
     @State private var secondCopyError: String?
     /// The album made here, which the list of albums may not hold yet.
     @State private var createdAlbum: (id: String, title: String)?
 
     private static let photosDestination = "photos"
+
+    /// The keywords the photos imported are given: those of the field, and every keyword above them.
+    private var keywordsGiven: [String] {
+        vocabulary?.tree.tree.withAncestors(keywords) ?? keywords
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -184,7 +191,7 @@ struct CameraImportSheet: View {
                     .keyboardShortcut(.cancelAction)
                 Button("Import") {
                     let photos = CameraImportTarget.photos(albumID: albumTitle == nil ? nil : albumID, title: albumTitle)
-                    onImport(CameraImportChoice(target: folder.map { .folder($0, layout) } ?? photos, keywords: keywords, includesVideos: includesVideos && videoCount > 0,
+                    onImport(CameraImportChoice(target: folder.map { .folder($0, layout) } ?? photos, keywords: keywordsGiven, includesVideos: includesVideos && videoCount > 0,
                                                 secondCopy: secondCopy,
                                                 deletesImported: deletesImported && canDelete, ejects: ejects))
                 }

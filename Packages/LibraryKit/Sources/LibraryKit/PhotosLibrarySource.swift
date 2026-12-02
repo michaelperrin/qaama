@@ -342,17 +342,33 @@ public final class PhotosLibrarySource: LibrarySource {
                 edits.append((index, PhotoEdit(asset: phAsset, kind: .location(place))))
             }
         }
-        if !keywordRequests.isEmpty {
-            let assets = keywordRequests.map(\.asset)
-            let current = await Task.detached { assets.map { Set($0.extendedMetadata.keywords) } }.value
-            for (request, current) in zip(keywordRequests, current) {
-                let wanted = Set(request.wanted)
-                let added = wanted.subtracting(current)
-                let removed = current.subtracting(wanted)
-                guard !added.isEmpty || !removed.isEmpty else { continue }
-                edits.append((request.index, PhotoEdit(asset: request.asset, kind: .keywords(added: Array(added), removed: Array(removed)))))
-            }
+        edits += await Self.keywordEdits(keywordRequests)
+        await failures.merge(perform(edits)) { first, _ in first }
+        logger.notice("Wrote \(edits.count) changes, \(failures.count) failed, in \((clock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
+        return failures
+    }
+
+    /// What to add and take away for each photo to hold the keywords wanted, read for all photos at
+    /// once off the main actor; nothing for a photo that holds them already.
+    private static func keywordEdits(_ requests: [(index: Int, asset: PHAsset, wanted: [String])]) async -> [(index: Int, edit: PhotoEdit)] {
+        guard !requests.isEmpty else { return [] }
+        let assets = requests.map(\.asset)
+        let current = await Task.detached { assets.map { Set($0.extendedMetadata.keywords) } }.value
+        var edits: [(index: Int, edit: PhotoEdit)] = []
+        for (request, current) in zip(requests, current) {
+            let wanted = Set(request.wanted)
+            let added = wanted.subtracting(current)
+            let removed = current.subtracting(wanted)
+            guard !added.isEmpty || !removed.isEmpty else { continue }
+            edits.append((request.index, PhotoEdit(asset: request.asset, kind: .keywords(added: Array(added), removed: Array(removed)))))
         }
+        return edits
+    }
+
+    /// Performs the edits in transactions of `photosPerTransaction` photos at most and returns the
+    /// errors by the edits' indices.
+    private func perform(_ edits: [(index: Int, edit: PhotoEdit)]) async -> [Int: any Error] {
+        var failures: [Int: any Error] = [:]
         var transactions = 0
         for chunk in stride(from: 0, to: edits.count, by: Self.photosPerTransaction).map({ Array(edits[$0 ..< min($0 + Self.photosPerTransaction, edits.count)]) }) {
             let batch = chunk.map(\.edit)
@@ -369,7 +385,7 @@ public final class PhotosLibrarySource: LibrarySource {
         for edit in edits.map(\.edit) where edit.changesListedValues {
             materialized[edit.asset.localIdentifier] = nil
         }
-        logger.notice("Wrote \(edits.count) changes in \(transactions) transactions, \(failures.count) failed, in \((clock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
+        logger.debug("Performed \(edits.count) changes in \(transactions) transactions")
         return failures
     }
 
@@ -1285,5 +1301,45 @@ nonisolated extension AssetResourceInfo {
             info.hasJPEGTwin = true
         }
         return info
+    }
+}
+
+// MARK: - Keywords of photos not listed
+
+/// PhotoKit can't look photos up by keyword: the index finds those given one, and their keywords are
+/// read from Photos itself, so a keyword put under another is written whatever this source lists.
+extension PhotosLibrarySource: KeywordRewriting {
+    public var keywordLibraryID: String {
+        "photos"
+    }
+
+    public func photosGiven(_ keywords: Set<String>) async throws -> [String: [String]] {
+        guard let index else { return [:] }
+        return try await self.keywords(ofPhotos: index.search("", keywords: keywords) ?? [])
+    }
+
+    public func keywords(ofPhotos ids: [String]) async throws -> [String: [String]] {
+        let assets = phAssets(for: ids)
+        let keywords = await Task.detached { assets.map { ($0.localIdentifier, $0.extendedMetadata.keywords) } }.value
+        return Dictionary(keywords) { first, _ in first }
+    }
+
+    public func writeKeywords(_ keywords: [String: [String]]) async -> [String: any Error] {
+        let ids = Array(keywords.keys)
+        let found = Dictionary(phAssets(for: ids).map { ($0.localIdentifier, $0) }) { first, _ in first }
+        var failures: [String: any Error] = [:]
+        var requests: [(index: Int, asset: PHAsset, wanted: [String])] = []
+        for (index, id) in ids.enumerated() {
+            guard let asset = found[id], let wanted = keywords[id] else {
+                failures[id] = LibrarySourceError.assetUnavailable
+                continue
+            }
+            requests.append((index, asset, wanted))
+        }
+        for (index, error) in await perform(Self.keywordEdits(requests)) {
+            failures[ids[index]] = error
+        }
+        logger.notice("Rewrote the keywords of \(requests.count - failures.count) photos, \(failures.count) failed")
+        return failures
     }
 }

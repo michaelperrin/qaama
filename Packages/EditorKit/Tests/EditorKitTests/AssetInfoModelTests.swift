@@ -166,6 +166,36 @@ struct AssetInfoModelTests {
         #expect(!manager.canUndo)
     }
 
+    @Test func aKeywordGivenBringsItsParentsAndOneRemovedTakesThoseNothingElseNeeds() async throws {
+        var tree = KeywordTree()
+        tree.move("Tit", under: "Birds")
+        tree.move("Robin", under: "Birds")
+        tree.move("Birds", under: "Animals")
+        let source = SampleLibrarySource(count: 6)
+        let first = source.assets[0], second = source.assets[2]
+        try await source.setKeywords(["Robin", "Birds", "Animals"], for: second)
+        let assets = try [first, #require(source.asset(id: second.id))]
+        let model = AssetInfoModel()
+        await model.show(assets, in: source)
+        func keywords(_ asset: LibraryAsset) async throws -> [String] {
+            try await source.keywords(for: #require(source.asset(id: asset.id)))
+        }
+
+        // Tit for both: each takes Birds and Animals, which the second has already.
+        await model.setKeywords(["Tit"], tree: tree, in: source, undoManager: nil)
+        // The sample photos come with keywords of their own, which stay.
+        let own = try await Set(keywords(first))
+        #expect(own.isSuperset(of: ["Tit", "Birds", "Animals"]))
+        #expect(try await Set(keywords(second)).isSuperset(of: ["Robin", "Tit", "Birds", "Animals"]))
+        #expect(tree.leaves(of: model.keywords) == ["Tit"])
+
+        // Tit taken away: the first loses its parents, the second keeps them for its robin.
+        await model.setKeywords([], tree: tree, in: source, undoManager: nil)
+        #expect(try await Set(keywords(first)).isDisjoint(with: ["Tit", "Birds", "Animals"]))
+        let secondNow = try await Set(keywords(second))
+        #expect(secondNow.isSuperset(of: ["Robin", "Birds", "Animals"]) && !secondNow.contains("Tit"))
+    }
+
     @Test func showingTheSamePhotosAgainDoesNotReadTheirFilesAgain() async {
         let source = SampleLibrarySource(count: 4)
         source.cloudOnlyIDs = [source.assets[0].id]
