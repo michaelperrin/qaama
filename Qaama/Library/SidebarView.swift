@@ -30,6 +30,8 @@ struct SidebarView: View {
     @State private var springLoading: (id: SidebarItem.ID, task: Task<Void, Never>)?
     /// The rows of the outlines that are open, by identifier: as the app was left, to begin with.
     @State private var expanded: Set<SidebarItem.ID> = SidebarExpansion().rows
+    /// The sections collapsed from their header, by `SidebarSection`: as the app was left, too.
+    @State private var collapsedSections: Set<String> = SidebarExpansion().collapsedSections
     /// Whether the sidebar scrolled to the selected row once already: the first time is the app
     /// opening on it.
     @State private var hasShownSelection = false
@@ -58,6 +60,15 @@ struct SidebarView: View {
                 }
         }
         .onChange(of: expanded) { SidebarExpansion().rows = expanded }
+        .onChange(of: collapsedSections) { SidebarExpansion().collapsedSections = collapsedSections }
+        // A library selected from elsewhere (the app opening on it, an import just done, a card
+        // plugged in, an album named in an Info panel) opens its section; collapsing the section
+        // over the library shown leaves it collapsed.
+        .onChange(of: selection.flatMap(SidebarSection.init(holding:)), initial: true) { _, section in
+            if let section {
+                collapsedSections.remove(section.rawValue)
+            }
+        }
         // The years are read once Dates is opened, or a period of it is shown, not before.
         .onChange(of: expanded.contains(SidebarItem.datesID) || isShowingPeriod, initial: true) { _, needed in
             if needed {
@@ -84,6 +95,17 @@ struct SidebarView: View {
         } message: {
             Text(albumError ?? "")
         }
+    }
+
+    /// Whether a section is open, for its header's disclosure button.
+    private func isExpanded(_ section: SidebarSection) -> Binding<Bool> {
+        Binding(get: { !collapsedSections.contains(section.rawValue) }, set: { isOpen in
+            if isOpen {
+                collapsedSections.remove(section.rawValue)
+            } else {
+                collapsedSections.insert(section.rawValue)
+            }
+        })
     }
 
     private var isShowingPeriod: Bool {
@@ -123,7 +145,7 @@ struct SidebarView: View {
             }
             // Once photos were imported: the last batches, by date, to go on with (rate, file in albums).
             if let imports = catalog.cameras.history?.imports, !imports.isEmpty {
-                Section("Last Imports") {
+                Section("Last Imports", isExpanded: isExpanded(.lastImports)) {
                     ForEach(imports) { record in
                         Label(record.title, systemImage: "square.and.arrow.down")
                             .badge(record.count)
@@ -140,7 +162,7 @@ struct SidebarView: View {
             }
             // Only while one is plugged in, and at the top: a card just inserted is what one came for.
             if !catalog.cameras.sources.isEmpty {
-                Section("Devices") {
+                Section("Devices", isExpanded: isExpanded(.devices)) {
                     ForEach(catalog.cameras.sources) { device in
                         Label(device.displayName, systemImage: device.kind.symbol)
                             .help("Photos on “\(device.displayName)”, to import")
@@ -151,14 +173,14 @@ struct SidebarView: View {
                     }
                 }
             }
-            Section("Apple Photos") {
+            Section("Apple Photos", isExpanded: isExpanded(.applePhotos)) {
                 SidebarOutline(items: photosItems, expanded: $expanded, moveAlbum: { moveAlbum($0, into: $1, at: $2) }) { item in
                     row(item)
                         .contextMenu { albumMenu(for: item) }
                         .modifier(AlbumDragSource(id: item.role.movableID))
                 }
             }
-            Section("Folders") {
+            Section("Folders", isExpanded: isExpanded(.folders)) {
                 SidebarOutline(items: folderItems, expanded: $expanded) { item in
                     row(item)
                         .contextMenu {
@@ -175,7 +197,7 @@ struct SidebarView: View {
             }
             // Only once there is one: the section is made from the Filter panel.
             if !catalog.filterPresets.presets.isEmpty {
-                Section("Saved Filters") {
+                Section("Saved Filters", isExpanded: isExpanded(.savedFilters)) {
                     ForEach(catalog.filterPresets.presets) { preset in
                         Label(preset.name, systemImage: "line.3.horizontal.decrease.circle")
                             .help("“\(catalog.title(of: LibrarySelection(preset.library)))”, filtered")
@@ -413,6 +435,28 @@ struct SidebarView: View {
         default: break
         }
         Task { try? await catalog.removeFolder(folder) }
+    }
+}
+
+/// The sections of the sidebar, each collapsible from its header as the Finder's are; the raw
+/// value is what the preferences keep. Map and Dates sit above them and don't collapse.
+private enum SidebarSection: String {
+    case lastImports = "last-imports"
+    case devices
+    case applePhotos = "apple-photos"
+    case folders
+    case savedFilters = "saved-filters"
+
+    /// The section whose rows list `selection`; nil for Map and Dates, in no section.
+    init?(holding selection: LibrarySelection) {
+        switch selection {
+        case .map, .capturePeriod: return nil
+        case .importRecord: self = .lastImports
+        case .device: self = .devices
+        case .photos, .photosAlbum, .recentlyDeleted: self = .applePhotos
+        case .folder, .subfolder: self = .folders
+        case .filterPreset: self = .savedFilters
+        }
     }
 }
 

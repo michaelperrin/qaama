@@ -73,6 +73,17 @@ struct LibrarySelectionTests {
         }
     }
 
+    @Test func theCollapsedSectionsOfTheSidebarAreReadBackApartFromTheRows() throws {
+        try withDefaults { defaults in
+            #expect(SidebarExpansion(defaults: defaults).collapsedSections.isEmpty, "every section open before the first launch")
+            SidebarExpansion(defaults: defaults).collapsedSections = ["last-imports"]
+            #expect(SidebarExpansion(defaults: defaults).collapsedSections == ["last-imports"])
+            #expect(SidebarExpansion(defaults: defaults).rows.isEmpty)
+            SidebarExpansion(defaults: defaults).collapsedSections = []
+            #expect(SidebarExpansion(defaults: defaults).collapsedSections.isEmpty)
+        }
+    }
+
     @Test func whatCanNoLongerBeReadIsNoLibrary() throws {
         try withDefaults { defaults in
             defaults.set(Data("{\"gallery\":{}}".utf8), forKey: LastLibrary.key)

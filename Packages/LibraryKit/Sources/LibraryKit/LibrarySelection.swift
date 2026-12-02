@@ -108,13 +108,14 @@ public nonisolated struct LastLibrary {
 }
 
 /// The rows of the sidebar's outlines that are open (folders of albums, folders on disk and their
-/// subdirectories), by the identifier the sidebar gives each, kept in the preferences so the
-/// sidebar opens as it was left.
+/// subdirectories), by the identifier the sidebar gives each, and the sections that are collapsed,
+/// kept in the preferences so the sidebar opens as it was left.
 ///
 /// A row that is gone stays named here: whether it is can only be told once the albums and the
 /// folders are listed, and its name costs nothing.
 public nonisolated struct SidebarExpansion {
     static let key = "sidebarExpandedRows"
+    static let collapsedSectionsKey = "sidebarCollapsedSections"
 
     private let defaults: UserDefaults
 
@@ -125,6 +126,12 @@ public nonisolated struct SidebarExpansion {
     public var rows: Set<String> {
         get { Set(defaults.stringArray(forKey: Self.key) ?? []) }
         nonmutating set { defaults.set(newValue.sorted(), forKey: Self.key) }
+    }
+
+    /// The sections that are collapsed, unlike the rows: a section is open until it is collapsed.
+    public var collapsedSections: Set<String> {
+        get { Set(defaults.stringArray(forKey: Self.collapsedSectionsKey) ?? []) }
+        nonmutating set { defaults.set(newValue.sorted(), forKey: Self.collapsedSectionsKey) }
     }
 }
 

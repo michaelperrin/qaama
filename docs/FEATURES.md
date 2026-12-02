@@ -22,6 +22,10 @@ can feed a website one day. Dates are when the feature landed.
 - The sidebar opens as it was left: the folders of albums, the folders on disk and their
   subfolders that were open are open again, and it scrolls to the library the app opens on
   (2026-11-30).
+- Every section of the sidebar (Last Imports, Devices, Apple Photos, Folders, Saved Filters)
+  collapses from its header, as in the Finder, and stays collapsed across launches. A library
+  selected from elsewhere opens its section again: the one the app opens on, an import just done,
+  a card plugged in (2026-12-02).
 - Back and Forward, as in the Finder: two buttons at the leading edge of the toolbar, and View ›
   Back (⌘[) and Forward (⌘]), go through the libraries the window showed one after the other,
   each with its grid where it was left, a card or a camera included. An album deleted or a card
