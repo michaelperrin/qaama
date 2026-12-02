@@ -1,3 +1,4 @@
+import LibraryKit
 import SwiftUI
 
 /// Comma-separated keywords. Saved on Return, each time a comma closes a keyword, when the field
@@ -37,7 +38,8 @@ struct KeywordsField: View {
     }
 
     private func commit() {
-        let parsed = text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        // A new keyword loses the separator kept for a hierarchy; one the photo already has keeps it.
+        let parsed = KeywordName.typed(text.split(separator: ",").map(String.init), keeping: keywords)
         if parsed != keywords {
             onCommit(parsed)
         }

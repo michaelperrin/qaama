@@ -1,4 +1,5 @@
 import AppKit
+import LibraryKit
 import SwiftUI
 
 /// A field of keywords as tokens: each keyword in its own rounded box, picked among those already
@@ -7,7 +8,8 @@ import SwiftUI
 ///
 /// The keywords are told at every change, a keyword being typed included, so nothing is lost when
 /// the sheet's button is clicked without leaving the field. A flat list for now: a hierarchy of
-/// keywords is wished for later, and nothing here reserves a separator but the comma that ends one.
+/// keywords is wished for later, and a new keyword loses its separator (`KeywordName`) once its
+/// token is made; one in use, offered as a completion, keeps it.
 struct KeywordTokenField: NSViewRepresentable {
     @Binding var keywords: [String]
     /// The keywords in use, offered as completions.
@@ -62,6 +64,11 @@ struct KeywordTokenField: NSViewRepresentable {
             reported = parent.keywords
         }
 
+        /// The keywords that may keep the separator: those already given, and those in use.
+        private var inUse: [String] {
+            parent.keywords + parent.suggestions
+        }
+
         /// The keywords of the field, each once, trimmed, in the order typed.
         static func keywords(in field: NSTokenField) -> [String] {
             cleaned((field.objectValue as? [Any] ?? []).compactMap { $0 as? String })
@@ -83,7 +90,7 @@ struct KeywordTokenField: NSViewRepresentable {
 
         private func report(_ notification: Notification) {
             guard let field = notification.object as? NSTokenField else { return }
-            let keywords = Self.keywords(in: field)
+            let keywords = Self.cleaned(KeywordName.typed(Self.keywords(in: field), keeping: inUse))
             reported = keywords
             if keywords != parent.keywords {
                 parent.keywords = keywords
@@ -112,9 +119,8 @@ struct KeywordTokenField: NSViewRepresentable {
         func tokenField(_ field: NSTokenField, shouldAdd tokens: [Any], at _: Int) -> [Any] {
             let present = Set(Self.keywords(in: field).map { $0.lowercased() })
             var seen: Set<String> = []
-            return tokens.compactMap { $0 as? String }
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+            return KeywordName.typed(tokens.compactMap { $0 as? String }, keeping: inUse)
+                .filter { seen.insert($0.lowercased()).inserted }
                 // The token being added is already counted in the field's value once: only a second one is a repeat.
                 .filter { keyword in present.contains(keyword.lowercased()) ? Self.keywords(in: field).filter { $0.lowercased() == keyword.lowercased() }.count <= 1 : true }
         }
