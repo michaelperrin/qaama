@@ -505,7 +505,79 @@ Bibliothèque
           retour (bouton Back avec son aide, sélection, grille à la place demandée, éditeur
           rouvert). Non vérifié à l'écran : le parcours complet dans l'app (clic sur l'album,
           Back, View › Back), et le retour de l'éditeur sur la photothèque de 74 000 photos.
-      - Reste : renommer et déplacer un album ou un dossier, supprimer un dossier, glisser sur
+      - Déplacer un album ou un dossier par glisser-déposer dans la barre latérale, fait le
+        2/12/2026 à la demande de Michaël : « avec un glissé déposé dans la barre latérale, on
+        peut déplacer vers le haut ou vers le bas un album et on peut le placer dans un
+        sous-dossier ou dans un dossier parent ». Entre deux lignes d'un niveau d'albums : il va
+        là (la liste trace la ligne d'insertion du système) ; sur la ligne d'un dossier : il y va,
+        en dernier ; sur la ligne Albums : à la racine, en dernier. Les dossiers se déplacent
+        aussi, avec leur contenu (jamais dans eux-mêmes ni dans un de leurs sous-dossiers).
+        Annulable (« Move Album », « Move Folder ») : retour entre les mêmes voisins.
+        - Ordre : la barre latérale triait par titre, dossiers d'abord. Réordonner n'a de sens
+          qu'avec l'ordre que Photos garde : elle montre maintenant cet ordre (lecture sans
+          tri), ainsi que les menus Add to Album. Non vérifié sur la photothèque de Michaël :
+          que cet ordre soit bien celui que Photos affiche (787 albums).
+        - Architecture : `PhotosAlbumLibrary.move(_:to:)` avec une place nommée par son voisin
+          suivant (`PhotosAlbumPlace`) plutôt que par un index, que des albums non listés
+          (partagés) décaleraient ; il rend la place d'avant, qui sert à l'annulation.
+          `PhotosAlbumMove.dropping` (pur, testé) traduit un dépôt de la barre latérale (dossier,
+          index ou ligne du dossier) en déplacement, ou en rien quand l'album ne bougerait pas.
+          PhotoKit : `moveChildCollections(at:to:)` dans un même dossier, sinon retrait de
+          l'ancien et insertion dans le nouveau dans le même bloc de changement ; la racine par
+          `PHCollectionListChangeRequest(forTopLevelCollectionListUserCollections:)`. Le dossier
+          racine de la photothèque (sous-type `.rootFolder`, macOS 27) ne compte plus comme le
+          dossier d'un album, dans `albumContent` aussi.
+        - Glisser-déposer, établi par sonde (une `List` de barre latérale hors écran, des
+          `NSDraggingInfo` factices passés au `draggingUpdated`/`performDragOperation` de la
+          `NSOutlineView` de SwiftUI, à chaque hauteur de ligne) : un dépôt entre deux lignes va
+          au `ForEach.dropDestination` du niveau avec le bon index ; un dépôt sur une ligne au
+          `dropDestination` de la ligne ; sur un album (qui ne prend que des photos), SwiftUI
+          le change de lui-même en « après cet album ». Deux pièges : SwiftUI plante (« index -1
+          out of bounds ») au dépôt en tête d'un dossier ouvert et vide, d'où un dossier vide
+          dessiné en simple ligne, sans triangle ; et `.badge` (ou un autre modificateur de
+          ligne) posé par-dessus `.draggable` fait que la liste ne donne rien à glisser, d'où
+          `.draggable` en dernier sur la ligne (`AlbumDragSource`). Le type glissé
+          (`AlbumDrag`, `fr.michaelperrin.qaama.album`) reste dans le processus : le Finder
+          n'en fait pas de fichier.
+        - Vérifié : 11 tests (`PhotosAlbumMoveTests`, déplacements et annulations de
+          `PhotosAlbumEditor` sur la fausse photothèque, qui garde maintenant un ordre), sondes,
+          compilation. Non vérifié à l'écran : le geste lui-même, la ligne d'insertion et la
+          surbrillance, et surtout l'écriture dans la vraie photothèque (sortir un album d'un
+          dossier vers la racine, le retrait et l'insertion dans un même bloc). Le journal
+          (catégorie `PhotoKitAlbumLibrary`) dit où chaque déplacement a mis l'album.
+        - Retour de Michaël le 2/12/2026 : « Ca marche pour la réorganisation au sein du même
+          dossier. Par contre, je n'ai pas pu mettre dans un sous-dossier » (alerte « Photos
+          doesn't allow this change to “Albums” »). Cause : le dossier racine de la photothèque
+          répond non à `canPerform(.removeContent)`, alors que la requête de la racine est
+          documentée pour ajouter, retirer et réordonner. Correction : le déplacement vers un
+          autre dossier ne fait plus que l'insertion (un album n'a qu'un parent : il quitte
+          l'ancien) ; le retrait explicite, en plus, aurait pu laisser l'album sans parent si
+          Photos l'appliquait après l'insertion. La racine n'est plus interrogée par
+          `canPerform` ; une requête refusée (nil) et un album resté en place après coup sont
+          signalés comme échecs. À revérifier par Michaël : racine → dossier, dossier → racine,
+          dossier → autre dossier, et l'annulation de chacun. Revérifié par Michaël : « Ca fonctionne très bien ! »
+        - Ouverture au survol, demandée par Michaël le 2/12/2026 : « quand on glisse dépose et que
+          l'on hover sur un dossier, il faudrait que ce dossier s'ouvre pour facilement déposer
+          dans des sous-dossiers ». Sonde : ni la `NSOutlineView` de SwiftUI ni
+          `springLoadingBehavior(.enabled)` sur le `DisclosureGroup` n'ouvrent un dossier fermé
+          survolé. Fait dans la barre latérale : `isTargeted` du dépôt sur la ligne du dossier
+          lance une attente, puis le dossier entre dans `expanded` (il reste ouvert, comme les
+          autres). Délai : le réglage du système (Accessibilité › Contrôle du pointeur), lu dans
+          les préférences globales `com.apple.springing.enabled` et `.delay` faute d'API ; clés
+          non documentées, repli sur 0,5 s. Seulement pour un album glissé : les photos glissées
+          depuis la grille n'ouvrent pas les dossiers, qui ne les acceptent pas. Vérifié par
+          Michaël : « Ça fonctionne très bien. »
+        - Ouverture au survol pour les photos glissées depuis la grille : demandée par Michaël
+          le 2/12/2026, puis abandonnée à son choix (« Option 3 ») après les sondes. Un dossier
+          ne sait qu'une photo le survole que s'il déclare la recevoir : avec un refus
+          (`.forbidden`, `.cancel`), SwiftUI annonce l'entrée et la sortie dans la même mise à
+          jour ; seule une proposition qui accepte (`.move`, `.copy`) garde l'entrée. Et une
+          ligne n'a qu'un dépôt actif, le plus extérieur : un `onDrop` ajouté par-dessus le
+          `dropDestination` des albums lui prenait les albums. Il aurait fallu un `DropDelegate`
+          unique par dossier et, soit accepter les photos pour les refuser au lâcher
+          (bricolage : le curseur ment), soit donner un sens au dépôt de photos sur un dossier
+          (un nouvel album dedans). Pour un album rangé loin : Add to Album › Search… (⌥⌘A).
+      - Reste : renommer un album ou un dossier, supprimer un dossier, glisser sur
         Favoris, faire suivre le jumeau JPEG d'un RAW ajouté à un album, filtrer les albums de
         la barre latérale par leur nom. (Raccourci pour Remove from Album : ⌫, le 17/11/2026.)
 - [x] Supprimer, dupliquer, retirer de l'album depuis l'éditeur, fait le 17/11/2026 à la demande

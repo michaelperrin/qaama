@@ -6,8 +6,9 @@ import SwiftUI
 /// presets the user saved. The Photos and folder sections are outlines over `SidebarItem`, so every
 /// row selects the same way.
 ///
-/// Albums are managed from here: the context menus create albums and folders and delete albums, and
-/// photos dragged from the grid onto an album are added to it.
+/// Albums are managed from here: the context menus create albums and folders and delete albums,
+/// photos dragged from the grid onto an album are added to it, and albums and folders are dragged
+/// up or down, into a folder or out of it.
 struct SidebarView: View {
     let catalog: LibraryCatalog
     @Binding var selection: LibrarySelection?
@@ -23,8 +24,10 @@ struct SidebarView: View {
     /// The import being named, and what is typed for it.
     @State private var renamedImport: ImportRecord?
     @State private var importName = ""
-    /// The album row photos are being dragged over.
+    /// The row photos, an album or a folder are being dragged over.
     @State private var dropTargetID: String?
+    /// The closed folder of albums an album is held over, and the wait before it opens.
+    @State private var springLoading: (id: SidebarItem.ID, task: Task<Void, Never>)?
     /// The rows of the outlines that are open, by identifier: as the app was left, to begin with.
     @State private var expanded: Set<SidebarItem.ID> = SidebarExpansion().rows
     /// Whether the sidebar scrolled to the selected row once already: the first time is the app
@@ -133,9 +136,10 @@ struct SidebarView: View {
                 }
             }
             Section("Apple Photos") {
-                SidebarOutline(items: photosItems, expanded: $expanded) { item in
+                SidebarOutline(items: photosItems, expanded: $expanded, moveAlbum: { moveAlbum($0, into: $1, at: $2) }) { item in
                     row(item)
                         .contextMenu { albumMenu(for: item) }
+                        .modifier(AlbumDragSource(id: item.role.movableID))
                 }
             }
             Section("Folders") {
@@ -216,26 +220,48 @@ struct SidebarView: View {
         }
     }
 
-    /// The row's label; an album's also takes the photos dragged from the grid, over the whole row.
+    /// The row's label. An album's takes the photos dragged from the grid, over the whole row; a
+    /// folder's and the Albums row take the albums and folders dragged onto them.
     @ViewBuilder
     private func label(_ item: SidebarItem) -> some View {
-        if case let .album(album) = item.role {
-            Label(item.title, systemImage: item.symbol)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(.rect)
-                .background(dropTargetID == item.id ? AnyShapeStyle(.tint.opacity(0.3)) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 5))
+        switch item.role {
+        case let .album(album):
+            dropTarget(item)
                 .dropDestination(for: PhotoDrag.self) { drags, _ in
                     add(drags.flatMap(\.assetIDs), to: album)
                     return true
+                } isTargeted: { targeted(item, $0) }
+        case let .albumFolder(id):
+            dropTarget(item)
+                .dropDestination(for: AlbumDrag.self) { drags, _ in
+                    drags.first.map { moveAlbum($0.id, into: id, at: nil) } ?? false
                 } isTargeted: { isTargeted in
-                    if isTargeted {
-                        dropTargetID = item.id
-                    } else if dropTargetID == item.id {
-                        dropTargetID = nil
-                    }
+                    targeted(item, isTargeted)
+                    springLoad(item, isTargeted)
                 }
-        } else {
+        case .albumsRoot:
+            dropTarget(item)
+                .dropDestination(for: AlbumDrag.self) { drags, _ in
+                    drags.first.map { moveAlbum($0.id, into: nil, at: nil) } ?? false
+                } isTargeted: { targeted(item, $0) }
+        case .plain:
             Label(item.title, systemImage: item.symbol)
+        }
+    }
+
+    /// A label that takes drops over the whole row, tinted while something is dragged over it.
+    private func dropTarget(_ item: SidebarItem) -> some View {
+        Label(item.title, systemImage: item.symbol)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
+            .background(dropTargetID == item.id ? AnyShapeStyle(.tint.opacity(0.3)) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 5))
+    }
+
+    private func targeted(_ item: SidebarItem, _ isTargeted: Bool) {
+        if isTargeted {
+            dropTargetID = item.id
+        } else if dropTargetID == item.id {
+            dropTargetID = nil
         }
     }
 
@@ -255,6 +281,45 @@ struct SidebarView: View {
         case .plain:
             EmptyView()
         }
+    }
+
+    /// Opens a closed folder an album is held over, after the system's spring-loading delay, as the
+    /// Finder does: the folders inside it can then take the drop.
+    private func springLoad(_ item: SidebarItem, _ isTargeted: Bool) {
+        guard isTargeted else {
+            // Another row may have been entered before this one was left: only this row's wait ends.
+            if springLoading?.id == item.id {
+                springLoading?.task.cancel()
+                springLoading = nil
+            }
+            return
+        }
+        springLoading?.task.cancel()
+        springLoading = nil
+        guard item.children != nil, !expanded.contains(item.id), let delay = SpringLoading.delay else { return }
+        let task = Task {
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
+            expanded.insert(item.id)
+            springLoading = nil
+        }
+        springLoading = (item.id, task)
+    }
+
+    /// Moves an album or a folder dropped in the albums: between two rows of a folder (nil: the top
+    /// level) at `index`, or on the row of the folder (`index` nil), which puts it last there.
+    /// Returns whether the drop moves anything: not when it lands where it was, nor a folder in itself.
+    @discardableResult
+    private func moveAlbum(_ id: String, into folderID: String?, at index: Int?) -> Bool {
+        guard let move = PhotosAlbumMove.dropping(id, into: folderID, at: index, in: catalog.photosAlbums.tree) else { return false }
+        Task {
+            do {
+                try await catalog.photosAlbumEditor.move(move, undoManager: undoManager)
+            } catch {
+                albumError = error.localizedDescription
+            }
+        }
+        return true
     }
 
     private func add(_ assetIDs: [LibraryAsset.ID], to album: PhotosAlbum) {
@@ -328,15 +393,65 @@ private extension CameraDeviceKind {
     }
 }
 
+/// The system's spring-loading setting (Accessibility › Pointer Control › Spring-loading), which
+/// AppKit offers no API for: read from the global preferences it is kept in, with the system's
+/// default delay when they say nothing.
+private enum SpringLoading {
+    /// The wait before a folder held over opens; nil when the user turned spring-loading off.
+    static var delay: Duration? {
+        let defaults = UserDefaults.standard
+        if defaults.object(forKey: "com.apple.springing.enabled") as? Bool == false {
+            return nil
+        }
+        return .seconds(defaults.object(forKey: "com.apple.springing.delay") as? Double ?? 0.5)
+    }
+}
+
+/// Makes an album or a folder of albums draggable, to move it; other rows stay as they are.
+///
+/// Outermost on the row: the list then starts the drag itself, as for any row. With `badge` (or any
+/// row modifier) applied over it, the list gave nothing to drag (seen with a probe, macOS 27.2).
+private struct AlbumDragSource: ViewModifier {
+    /// The album or folder; nil for a row that doesn't move.
+    let id: String?
+
+    func body(content: Content) -> some View {
+        if let id {
+            content.draggable(AlbumDrag(id: id))
+        } else {
+            content
+        }
+    }
+}
+
 /// An outline of the sidebar, as `OutlineGroup` draws one, but with the rows that are open kept by
 /// the sidebar: `OutlineGroup` keeps them to itself, and a row selected from elsewhere stayed
 /// hidden in its closed parent.
+///
+/// Among the albums, an album or a folder dropped between two rows goes there: the list draws the
+/// line where it will go, and tells the level and the index.
 private struct SidebarOutline<Row: View>: View {
     let items: [SidebarItem]
     @Binding var expanded: Set<SidebarItem.ID>
+    /// The row these items are listed under; `.plain` at the top of a section.
+    var parent = SidebarItem.Role.plain
+    /// Moves the album or folder `id` into a folder (nil: the top level) at an index among its rows.
+    var moveAlbum: ((_ id: String, _ folderID: String?, _ index: Int) -> Void)?
     @ViewBuilder let row: (SidebarItem) -> Row
 
     var body: some View {
+        if case let .some(folderID) = parent.albumContainer, let moveAlbum {
+            rows.dropDestination(for: AlbumDrag.self) { drags, index in
+                if let drag = drags.first {
+                    moveAlbum(drag.id, folderID, index)
+                }
+            }
+        } else {
+            rows
+        }
+    }
+
+    private var rows: some DynamicViewContent {
         ForEach(items) { item in
             if let children = item.children {
                 DisclosureGroup(isExpanded: Binding(get: { expanded.contains(item.id) }, set: { isOpen in
@@ -346,7 +461,7 @@ private struct SidebarOutline<Row: View>: View {
                         expanded.remove(item.id)
                     }
                 })) {
-                    SidebarOutline(items: children, expanded: $expanded, row: row)
+                    SidebarOutline(items: children, expanded: $expanded, parent: item.role, moveAlbum: moveAlbum, row: row)
                 } label: {
                     row(item)
                 }
@@ -368,6 +483,25 @@ private struct SidebarItem: Identifiable {
         case albumFolder(id: String)
         /// An album of the user's, as opposed to Favorites.
         case album(PhotosAlbum)
+
+        /// The album or folder the row stands for, which can be dragged elsewhere among the albums.
+        var movableID: String? {
+            switch self {
+            case let .album(album): album.id
+            case let .albumFolder(id): id
+            case .albumsRoot, .plain: nil
+            }
+        }
+
+        /// The folder of albums whose rows are listed under this one: `.some(nil)` for the Albums
+        /// row, which holds the top level; nil for a row that holds no albums.
+        var albumContainer: String?? {
+            switch self {
+            case .albumsRoot: .some(nil)
+            case let .albumFolder(id): .some(id)
+            case .album, .plain: nil
+            }
+        }
     }
 
     let id: String
@@ -415,8 +549,10 @@ private struct SidebarItem: Identifiable {
             self.init(id: album.id, title: album.title, symbol: "rectangle.stack", selection: .photosAlbum(album.id),
                       badge: album.estimatedCount, role: .album(album))
         case let .folder(id, title, children):
-            // An empty folder is still an outline, so it reads as a folder albums can go into.
-            self.init(id: id, title: title, symbol: "folder", selection: nil, role: .albumFolder(id: id), children: children.map(SidebarItem.init))
+            // An empty folder is a plain row: albums are dropped onto it, and SwiftUI crashed on a
+            // drop at the top of an open outline with no rows (macOS 27.2, seen with a probe).
+            self.init(id: id, title: title, symbol: "folder", selection: nil, role: .albumFolder(id: id),
+                      children: children.isEmpty ? nil : children.map(SidebarItem.init))
         }
     }
 

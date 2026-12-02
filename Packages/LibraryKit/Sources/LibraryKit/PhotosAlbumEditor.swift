@@ -1,8 +1,8 @@
 import Foundation
 import Observation
 
-/// Changes the albums of the Photos library: new albums and folders, deleted albums, photos added
-/// to or removed from an album. Every change is one undoable step.
+/// Changes the albums of the Photos library: new albums and folders, deleted albums, albums and
+/// folders moved, photos added to or removed from an album. Every change is one undoable step.
 ///
 /// Changes run one after the other, undos and redos included (`UndoableSteps`). An album or folder
 /// created again by an undo gets a new identifier from Photos; the editor remembers which one
@@ -94,6 +94,13 @@ public final class PhotosAlbumEditor {
         return 0
     }
 
+    /// Moves an album or a folder: up or down in its folder, or into another one. Undoing puts it back
+    /// where it was.
+    public func move(_ move: PhotosAlbumMove, undoManager: UndoManager?) async throws {
+        let inverse = try await steps.run(.move(id: move.id, place: move.place))
+        steps.register(inverse, named: move.isFolder ? "Move Folder" : "Move Album", with: undoManager)
+    }
+
     /// Waits for the changes in flight, undos and redos included; for tests.
     func waitUntilIdle() async {
         await steps.waitUntilIdle()
@@ -111,6 +118,7 @@ public final class PhotosAlbumEditor {
         case deleteFolder(id: String, title: String, parentID: String?)
         case add([String], albumID: String)
         case remove([String], albumID: String)
+        case move(id: String, place: PhotosAlbumPlace)
     }
 
     /// Makes a change and returns the step that reverts it; nil when nothing changed.
@@ -150,6 +158,13 @@ public final class PhotosAlbumEditor {
             guard !removed.isEmpty else { return nil }
             list?.contentChanged()
             return .add(removed, albumID: albumID)
+        case let .move(id, place):
+            let id = current(id)
+            let place = PhotosAlbumPlace(folderID: place.folderID.map(current), nextID: place.nextID.map(current))
+            let previous = try await library.move(id, to: place)
+            guard previous != place else { return nil }
+            list?.reload()
+            return .move(id: id, place: previous)
         }
     }
 

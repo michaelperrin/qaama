@@ -49,10 +49,8 @@ public nonisolated struct PhotoKitAlbumLibrary: PhotosAlbumLibrary {
 
     public func albumContent(id: String) async throws -> PhotosAlbumContent {
         let album = try Self.album(id)
-        // Only a user folder can be given back to `createAlbum`; other lists holding the album don't count.
-        let parent = PHCollectionList.fetchCollectionListsContaining(album, options: nil).firstObject
-        let folderID = parent.flatMap { $0.collectionListType == .folder ? $0.localIdentifier : nil }
-        return PhotosAlbumContent(title: album.localizedTitle ?? "Album", folderID: folderID, assetIDs: Self.memberIDs(of: album))
+        return PhotosAlbumContent(title: album.localizedTitle ?? "Album", folderID: Self.parentFolder(of: album)?.localIdentifier,
+                                  assetIDs: Self.memberIDs(of: album))
     }
 
     public func deleteAlbum(id: String) async throws {
@@ -97,6 +95,62 @@ public nonisolated struct PhotoKitAlbumLibrary: PhotosAlbumLibrary {
         return removed.map(\.localIdentifier)
     }
 
+    public func move(_ id: String, to place: PhotosAlbumPlace) async throws -> PhotosAlbumPlace {
+        let collection = try Self.collection(id)
+        let oldParent = Self.parentFolder(of: collection)
+        let oldChildren = Self.children(of: oldParent)
+        let oldIDs = Self.identifiers(of: oldChildren)
+        guard let oldIndex = oldIDs.firstIndex(of: id) else { throw PhotosAlbumError.albumUnavailable }
+        let previous = PhotosAlbumPlace(folderID: oldParent?.localIdentifier, nextID: oldIDs.dropFirst(oldIndex + 1).first)
+
+        let newParent = try place.folderID.map { try Self.folder($0, allowing: .addContent) }
+        // Photos would refuse it too, but without saying why.
+        var ancestor = newParent
+        while let folder = ancestor {
+            guard folder.localIdentifier != id else { throw PhotosAlbumError.folderIntoItself }
+            ancestor = Self.parentFolder(of: folder)
+        }
+
+        if newParent?.localIdentifier == oldParent?.localIdentifier {
+            try Self.check(oldParent, allowing: .rearrangeContent)
+            // A neighbor that isn't in the folder (any more) leaves the move for the end.
+            let index = place.nextID.flatMap { oldIDs.firstIndex(of: $0) } ?? oldIDs.count
+            guard index != oldIndex, index != oldIndex + 1 else { return previous }
+            // The destination counts once the collection is out of the list (PhotoKit's rule).
+            let destination = index > oldIndex ? index - 1 : index
+            // PhotoKit runs the change block once, on its own queue: a single hand-over.
+            let children = UncheckedSendable(oldChildren), parent = UncheckedSendable(oldParent)
+            try await Self.performRequest {
+                Self.changeRequest(for: parent.value, children: children.value)
+                    .map { $0.moveChildCollections(at: IndexSet(integer: oldIndex), to: destination) } != nil
+            }
+        } else {
+            try Self.check(oldParent, allowing: .removeContent)
+            try Self.check(newParent, allowing: .addContent)
+            let newChildren = Self.children(of: newParent)
+            let newIDs = Self.identifiers(of: newChildren)
+            let index = place.nextID.flatMap { newIDs.firstIndex(of: $0) } ?? newIDs.count
+            // A collection has one parent: joining the new one takes it out of the old one. It isn't
+            // asked to leave the old one as well: the root folder refuses `removeContent` (seen on a
+            // real library), and both requests in one change would leave it without a parent if
+            // Photos applied the removal last.
+            // PhotoKit runs the change block once, on its own queue: a single hand-over.
+            let handOver = UncheckedSendable((collection, newParent, newChildren))
+            try await Self.performRequest {
+                let (collection, newParent, newChildren) = handOver.value
+                return Self.changeRequest(for: newParent, children: newChildren)
+                    .map { $0.insertChildCollections([collection] as NSArray, at: IndexSet(integer: index)) } != nil
+            }
+        }
+        let now = Self.parentFolder(of: collection)?.localIdentifier
+        guard now == place.folderID else {
+            Self.logger.error("Moving \(id, privacy: .public) left it in \(now ?? "the top level", privacy: .public)")
+            throw PhotosAlbumError.changeFailed("the album stayed where it was")
+        }
+        Self.logger.notice("Moved \(id, privacy: .public) into \(now ?? "the top level", privacy: .public), before \(place.nextID ?? "nothing", privacy: .public)")
+        return previous
+    }
+
     // MARK: - Private
 
     /// Runs a change block (on PhotoKit's own queue) and reports its failure as an album error.
@@ -106,6 +160,20 @@ public nonisolated struct PhotoKitAlbumLibrary: PhotosAlbumLibrary {
         } catch {
             logger.error("Album change failed: \(error.localizedDescription, privacy: .public)")
             throw PhotosAlbumError.changeFailed(error.localizedDescription)
+        }
+    }
+
+    /// Runs a change block that makes one change request, and reports a request PhotoKit didn't give
+    /// (nil when the folder refuses the change) as a failure rather than a change silently not made.
+    private static func performRequest(_ request: @escaping @Sendable () -> Bool) async throws {
+        let made = OSAllocatedUnfairLock(initialState: false)
+        try await perform {
+            let isMade = request()
+            made.withLock { $0 = isMade }
+        }
+        guard made.withLock({ $0 }) else {
+            logger.error("Photos gave no change request for the move")
+            throw PhotosAlbumError.changeFailed("Photos refused to change this folder")
         }
     }
 
@@ -129,6 +197,60 @@ public nonisolated struct PhotoKitAlbumLibrary: PhotosAlbumLibrary {
             throw PhotosAlbumError.notAllowed(folder.localizedTitle ?? "Folder")
         }
         return folder
+    }
+
+    /// An album or a folder of albums.
+    private static func collection(_ id: String) throws -> PHCollection {
+        if let album = PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [id], options: nil).firstObject {
+            return album
+        }
+        if let folder = PHCollectionList.fetchCollectionLists(withLocalIdentifiers: [id], options: nil).firstObject {
+            return folder
+        }
+        throw PhotosAlbumError.albumUnavailable
+    }
+
+    /// The user folder holding a collection; nil at the top level. The library's root folder, which
+    /// holds the top level, and the other lists a collection may belong to don't count.
+    private static func parentFolder(of collection: PHCollection) -> PHCollectionList? {
+        var parent: PHCollectionList?
+        PHCollectionList.fetchCollectionListsContaining(collection, options: nil).enumerateObjects { list, _, stop in
+            if list.collectionListType == .folder, list.collectionListSubtype != .rootFolder {
+                parent = list
+                stop.pointee = true
+            }
+        }
+        return parent
+    }
+
+    /// What a folder holds, or the top level, in the user's order.
+    private static func children(of folder: PHCollectionList?) -> PHFetchResult<PHCollection> {
+        folder.map { PHCollection.fetchCollections(in: $0, options: nil) } ?? PHCollection.fetchTopLevelUserCollections(with: nil)
+    }
+
+    private static func identifiers(of collections: PHFetchResult<PHCollection>) -> [String] {
+        var ids: [String] = []
+        collections.enumerateObjects { collection, _, _ in
+            ids.append(collection.localIdentifier)
+        }
+        return ids
+    }
+
+    /// A request on what a folder, or the top level, holds, by index in `children`; only inside a change block.
+    private static func changeRequest(for folder: PHCollectionList?, children: PHFetchResult<PHCollection>) -> PHCollectionListChangeRequest? {
+        if let folder {
+            return PHCollectionListChangeRequest(for: folder, childCollections: children)
+        }
+        return PHCollectionListChangeRequest(forTopLevelCollectionListUserCollections: children)
+    }
+
+    /// Checks that a user folder allows a change, to name it when it doesn't (a synced folder). The top
+    /// level isn't checked: its root folder refuses `removeContent` though albums leave it, and the
+    /// request for it is documented to add, remove and rearrange; `performRequest` tells a refusal.
+    private static func check(_ folder: PHCollectionList?, allowing operation: PHCollectionEditOperation) throws {
+        if let folder, !folder.canPerform(operation) {
+            throw PhotosAlbumError.notAllowed(folder.localizedTitle ?? "Folder")
+        }
     }
 
     /// The assets behind identifiers, in the order given; a fetch by identifier promises no order.

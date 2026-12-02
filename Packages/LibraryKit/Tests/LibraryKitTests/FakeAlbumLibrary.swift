@@ -7,6 +7,8 @@ actor FakeAlbumLibrary: PhotosAlbumLibrary {
     private(set) var albums: [String: PhotosAlbumContent] = [:]
     /// Folders by identifier, with their parent's.
     private(set) var folders: [String: (title: String, parentID: String?)] = [:]
+    /// What each folder holds (nil: the top level), in the user's order.
+    private var order: [String?: [String]] = [:]
     private var counter = 0
     /// Every change made, in order, to check that undos and redos don't overtake each other.
     private(set) var journal: [String] = []
@@ -26,6 +28,21 @@ actor FakeAlbumLibrary: PhotosAlbumLibrary {
         albums[id]?.assetIDs
     }
 
+    /// The albums and folders a folder holds (nil: the top level), in order.
+    func children(of folderID: String?) -> [String] {
+        order[folderID] ?? []
+    }
+
+    private func parent(of id: String) -> String?? {
+        if let album = albums[id] {
+            return .some(album.folderID)
+        }
+        if let folder = folders[id] {
+            return .some(folder.parentID)
+        }
+        return nil
+    }
+
     // MARK: - PhotosAlbumLibrary
 
     func createAlbum(_ content: PhotosAlbumContent) throws -> String {
@@ -34,6 +51,7 @@ actor FakeAlbumLibrary: PhotosAlbumLibrary {
         }
         let id = nextID("album")
         albums[id] = content
+        order[content.folderID, default: []].append(id)
         journal.append("create \(id)")
         return id
     }
@@ -44,6 +62,7 @@ actor FakeAlbumLibrary: PhotosAlbumLibrary {
         }
         let id = nextID("folder")
         folders[id] = (title, parentID)
+        order[parentID, default: []].append(id)
         journal.append("create \(id)")
         return id
     }
@@ -54,15 +73,18 @@ actor FakeAlbumLibrary: PhotosAlbumLibrary {
     }
 
     func deleteAlbum(id: String) throws {
-        guard albums.removeValue(forKey: id) != nil else { throw PhotosAlbumError.albumUnavailable }
+        guard let content = albums.removeValue(forKey: id) else { throw PhotosAlbumError.albumUnavailable }
+        order[content.folderID]?.removeAll { $0 == id }
         journal.append("delete \(id)")
     }
 
     func deleteFolder(id: String) throws {
-        guard folders[id] != nil else { throw PhotosAlbumError.folderUnavailable }
+        guard let folder = folders[id] else { throw PhotosAlbumError.folderUnavailable }
         let isEmpty = !albums.values.contains { $0.folderID == id } && !folders.values.contains { $0.parentID == id }
         guard isEmpty else { throw PhotosAlbumError.folderNotEmpty }
         folders[id] = nil
+        order[folder.parentID]?.removeAll { $0 == id }
+        order[id] = nil
         journal.append("delete \(id)")
     }
 
@@ -82,5 +104,33 @@ actor FakeAlbumLibrary: PhotosAlbumLibrary {
         albums[id] = content
         journal.append("remove \(removed.count) from \(id)")
         return removed
+    }
+
+    func move(_ id: String, to place: PhotosAlbumPlace) throws -> PhotosAlbumPlace {
+        guard case let .some(oldParent) = parent(of: id) else { throw PhotosAlbumError.albumUnavailable }
+        if let folderID = place.folderID, folders[folderID] == nil {
+            throw PhotosAlbumError.folderUnavailable
+        }
+        var ancestor = place.folderID
+        while let folder = ancestor {
+            guard folder != id else { throw PhotosAlbumError.folderIntoItself }
+            ancestor = folders[folder]?.parentID
+        }
+        var siblings = order[oldParent] ?? []
+        guard let oldIndex = siblings.firstIndex(of: id) else { throw PhotosAlbumError.albumUnavailable }
+        let previous = PhotosAlbumPlace(folderID: oldParent, nextID: siblings.dropFirst(oldIndex + 1).first)
+        siblings.remove(at: oldIndex)
+        order[oldParent] = siblings
+        var destination = order[place.folderID] ?? []
+        let index = place.nextID.flatMap { destination.firstIndex(of: $0) } ?? destination.count
+        destination.insert(id, at: index)
+        order[place.folderID] = destination
+        if albums[id] != nil {
+            albums[id]?.folderID = place.folderID
+        } else {
+            folders[id]?.parentID = place.folderID
+        }
+        journal.append("move \(id)")
+        return previous
     }
 }

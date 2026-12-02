@@ -59,7 +59,7 @@ public nonisolated enum PhotosAlbumNode: Hashable, Sendable, Identifiable {
 public final class PhotosAlbumList {
     /// Every album, flat, for lookups by identifier.
     public private(set) var albums: [PhotosAlbum] = []
-    /// The user's folders and albums as Photos organizes them.
+    /// The user's folders and albums as Photos organizes them, in the user's order.
     public private(set) var tree: [PhotosAlbumNode] = []
     public private(set) var favorites: PhotosAlbum?
     public private(set) var isLoaded = false
@@ -158,21 +158,15 @@ public final class PhotosAlbumList {
                     flat.append(item)
                     list.append(.album(item))
                 } else if let folder = collection as? PHCollectionList {
-                    let children = nodes(of: PHCollectionList.fetchCollections(in: folder, options: Self.sortedByTitle))
+                    let children = nodes(of: PHCollectionList.fetchCollections(in: folder, options: nil))
                     list.append(.folder(id: folder.localIdentifier, title: folder.localizedTitle ?? "Folder", children: children))
                 }
             }
-            // Folders first, then albums, each group by title, as Photos does.
-            return list.sorted { lhs, rhs in
-                let lhsFolder = lhs.children != nil, rhsFolder = rhs.children != nil
-                if lhsFolder != rhsFolder {
-                    return lhsFolder
-                }
-                return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
-            }
+            return list
         }
 
-        tree = nodes(of: PHCollectionList.fetchTopLevelUserCollections(with: Self.sortedByTitle))
+        // In the user's own order, as Photos shows them and as they are moved in the sidebar.
+        tree = nodes(of: PHCollectionList.fetchTopLevelUserCollections(with: nil))
         fetchResults = results
         var favorite: PhotosAlbum?
         smartAlbums?.enumerateObjects { collection, _, _ in
@@ -186,11 +180,5 @@ public final class PhotosAlbumList {
         isLoaded = true
         contentVersion += 1
         logger.notice("Listed \(flat.count) albums in \(results.count) folders in \((clock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
-    }
-
-    private static var sortedByTitle: PHFetchOptions {
-        let options = PHFetchOptions()
-        options.sortDescriptors = [NSSortDescriptor(key: "localizedTitle", ascending: true)]
-        return options
     }
 }

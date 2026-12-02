@@ -251,4 +251,103 @@ struct PhotosAlbumEditorTests {
         let id = try await editor.createAlbum(titled: "Fine", undoManager: nil)
         #expect(try await editor.add(["a"], toAlbum: id, undoManager: nil) == 1)
     }
+
+    @Test func movingAnAlbumUpInItsFolderIsUndoneAndRedone() async throws {
+        let (editor, library, defaults, suite) = makeEditor()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let folder = try await editor.createFolder(titled: "Trips", undoManager: nil)
+        let a = try await editor.createAlbum(titled: "A", inFolder: folder, undoManager: nil)
+        let b = try await editor.createAlbum(titled: "B", inFolder: folder, undoManager: nil)
+        let c = try await editor.createAlbum(titled: "C", inFolder: folder, undoManager: nil)
+        let manager = makeUndoManager()
+
+        try await step(manager) {
+            try await editor.move(PhotosAlbumMove(id: c, isFolder: false, place: PhotosAlbumPlace(folderID: folder, nextID: a)), undoManager: manager)
+        }
+        #expect(await library.children(of: folder) == [c, a, b])
+        #expect(manager.undoActionName == "Move Album")
+
+        manager.undo()
+        await editor.waitUntilIdle()
+        #expect(await library.children(of: folder) == [a, b, c])
+
+        manager.redo()
+        await editor.waitUntilIdle()
+        #expect(await library.children(of: folder) == [c, a, b])
+    }
+
+    @Test func movingAFolderIntoAnotherOneIsUndoneBackToItsPlace() async throws {
+        let (editor, library, defaults, suite) = makeEditor()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let trips = try await editor.createFolder(titled: "Trips", undoManager: nil)
+        let iceland = try await editor.createFolder(titled: "Iceland", undoManager: nil)
+        let album = try await editor.createAlbum(titled: "Best of", inFolder: iceland, undoManager: nil)
+        let last = try await editor.createAlbum(titled: "Last", undoManager: nil)
+        let manager = makeUndoManager()
+
+        try await step(manager) {
+            try await editor.move(PhotosAlbumMove(id: iceland, isFolder: true, place: PhotosAlbumPlace(folderID: trips, nextID: nil)),
+                                  undoManager: manager)
+        }
+        #expect(await library.children(of: nil) == [trips, last])
+        #expect(await library.children(of: trips) == [iceland])
+        #expect(await library.children(of: iceland) == [album], "a folder moves with what it holds")
+        #expect(await library.folders[iceland]?.parentID == trips)
+        #expect(manager.undoActionName == "Move Folder")
+
+        manager.undo()
+        await editor.waitUntilIdle()
+        #expect(await library.children(of: nil) == [trips, iceland, last], "back between the same neighbors")
+        #expect(await library.children(of: trips).isEmpty)
+    }
+
+    @Test func anAlbumTakenOutOfItsFolderGoesBackIntoItOnUndo() async throws {
+        let (editor, library, defaults, suite) = makeEditor()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let folder = try await editor.createFolder(titled: "Trips", undoManager: nil)
+        let first = try await editor.createAlbum(titled: "First", inFolder: folder, undoManager: nil)
+        let second = try await editor.createAlbum(titled: "Second", inFolder: folder, undoManager: nil)
+        let manager = makeUndoManager()
+
+        try await step(manager) {
+            try await editor.move(PhotosAlbumMove(id: first, isFolder: false, place: PhotosAlbumPlace(folderID: nil, nextID: folder)),
+                                  undoManager: manager)
+        }
+        #expect(await library.children(of: nil) == [first, folder])
+        #expect(await library.albums[first]?.folderID == nil)
+
+        manager.undo()
+        await editor.waitUntilIdle()
+        #expect(await library.children(of: folder) == [first, second])
+        #expect(await library.albums[first]?.folderID == folder)
+    }
+
+    @Test func aFolderMovedIntoAFolderItHoldsIsRefusedAndLeavesNothingToUndo() async throws {
+        let (editor, library, defaults, suite) = makeEditor()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let outer = try await editor.createFolder(titled: "Outer", undoManager: nil)
+        let inner = try await editor.createFolder(titled: "Inner", inFolder: outer, undoManager: nil)
+        // No group opened by hand: an empty one would count as something to undo.
+        let manager = UndoManager()
+
+        await #expect(throws: PhotosAlbumError.folderIntoItself) {
+            try await editor.move(PhotosAlbumMove(id: outer, isFolder: true, place: PhotosAlbumPlace(folderID: inner, nextID: nil)),
+                                  undoManager: manager)
+        }
+        #expect(await library.children(of: nil) == [outer])
+        #expect(!manager.canUndo)
+    }
+
+    @Test func aMoveToWhereItAlreadyIsLeavesNothingToUndo() async throws {
+        let (editor, library, defaults, suite) = makeEditor()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let a = try await editor.createAlbum(titled: "A", undoManager: nil)
+        let b = try await editor.createAlbum(titled: "B", undoManager: nil)
+        // No group opened by hand: an empty one would count as something to undo.
+        let manager = UndoManager()
+
+        try await editor.move(PhotosAlbumMove(id: a, isFolder: false, place: PhotosAlbumPlace(folderID: nil, nextID: b)), undoManager: manager)
+        #expect(await library.children(of: nil) == [a, b])
+        #expect(!manager.canUndo)
+    }
 }

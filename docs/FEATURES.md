@@ -249,6 +249,12 @@ can feed a website one day. Dates are when the feature landed.
     the context menu of the sidebar's Albums row) or inside a folder (its context menu); a new
     album opens right away.
   - Delete Album… in an album's context menu, after confirmation; the photos stay in the library.
+  - Albums and folders of albums dragged in the sidebar: up or down among their neighbors, onto a
+    folder to put them in it, onto the Albums row or between rows of another folder to take them
+    out. A folder moves with everything in it. The sidebar lists albums in the order Photos keeps
+    for them, the order they are moved into (2026-12-02). A closed folder held
+    over opens after a moment, as in the Finder, to reach the folders inside it; the wait is the
+    system's spring-loading setting, and nothing opens when that is off.
   - Add photos to an album by dragging them from the grid onto the album in the sidebar, or with
     Add to Album in the thumbnails' context menu and in the Image menu, which lists the albums
     in their folders and starts with New Album… to make one from the selection.
@@ -273,7 +279,7 @@ can feed a website one day. Dates are when the feature landed.
     same selection, the same photo open in the editor. Albums opened one from the other are
     retraced one by one (2026-11-17).
   - Every one of these is undoable, deleting an album included: it comes back with its name,
-    its folder and its photos.
+    its folder and its photos; a moved album or folder goes back between the same neighbors.
 
 - A secondary click on a photo outside the selection selects it, as in Photos and the Finder:
   the context menu, the selection ring and the Info panel are about the same photo. On a

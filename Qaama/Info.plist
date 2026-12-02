@@ -42,6 +42,16 @@
 			<key>UTTypeIdentifier</key>
 			<string>fr.michaelperrin.qaama.photos</string>
 		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Qaama album</string>
+			<key>UTTypeIdentifier</key>
+			<string>fr.michaelperrin.qaama.album</string>
+		</dict>
 	</array>
 </dict>
 </plist>
