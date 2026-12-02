@@ -201,4 +201,56 @@ struct LocationEditModelTests {
         await wait { photos.allSatisfy { source.location(for: $0) == etretat } }
         #expect(photos.allSatisfy { source.location(for: $0) == etretat })
     }
+
+    @Test func copiesTheSharedPlaceAndPastesItAsOneUndoableStep() async {
+        // Photos 0 and 10 were "taken" in Paris, photo 1 nowhere, photo 2 in Lyon.
+        let source = SampleLibrarySource(count: 12)
+        let clipboard = LocationClipboard()
+        let model = makeModel()
+        model.show([source.assets[0], source.assets[2]], in: source)
+        #expect(!model.canCopy, "different places: nothing to copy")
+        model.copy(to: clipboard)
+        #expect(!clipboard.canPaste)
+        model.show([source.assets[0], source.assets[10]], in: source)
+        #expect(model.canCopy)
+        model.copy(to: clipboard)
+        #expect(clipboard.canPaste && clipboard.pastedLocation() == paris)
+
+        let targets = [source.assets[1], source.assets[2]]
+        let before = targets.map { source.location(for: $0) }
+        model.show(targets, in: source)
+        let manager = UndoManager()
+        manager.groupsByEvent = false
+        manager.beginUndoGrouping()
+        await model.paste(from: clipboard, undoManager: manager)
+        manager.endUndoGrouping()
+        #expect(targets.allSatisfy { source.location(for: $0) == paris })
+        #expect(model.location == paris && !model.isMixed && model.focus == paris)
+        #expect(manager.undoActionName == "Paste Location")
+
+        manager.undo()
+        await wait { targets.map { source.location(for: $0) } == before }
+        #expect(targets.map { source.location(for: $0) } == before)
+    }
+
+    @Test func pastingFromTheGridTakesTheTwinsAndSkipsPhotosAlreadyThere() async throws {
+        let source = SampleLibrarySource(count: 4, pairsFirstTwo: true)
+        let raw = source.assets[0]
+        let twin = try #require(raw.pairedAssetID.flatMap { source.asset(id: $0) })
+        let clipboard = LocationClipboard()
+        await #expect(throws: LocationPasteError.self, "nothing copied") {
+            try await MetadataEditing.pasteLocation(to: [raw], in: source, from: clipboard, undoManager: nil)
+        }
+
+        #expect(MetadataEditing.copyLocation(of: [source.assets[2]], in: source, to: clipboard))
+        let lyon = try #require(clipboard.pastedLocation())
+        let manager = UndoManager()
+        manager.groupsByEvent = false
+        manager.beginUndoGrouping()
+        let count = try await MetadataEditing.pasteLocation(to: [raw, source.assets[2]], in: source, from: clipboard, undoManager: manager)
+        manager.endUndoGrouping()
+        #expect(count == 2, "the RAW and its twin; the photo already in Lyon is left alone")
+        #expect(source.location(for: raw) == lyon && source.location(for: twin) == lyon)
+        #expect(manager.undoActionName == "Paste Location")
+    }
 }

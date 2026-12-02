@@ -257,6 +257,17 @@ can feed a website one day. Dates are when the feature landed.
   says), from the menu next to the Location section's pin button, from Image › Location (with
   Assign Location…, which opens the Info panel ready to search) and from the thumbnails'
   context menu, for one photo or a whole selection, each one undoable step (2026-11-18).
+- Copy Location and Paste Location: copy where a photo was taken (or the place a selection
+  shares) and give it to other photos, any number at once, as one undoable step; photos already
+  there are left alone and the JPEG twin of a RAW follows. From Image › Location, the
+  thumbnails' context menu (copied from the photo clicked, pasted to the selection) and the menu
+  next to the Location section's pin button, in the grid and in the editor (2026-12-02).
+  Through the system clipboard: a copied location pastes into any app as decimal coordinates
+  ("48.858400, 2.294500"), and Paste Location takes coordinates copied elsewhere, in decimal
+  degrees (with or without N/S/E/W) or degrees, minutes and seconds, as well as links of Apple
+  Maps and Google Maps and `geo:` links (2026-12-02).
+- The Location submenu (assign, remove, revert, copy, paste) is also in the context menu of the
+  photo open in the editor (2026-12-02).
   Undoable (2026-11-06).
 
 - Albums of the Apple Photos library, managed without leaving Qaama (2026-11-06):

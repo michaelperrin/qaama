@@ -11,7 +11,7 @@ import SwiftUI
 ///
 /// Where the source can store a location, the pin button sets it for every photo shown: a place searched by
 /// name, a click on the map, or the pin dragged elsewhere. The menu next to it removes the location,
-/// or goes back to the one the file gives. Each change is one step in the Edit menu. Editing is a
+/// goes back to the one the file gives, or copies and pastes it. Each change is one step in the Edit menu. Editing is a
 /// mode of its own so that a click to look around the map never moves a photo; Image › Location ›
 /// Assign Location… starts it from the menu bar (`LocationEditRequest`).
 struct LocationSection: View {
@@ -100,7 +100,7 @@ struct LocationSection: View {
         HStack {
             Text("Location")
             Spacer()
-            if canEdit, model.canRemove || model.canRevert {
+            if hasActions {
                 actionsMenu
             }
             // Without a place, the row below offers to assign one.
@@ -121,14 +121,28 @@ struct LocationSection: View {
         }
     }
 
-    /// Remove Location and Revert to Original Location, as in Image › Location.
+    /// Whether the actions menu has an item to offer: copying needs no capability of the source.
+    private var hasActions: Bool {
+        model.canCopy || canEdit && (model.canRemove || model.canRevert || LocationClipboard.shared.canPaste)
+    }
+
+    /// Remove Location, Revert to Original Location, Copy and Paste Location, as in Image › Location.
     private var actionsMenu: some View {
         Menu {
-            Button("Remove Location") { Task { await model.remove(undoManager: undoManager) } }
-                .disabled(!model.canRemove)
-            if source.capabilities.contains(.originalLocation) {
-                Button("Revert to Original Location") { Task { await model.revert(undoManager: undoManager) } }
-                    .disabled(!model.canRevert)
+            if canEdit {
+                Button("Remove Location") { Task { await model.remove(undoManager: undoManager) } }
+                    .disabled(!model.canRemove)
+                if source.capabilities.contains(.originalLocation) {
+                    Button("Revert to Original Location") { Task { await model.revert(undoManager: undoManager) } }
+                        .disabled(!model.canRevert)
+                }
+                Divider()
+            }
+            Button("Copy Location") { model.copy() }
+                .disabled(!model.canCopy)
+            if canEdit {
+                Button("Paste Location") { Task { await model.paste(undoManager: undoManager) } }
+                    .disabled(!LocationClipboard.shared.canPaste)
             }
         } label: {
             Image(systemName: "ellipsis.circle")

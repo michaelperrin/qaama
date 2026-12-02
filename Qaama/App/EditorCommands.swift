@@ -281,7 +281,7 @@ extension FocusedValues {
 /// File › New Album…, New Album Folder…, Add Folder…, Export…, Export Unmodified Original…, Share and Show in Finder, View › Show Inspector, Zoom In and Out (the
 /// canvas of the open photo, else the grid), Zoom to Fit and Actual Size, the thumbnail shape (square
 /// or whole photo), Go to Month, and the Image menu:
-/// Adjust Date & Time, Rating and Flag (`DecisionMenuItems`), the albums (Add to Album, Add to the last album, Remove from
+/// Adjust Date & Time, Location (assign, remove, revert, copy, paste), Rating and Flag (`DecisionMenuItems`), the albums (Add to Album, Add to the last album, Remove from
 /// Album), Duplicate, Delete and Adjustments (copy, paste, create a preset). Act on the key window:
 /// its inspector column, its export, its selection or open photo, its focused editor.
 ///
@@ -456,12 +456,7 @@ struct EditorCommands: Commands {
             Button("Adjust Date & Time…") { adjustDateAction?.run() }
                 .disabled(adjustDateAction == nil)
             Menu("Location") {
-                Button("Assign Location…") { locationAction?.assign?() }
-                    .disabled(locationAction?.assign == nil)
-                Button("Remove Location") { locationAction?.remove?() }
-                    .disabled(locationAction?.remove == nil)
-                Button("Revert to Original Location") { locationAction?.revert?() }
-                    .disabled(locationAction?.revert == nil)
+                LocationMenuItems(action: locationAction)
             }
             .disabled(locationAction == nil)
             Divider()

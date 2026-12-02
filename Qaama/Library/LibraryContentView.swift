@@ -153,7 +153,7 @@ struct LibraryContentView: View {
     private var content: some View {
         if let editorSession {
             // The selection plays no part while a photo is open: none is read here.
-            EditorView(session: editorSession, filing: filingAction([]), removeFromAlbum: albumsCommand([])?.action.remove.map { remove in { remove([]) } },
+            EditorView(session: editorSession, filing: filingAction([]), location: locationAction([]), removeFromAlbum: albumsCommand([])?.action.remove.map { remove in { remove([]) } },
                        opening: photoOpening, landing: photoLanding)
                 .navigationTitle(title ?? source.displayName)
                 .navigationSubtitle("Editing")
@@ -358,15 +358,20 @@ struct LibraryContentView: View {
         let shown = count <= AssetInfoModel.selectionLimit ? (editedID.map { [$0] } ?? Array(selected)).compactMap { source.asset(id: $0) } : nil
         let canRemove = shown.map { $0.contains { source.location(for: $0) != nil } } ?? true
         let canRevert = capabilities.contains(.originalLocation) && (shown.map { $0.contains { source.originalLocation(for: $0) != nil } } ?? true)
+        // Copying needs the photos to share one place, which only a selection read here can tell.
+        let canCopy = shown.map { MetadataEditing.sharedLocation(of: $0, in: source) != nil } ?? false
+        let canPaste = LocationClipboard.shared.canPaste
         let ids = { editorSession.map { [$0.model.assetID] } ?? Array(selection) }
         return LocationAction(assign: shown == nil ? nil : { runLocation(.assign, on: ids()) },
                               remove: canRemove ? { runLocation(.remove, on: ids()) } : nil,
-                              revert: canRevert ? { runLocation(.revert, on: ids()) } : nil)
+                              revert: canRevert ? { runLocation(.revert, on: ids()) } : nil,
+                              copy: canCopy ? { runLocation(.copy, on: ids()) } : nil,
+                              paste: canPaste ? { runLocation(.paste, on: ids()) } : nil)
     }
 
     /// A Location item of the Image menu or of the context menu. Assigning shows the Info panel and
-    /// has its Location section start editing, the photos selected; the others write at once, as one
-    /// undoable step.
+    /// has its Location section start editing, the photos selected; copying puts their shared place
+    /// on the clipboard; the others write at once, as one undoable step.
     private func runLocation(_ command: LocationCommand, on ids: [LibraryAsset.ID]) {
         switch command {
         case .assign:
@@ -375,14 +380,16 @@ struct LibraryContentView: View {
             }
             isInspectorVisible = true
             locationRequest.ask(for: ids)
-        case .remove, .revert:
+        case .copy:
+            MetadataEditing.copyLocation(of: source.unorderedAssets(withIDs: ids), in: source)
+        case .remove, .revert, .paste:
             let assets = source.unorderedAssets(withIDs: ids)
             Task {
                 do {
-                    if command == .remove {
-                        try await MetadataEditing.removeLocations(of: assets, in: source, undoManager: undoManager)
-                    } else {
-                        try await MetadataEditing.revertLocations(of: assets, in: source, undoManager: undoManager)
+                    switch command {
+                    case .remove: try await MetadataEditing.removeLocations(of: assets, in: source, undoManager: undoManager)
+                    case .revert: try await MetadataEditing.revertLocations(of: assets, in: source, undoManager: undoManager)
+                    default: try await MetadataEditing.pasteLocation(to: assets, in: source, undoManager: undoManager)
                     }
                 } catch {
                     decisionError = error.localizedDescription

@@ -1402,6 +1402,37 @@ Bibliothèque
       posée), choisi parmi six comparés par sonde ; `square.and.pencil` était l'autre candidat.
       Reste : suggestions au fil de la frappe (`MKLocalSearchCompleter`) si `MKLocalSearch`
       déçoit ; Location dans le menu contextuel du canevas de l'éditeur.
+      Puis Copy Location / Paste Location, demandé par Michaël le 02/12/2026 (« ça permet de
+      coller sur plusieurs photos par exemple ») : presse-papiers de session `LocationClipboard`
+      (EditorKit), à part du presse-papiers système comme `AdjustmentsClipboard` ;
+      `MetadataEditing.assignLocation` (jumeau JPEG compris, photos déjà sur place laissées,
+      désormais aussi utilisé par `LocationEditModel.assign`), `sharedLocation`, `copyLocation`,
+      `pasteLocation` (une étape « Paste Location »). Menu Image › Location (copie active quand
+      les photos montrées partagent un lieu, collage quand un lieu est copié), sous-menu Location
+      des vignettes (copié depuis la vignette cliquée, comme Copy Adjustments, collé sur la
+      sélection, « Paste Location to N Photos »), menu ⋯ de la section Location (copie offerte
+      même pour une source qui ne stocke pas de lieu). Sans raccourci clavier.
+      Vérifié : 133 tests d'EditorKit (dont 2 nouveaux), compilation de l'appli. Non vérifié à
+      l'écran : les menus.
+      Puis, à la demande de Michaël le même jour, le presse-papiers système : Copy Location écrit
+      des degrés décimaux (« 48.858400, 2.294500 »), Paste Location lit des coordonnées venues
+      d'ailleurs (`CoordinateText` : degrés décimaux avec ou sans N/S/E/O, degrés-minutes-secondes,
+      liens Apple Plans `ll`/`coordinate`/`q`, Google Maps `@lat,lon`/`query`, `geo:` ; le texte
+      entier doit être une position, pour qu'une phrase à deux nombres ne passe pas pour un lieu ;
+      les liens courts maps.apple/p/… ne disent pas la position, non lus). Leçon : depuis
+      macOS 15.4, lire par programme le presse-papiers général peut demander la permission de
+      l'utilisateur, sauf quand il colle. Donc rien n'est lu pour activer le menu : `canPaste`
+      dit seulement que le presse-papiers contient du texte (ses types, revus à l'activation de
+      l'appli et à l'ouverture d'un menu, `changeCount` évitant de refaire le travail), et le
+      texte n'est lu qu'au clic sur Paste Location (`LocationPasteError` s'il ne contient pas de
+      lieu) ; un lieu copié dans Qaama se colle sans relire le presse-papiers.
+      Vérifié : 139 tests d'EditorKit, compilation. Non vérifié : qu'un clic sur un élément de menu
+      à nous compte pour macOS comme un collage de l'utilisateur (sinon l'alerte paraît une fois
+      par collage depuis une autre appli) ; à essayer à l'écran.
+      Puis, demandé par Michaël : le sous-menu Location dans le menu contextuel de la photo
+      ouverte dans l'éditeur (le « reste » noté plus haut), mêmes items que Image › Location
+      (`LocationMenuItems`, partagé par les deux ; la grille garde le sien, construit sans lire
+      les photos). Vérifié : compilation. Non vérifié à l'écran.
 - [ ] Carte de la bibliothèque, façon Apple Photos : les photos là où elles ont été prises,
       regroupées et dégroupées au zoom. Demandé par Michaël le 13/11/2026, qui a validé
       l'emplacement (mode Grille / Carte de la source courante, pas une entrée à part dans la

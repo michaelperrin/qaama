@@ -5,7 +5,7 @@ import Observation
 
 /// Assigning a location to the photos shown in an Info panel, without its view: the location they
 /// share, the search for a place by name (`places`), and the writing of a place picked from the
-/// results, put down on the map or dragged there, as one undoable step.
+/// results, put down on the map, dragged there or pasted (`LocationClipboard`), as one undoable step.
 ///
 /// The JPEG twin of a RAW + JPEG pair stored as two photos goes with its RAW, as for a corrected date.
 @Observable
@@ -69,24 +69,13 @@ public final class LocationEditModel {
         }
         self.source = source
         self.assets = assets
-        let locations = assets.map { source.location(for: $0) }
-        let first = locations.first ?? nil
-        let shared = locations.allSatisfy { Self.samePlace($0, first) }
-        location = shared ? first : nil
-        isMixed = !shared
+        location = MetadataEditing.sharedLocation(of: assets, in: source)
+        isMixed = location == nil && assets.contains { source.location(for: $0) != nil }
         canRevert = source.withTwins(assets).contains { source.originalLocation(for: $0) != nil }
         if isAnotherSelection {
             focus = startingPoint
         }
         places.near = startingPoint
-    }
-
-    private static func samePlace(_ one: GeoCoordinate?, _ other: GeoCoordinate?) -> Bool {
-        switch (one, other) {
-        case (nil, nil): true
-        case let (one?, other?): one.isAlmostEqual(to: other)
-        default: false
-        }
     }
 
     /// Where the map opens when editing photos that say no single place: the last place assigned here.
@@ -99,26 +88,47 @@ public final class LocationEditModel {
     /// Gives every photo shown, and their twins, this location, in one undoable step. Photos already
     /// there are left alone; nothing is written, nor registered, when all are.
     public func assign(_ coordinate: GeoCoordinate, undoManager: UndoManager?) async {
+        await assign(coordinate, undoManager: undoManager, actionName: MetadataEditing.locationActionName)
+    }
+
+    private func assign(_ coordinate: GeoCoordinate, undoManager: UndoManager?, actionName: String) async {
         guard let source else { return }
-        let changes = source.withTwins(assets).compactMap { asset -> (LibraryAsset, GeoCoordinate?)? in
-            if let current = source.location(for: asset), current.isAlmostEqual(to: coordinate) {
-                return nil
-            }
-            return (asset, coordinate)
-        }
         lastAssigned = coordinate
         places.near = coordinate
-        guard !changes.isEmpty else { return }
         // Shown at once: Photos tells of the change a moment later.
         location = coordinate
         isMixed = false
         do {
-            try await MetadataEditing.setLocations(changes, in: source, undoManager: undoManager)
+            try await MetadataEditing.assignLocation(coordinate, to: assets, in: source, undoManager: undoManager, actionName: actionName)
             writeError = nil
         } catch {
             writeError = error.localizedDescription
             show(assets, in: source)
         }
+    }
+
+    // MARK: - Copying
+
+    /// True when the photos shown share a place to copy.
+    public var canCopy: Bool {
+        location != nil
+    }
+
+    /// Copies the place the photos shown share.
+    public func copy(to clipboard: LocationClipboard = .shared) {
+        guard let location else { return }
+        clipboard.copy(location)
+    }
+
+    /// Gives the photos shown, and their twins, the place on the pasteboard (copied here or in another
+    /// app), in one undoable step; the map then frames it.
+    public func paste(from clipboard: LocationClipboard = .shared, undoManager: UndoManager?) async {
+        guard let copied = clipboard.pastedLocation() else {
+            writeError = LocationPasteError.noLocation.localizedDescription
+            return
+        }
+        focus = copied
+        await assign(copied, undoManager: undoManager, actionName: MetadataEditing.pasteLocationActionName)
     }
 
     /// Says the photos shown, and their twins, have no location, in one undoable step.

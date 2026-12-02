@@ -50,6 +50,7 @@ public nonisolated enum MetadataEditing {
     public static let locationActionName = "Assign Location"
     static let removeLocationActionName = "Remove Location"
     static let revertLocationActionName = "Revert to Original Location"
+    static let pasteLocationActionName = "Paste Location"
 
     /// Writes a capture date per photo (nil removes a correction, see `LibrarySource.setCaptureDate`),
     /// as one undoable step. Returns the number of photos updated. Photos that fail are logged and
@@ -77,6 +78,56 @@ public nonisolated enum MetadataEditing {
                                     again: { try await setLocations($0, in: source, undoManager: nil) })
         logger.notice("Assigned a location to \(count) photos")
         return count
+    }
+
+    /// Gives these photos, and their JPEG twins, this location, as one undoable step. Photos already
+    /// there are left alone; nothing is written, nor registered, when all are. Returns the number of
+    /// photos updated.
+    @MainActor
+    @discardableResult
+    public static func assignLocation(_ location: GeoCoordinate, to assets: [LibraryAsset], in source: any LibrarySource,
+                                      undoManager: UndoManager?, actionName: String = locationActionName) async throws -> Int
+    {
+        let changes = source.withTwins(assets).compactMap { asset -> (LibraryAsset, GeoCoordinate?)? in
+            if let current = source.location(for: asset), current.isAlmostEqual(to: location) {
+                return nil
+            }
+            return (asset, location)
+        }
+        guard !changes.isEmpty else { return 0 }
+        return try await setLocations(changes, in: source, undoManager: undoManager, actionName: actionName)
+    }
+
+    /// The place every one of these photos was taken, when they all say the same one (to about a
+    /// meter); nil when they differ, or when none says one.
+    @MainActor
+    public static func sharedLocation(of assets: [LibraryAsset], in source: any LibrarySource) -> GeoCoordinate? {
+        guard let first = assets.first.flatMap({ source.location(for: $0) }) else { return nil }
+        return assets.dropFirst().allSatisfy { source.location(for: $0)?.isAlmostEqual(to: first) == true } ? first : nil
+    }
+
+    /// Copies the place these photos share. Returns false, leaving the clipboard as it was, when they
+    /// share none.
+    @MainActor
+    @discardableResult
+    public static func copyLocation(of assets: [LibraryAsset], in source: any LibrarySource, to clipboard: LocationClipboard = .shared) -> Bool {
+        guard let location = sharedLocation(of: assets, in: source) else { return false }
+        clipboard.copy(location)
+        logger.notice("Copied the location of \(assets.count) photos")
+        return true
+    }
+
+    /// Gives these photos, and their JPEG twins, the location on the pasteboard (copied here or in
+    /// another app), as one undoable step. Returns the number of photos updated; throws
+    /// `LocationPasteError` when the pasteboard holds no location. Reads the pasteboard: only for a
+    /// paste the user asked for.
+    @MainActor
+    @discardableResult
+    public static func pasteLocation(to assets: [LibraryAsset], in source: any LibrarySource, from clipboard: LocationClipboard = .shared,
+                                     undoManager: UndoManager?) async throws -> Int
+    {
+        guard let location = clipboard.pastedLocation() else { throw LocationPasteError.noLocation }
+        return try await assignLocation(location, to: assets, in: source, undoManager: undoManager, actionName: pasteLocationActionName)
     }
 
     /// Says these photos, and their JPEG twins, have no location, as one undoable step. Photos without

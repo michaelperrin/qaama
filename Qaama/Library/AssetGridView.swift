@@ -92,7 +92,8 @@ struct AssetGridView: View {
         let canPaste = AdjustmentsClipboard.shared.adjustments != nil
         let canAdjustDate = onAdjustDate != nil && source.capabilities.contains(.captureDate)
         let location = onLocation == nil || !source.capabilities.contains(.location) ? nil
-            : AssetGridCell.LocationState(canRevert: source.capabilities.contains(.originalLocation))
+            : AssetGridCell.LocationState(canRevert: source.capabilities.contains(.originalLocation),
+                                          canPaste: LocationClipboard.shared.canPaste)
         let canShowInFinder = source.hasFileURLs
         let canDuplicate = onDuplicate != nil && source.capabilities.contains(.duplication)
         let canDelete = onDelete != nil && source.capabilities.contains(.deletion)
@@ -416,7 +417,8 @@ struct AssetGridView: View {
             run { try await BatchEditing.pasteAdjustments(to: targets(for: asset), in: source, undoManager: undoManager) }
         }
         actions.adjustDate = { asset in onAdjustDate?(targets(for: asset)) }
-        actions.location = { command, asset in onLocation?(command, targetIDs(for: asset)) }
+        // Copied from the photo clicked, as its adjustments are; given to every photo the menu acts on.
+        actions.location = { command, asset in onLocation?(command, command == .copy ? [asset.id] : targetIDs(for: asset)) }
         actions.export = { asset in export(targets(for: asset)) }
         actions.exportOriginals = { asset in originalsRequest = targets(for: asset) }
         actions.showInFinder = { asset in showInFinder(Set(targetIDs(for: asset))) }
@@ -990,6 +992,8 @@ struct AssetGridCell: View, Equatable {
     nonisolated struct LocationState: Equatable {
         /// The library keeps the original location apart, to go back to.
         var canRevert: Bool
+        /// The pasteboard holds text, which may be a location to paste.
+        var canPaste: Bool
     }
 
     /// What the rating and flag rows show and offer.
@@ -1125,6 +1129,11 @@ struct AssetGridCell: View, Equatable {
                 if location.canRevert {
                     Button("Revert to Original Location") { actions.location(.revert, asset) }
                 }
+                Divider()
+                Button("Copy Location") { actions.location(.copy, asset) }
+                    .disabled(asset.location == nil)
+                Button(menu.count > 1 ? "Paste Location to \(menu.count) Photos" : "Paste Location") { actions.location(.paste, asset) }
+                    .disabled(!location.canPaste)
             }
         }
         if menu.albums != nil {

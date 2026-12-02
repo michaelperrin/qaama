@@ -7,6 +7,11 @@ enum LocationCommand {
     case assign
     case remove
     case revert
+    /// Puts the place the photos share on `LocationClipboard`.
+    case copy
+    /// Gives the photos the place on `LocationClipboard`: copied here, or coordinates and maps' links
+    /// copied elsewhere.
+    case paste
 }
 
 /// Asks the Location section of the Info panel to start editing, from a menu: the photos it is for,
@@ -40,6 +45,10 @@ struct LocationAction {
     var remove: (() -> Void)?
     /// Nil also where the library keeps no original location apart (Photos).
     var revert: (() -> Void)?
+    /// Nil when the photos share no place.
+    var copy: (() -> Void)?
+    /// Nil when the pasteboard holds no text, which could be a place.
+    var paste: (() -> Void)?
 }
 
 struct FocusedLocationKey: FocusedValueKey {
@@ -50,5 +59,26 @@ extension FocusedValues {
     var locationAction: LocationAction? {
         get { self[FocusedLocationKey.self] }
         set { self[FocusedLocationKey.self] = newValue }
+    }
+}
+
+/// The items of a Location submenu acting through a `LocationAction`: Image › Location, and the
+/// context menu of the photo open in the editor. Each item is disabled where the action can't act.
+/// The grid's context menu has its own, built for every thumbnail without reading the photos.
+struct LocationMenuItems: View {
+    let action: LocationAction?
+
+    var body: some View {
+        Button("Assign Location…") { action?.assign?() }
+            .disabled(action?.assign == nil)
+        Button("Remove Location") { action?.remove?() }
+            .disabled(action?.remove == nil)
+        Button("Revert to Original Location") { action?.revert?() }
+            .disabled(action?.revert == nil)
+        Divider()
+        Button("Copy Location") { action?.copy?() }
+            .disabled(action?.copy == nil)
+        Button("Paste Location") { action?.paste?() }
+            .disabled(action?.paste == nil)
     }
 }

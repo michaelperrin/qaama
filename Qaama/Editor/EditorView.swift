@@ -21,6 +21,9 @@ struct EditorView: View {
     let session: EditorSession
     /// Duplicate and Delete for the photo on screen, in the canvas's context menu; nil leaves them out.
     var filing: PhotoFilingAction?
+    /// The Location items for the photo on screen, in the canvas's context menu; nil (a library
+    /// without locations) leaves them out.
+    var location: LocationAction?
     /// Takes the photo on screen out of the album it is looked at in; nil outside an album.
     var removeFromAlbum: (() -> Void)?
     /// The thumbnail the photo was opened from, which grows into the canvas; nil opens it in place.
@@ -206,6 +209,12 @@ struct EditorView: View {
                               hasRating: asset.rating > 0, hasFlag: asset.flag != .none,
                               setRating: capabilities.contains(.rating) ? { rating in Task { await model.setRating(rating) } } : nil,
                               setFlag: capabilities.contains(.flag) ? { flag in Task { await model.setFlag(flag) } } : nil)
+            Divider()
+        }
+        if let location {
+            Menu("Location") {
+                LocationMenuItems(action: location)
+            }
             Divider()
         }
         if let removeFromAlbum {
