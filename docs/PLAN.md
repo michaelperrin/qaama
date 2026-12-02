@@ -3248,8 +3248,8 @@ Interface
         ⌘A à 130 ms, dont environ 75 ms pour `ShareLink`, qui parcourt tous ses éléments quand
         il est construit ; le seul remède serait un bouton Partager qui ouvre
         `NSSharingServicePicker` et ne fait les éléments qu'au clic, c'est-à-dire contourner le
-        composant système : à trancher par Michaël. Le Partager du menu Fichier est aussi un
-        `ShareLink` sur la sélection : à vérifier dans l'appli.
+        composant système. Tranché par Michaël le 2/12/2026 : « on va garder le ShareLink du
+        système ». Le Partager du menu Fichier est aussi un `ShareLink` sur la sélection.
       - L'observation du catalogue ne bloque plus les écritures. `ValueObservation.tracking`
         relisait le dossier sur la file de l'écrivain : à 5 000 photos, chaque écriture
         attendait une relecture complète (60 à 120 ms), une note mettait 90 à 125 ms à
