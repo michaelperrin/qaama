@@ -786,6 +786,23 @@ Bibliothèque
       Leçon : un geste posé en fond, derrière les cellules d'une grille paresseuse, ne reçoit
       pas tous les appuis là où rien n'est dessiné ; mieux vaut un geste simultané sur tout
       le contenu qui décide lui-même d'après les cadres.
+      Correction le 2/12/2026, signalée par Michaël (« en mode Folders, souvent ça ne
+      sélectionne rien », rectangle tracé autour de trois photos d'un mois) : `GridMarquee`
+      n'avait plus les cadres de ces vignettes. Deux causes, reproduites dans une sonde
+      minimale (`LazyVGrid` à sections) : quand l'identité d'une cellule change sans que sa
+      rangée change (un mois dont l'identifiant change, des rangées qui passent d'un mois au
+      suivant, courant pendant qu'un dossier est indexé), la nouvelle cellule déclare son
+      cadre avant que l'ancienne soit dite disparue, et cette disparition effaçait le cadre
+      de la rangée ; et une cellule sortie de l'écran puis revenue au même endroit n'est pas
+      recréée, donc `onGeometryChange` ne redit rien (le cadre n'a pas changé) après que la
+      disparition l'a effacé. Désormais chaque cellule garde son cadre dans un
+      `GridCellPlace`, qui lui sert d'identité : seul l'auteur d'un cadre peut l'effacer
+      (`GridMarquee` et `GridViewport`), et la cellule le redit à chaque `onAppear` ; elle
+      le redit aussi quand la photo change dans le même carré. Vérifié dans la sonde (cadres
+      présents après chaque cas), validé dans l'app par Michaël le même jour (« ça marche »).
+      Leçon : dans une grille paresseuse, ne jamais tenir un registre par rangée avec
+      `onGeometryChange` pour l'ajout et `onDisappear` pour le retrait sans identité de
+      l'auteur : l'ordre des deux n'est pas garanti et le cadre n'est redit que s'il change.
 - [x] Zoom de la mosaïque et mode d'affichage, cadré avec Michaël le 7/11/2026 : taille des
       vignettes réglable par un curseur dans la barre d'outils et par le menu View (⌘+ / ⌘−),
       et choix entre le carré rogné actuel et la photo entière dans un carré, sans rognage ;

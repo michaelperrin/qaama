@@ -46,6 +46,8 @@ final class GridMarquee {
     /// Frames of the photos laid out (the photo drawn, not the square of its cell), by row. Cells that leave the screen during a drag are kept:
     /// the rectangle can still cover them once the grid has scrolled them away.
     @ObservationIgnored private var frames: [Int: CGRect] = [:]
+    /// The cell that told each frame: one that leaves takes away its own frame only (see `GridCellPlace`).
+    @ObservationIgnored private var owners: [Int: GridCellPlace.ID] = [:]
     @ObservationIgnored private var departed: Set<Int> = []
     @ObservationIgnored private var drag: (origin: CGPoint, pointer: CGPoint, mode: Mode, base: Set<LibraryAsset.ID>, isBand: Bool)?
     /// The press under way is on a photo that handles it (a click, a drag to an album): ignored.
@@ -63,14 +65,17 @@ final class GridMarquee {
     /// Called with the selection the rectangle makes, the first and the last row it covers, when it changes.
     @ObservationIgnored var select: (Set<LibraryAsset.ID>, ClosedRange<Int>?) -> Void = { _, _ in }
 
-    func cellDidLayout(_ index: Int, frame: CGRect) {
+    func cellDidLayout(_ index: Int, frame: CGRect, cell: GridCellPlace.ID) {
         frames[index] = frame
+        owners[index] = cell
         departed.remove(index)
     }
 
-    func cellDidDisappear(_ index: Int) {
+    func cellDidDisappear(_ index: Int, cell: GridCellPlace.ID) {
+        guard owners[index] == cell else { return }
         if drag == nil {
             frames[index] = nil
+            owners[index] = nil
         } else {
             departed.insert(index)
         }
@@ -117,6 +122,7 @@ final class GridMarquee {
         autoscroll = nil
         for index in departed {
             frames[index] = nil
+            owners[index] = nil
         }
         departed.removeAll()
         return wasClick
@@ -176,6 +182,25 @@ final class GridMarquee {
         drag?.pointer.y += moved
         refresh()
         return true
+    }
+}
+
+/// Where a cell of the grid was last laid out, kept by the cell itself, and the cell's identity for
+/// those that keep frames by row (`GridMarquee`, `GridViewport`).
+///
+/// A lazy grid tells a cell's frame only when it changes, and tells that a cell left after the one
+/// taking its row has told its frame (a month whose identifier changes, rows passing from one month
+/// to the next: seen with a probe). So a frame is removed only by the cell that told it, and a
+/// cell back on screen with the frame it had (scrolled away and back) tells it again from here.
+@MainActor
+final class GridCellPlace {
+    typealias ID = ObjectIdentifier
+
+    /// The square of the cell in the grid's content (`GridMarquee.space`).
+    var square: CGRect?
+
+    var id: ID {
+        ObjectIdentifier(self)
     }
 }
 

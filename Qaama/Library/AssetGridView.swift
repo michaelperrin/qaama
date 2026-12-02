@@ -372,15 +372,15 @@ struct AssetGridView: View {
         let fit = thumbnailFit
         actions.appear = { index in source.prefetchThumbnails(around: index, pixelSize: pixels, fit: fit) }
         let viewport = viewport
-        actions.layout = { index, frame in viewport.cellDidLayout(index, frame: frame) }
+        actions.layout = { index, frame, cell in viewport.cellDidLayout(index, frame: frame, cell: cell) }
         let marquee = marquee
         // Where photos can't be dragged anywhere (neither to an album nor out as files: a device), a
         // drag from a photo draws the rectangle. Same rule as the cells' `GridDragItem`.
         marquee.startsOnPhotos = albums == nil && !source.capabilities.contains(.editing)
-        actions.contentLayout = { index, frame in marquee.cellDidLayout(index, frame: frame) }
-        actions.disappear = { index in
-            viewport.cellDidDisappear(index)
-            marquee.cellDidDisappear(index)
+        actions.contentLayout = { index, frame, cell in marquee.cellDidLayout(index, frame: frame, cell: cell) }
+        actions.disappear = { index, cell in
+            viewport.cellDidDisappear(index, cell: cell)
+            marquee.cellDidDisappear(index, cell: cell)
         }
         marquee.assetID = { [source] index in source.assets.indices.contains(index) ? source.assets[index].id : nil }
         marquee.scroll = { y in scrollPosition.scrollTo(y: y) }
@@ -635,6 +635,7 @@ final class GridViewport {
     private var containerSize: CGSize = .zero
     /// Frames of the cells on screen, in the scroll view's coordinate space.
     private var frames: [Int: CGRect] = [:]
+    private var owners: [Int: GridCellPlace.ID] = [:]
     private var anchor: Anchor?
     private var isPinching = false
     private var lastZoom: ContinuousClock.Instant?
@@ -760,13 +761,18 @@ final class GridViewport {
         return whole ?? cut
     }
 
-    func cellDidLayout(_ index: Int, frame: CGRect) {
+    func cellDidLayout(_ index: Int, frame: CGRect, cell: GridCellPlace.ID) {
         frames[index] = frame
+        owners[index] = cell
         setNeedsVisibleRows()
     }
 
-    func cellDidDisappear(_ index: Int) {
+    /// Only the cell that told the frame takes it away: the one leaving a row is told gone after
+    /// the one taking that row has told its frame (see `GridCellPlace`).
+    func cellDidDisappear(_ index: Int, cell: GridCellPlace.ID) {
+        guard owners[index] == cell else { return }
         frames[index] = nil
+        owners[index] = nil
         setNeedsVisibleRows()
     }
 
@@ -867,11 +873,12 @@ final class AssetGridActions {
     /// An arrow key, and whether ⇧ is held.
     var move: (GridMove, Bool) -> Void = { _, _ in }
     var appear: (Int) -> Void = { _ in }
-    var disappear: (Int) -> Void = { _ in }
+    /// The cell of a row left the screen; with the cell's identity, as for the frames below.
+    var disappear: (Int, GridCellPlace.ID) -> Void = { _, _ in }
     /// The cell's frame in the scroll view's coordinate space, whenever it changes.
-    var layout: (Int, CGRect) -> Void = { _, _ in }
-    /// The cell's frame in the grid's content, which scrolling doesn't change (`GridMarquee.space`).
-    var contentLayout: (Int, CGRect) -> Void = { _, _ in }
+    var layout: (Int, CGRect, GridCellPlace.ID) -> Void = { _, _, _ in }
+    /// The photo's frame in the grid's content, which scrolling doesn't change (`GridMarquee.space`).
+    var contentLayout: (Int, CGRect, GridCellPlace.ID) -> Void = { _, _, _ in }
     var copyAdjustments: (LibraryAsset) -> Void = { _ in }
     var pasteAdjustments: (LibraryAsset) -> Void = { _ in }
     var adjustDate: (LibraryAsset) -> Void = { _ in }
@@ -997,6 +1004,8 @@ struct AssetGridCell: View, Equatable {
     let actions: AssetGridActions
     /// The source and the actions count by identity, which can be compared off the main actor.
     private nonisolated let identities: [ObjectIdentifier]
+    /// Not read by `body`: where the cell is, to tell it again when it comes back on screen.
+    @State private var place = GridCellPlace()
 
     init(asset: LibraryAsset, index: Int, side: CGFloat, fit: ThumbnailFit, isSelected: Bool, menu: MenuState,
          source: any LibrarySource, actions: AssetGridActions)
@@ -1022,17 +1031,29 @@ struct AssetGridCell: View, Equatable {
             // To an album of the sidebar, or out of Qaama as a file; with the selection when the photo is
             // part of it (the grid's `dragContainer`).
             .modifier(GridDragItem(id: asset.id, isEnabled: menu.canEdit || menu.albums != nil))
-            .onAppear { actions.appear(index) }
-            .onDisappear { actions.disappear(index) }
+            .onAppear {
+                actions.appear(index)
+                // Back on screen where it was: its frame didn't change, so nothing else tells it.
+                tellContentFrame()
+            }
+            .onDisappear { actions.disappear(index, place.id) }
             // Where the cell is on screen, for the grid to know which photo is under the pointer.
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .scrollView) } action: { actions.layout(index, $0) }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .scrollView) } action: { actions.layout(index, $0, place.id) }
             // Where the photo is in the grid's content, for the rectangle of selection.
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(GridMarquee.space)) } action: { square in
-                actions.contentLayout(index, CenteredRectangle.rect(of: photoSize, in: square))
+                place.square = square
+                tellContentFrame()
             }
+            // Another photo in the same square (the listing changed under the cell).
+            .onChange(of: photoSize) { tellContentFrame() }
             // Only the photo answers the pointer, not the square around it: measured with a probe, a
             // cell otherwise took presses well beyond its photo, unevenly from row to row.
             .contentShape(CenteredRectangle(size: photoSize))
+    }
+
+    private func tellContentFrame() {
+        guard let square = place.square else { return }
+        actions.contentLayout(index, CenteredRectangle.rect(of: photoSize, in: square), place.id)
     }
 
     /// The photo drawn inside the square of the cell.
