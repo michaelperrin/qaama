@@ -136,9 +136,10 @@ can feed a website one day. Dates are when the feature landed.
   are sorted by capture date (2026-11-10):
   - Month headers in the grid: each month starts under its name and its number of photos.
     Photos without a date come under "No Date".
-  - The window's subtitle tells the dates of the photos on screen ("Oct 10 – Nov 2, 2021"), and
-    the toolbar the month at the top of the grid, both following the scroll.
-  - Month picker, from that toolbar button or View › Go to Month… (⇧⌘T): the years with photos
+  - The window's subtitle tells the dates of the photos on screen ("Oct 10 – Nov 2, 2021"),
+    following the scroll; the tooltip of Go to Month tells the month at the top of the grid.
+  - Month picker, from Go to Month, a calendar after Back and Forward in the toolbar (dimmed
+    next to the map; 2026-12-02), or View › Go to Month… (⇧⌘T): the years with photos
     in a column and the twelve months of the chosen year, those without photos dimmed and the
     month on screen highlighted; a click on a year or a month scrolls the grid there, and the
     picker stays open to try the month next to it. The number of photos of the month under the

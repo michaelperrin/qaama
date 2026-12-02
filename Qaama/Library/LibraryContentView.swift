@@ -228,6 +228,15 @@ struct LibraryContentView: View {
                     HistoryButtons(back: backAction, forward: forwardAction)
                 }
             }
+            // Go to Month follows, in a capsule of its own, as View › Go to Month… follows Back and
+            // Forward: dimmed next to the map, so the toolbar doesn't move from the grid to the map.
+            // In a group of one: a lone item went to the leading edge of the toolbar, or into the
+            // capsule of the slider after it (seen with a probe, macOS 27.2).
+            ToolbarItem(placement: .navigation) {
+                ControlGroup {
+                    MonthButton(navigator: navigator, source: source, isShowingMap: showsMap)
+                }
+            }
             if source.hasPlaces, !showsOnlyMap {
                 ToolbarItem {
                     LibraryDisplayPicker(display: Binding(get: { showsMap ? .map : .grid }, set: show))
@@ -239,11 +248,11 @@ struct LibraryContentView: View {
                 }
             } else {
                 ToolbarItem {
-                    MonthButton(navigator: navigator, source: source)
-                }
-                ToolbarItem {
                     ThumbnailSizeSlider()
                 }
+                // In a capsule of its own (its drawn symbol gives it one): sharing the slider's, the
+                // button let most clicks go nowhere in a narrow window, as one item with the slider
+                // took none (macOS 27.2).
                 ToolbarItem {
                     ThumbnailFitToggle()
                 }

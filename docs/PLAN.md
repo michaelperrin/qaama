@@ -3267,6 +3267,59 @@ Interface
         Suivant. À vérifier à l'écran : que `scrollTo` atteint bien une ligne rangée dans
         des `DisclosureGroup`, que les 100 ms laissées aux dépliages suffisent, et que le
         `ScrollViewReader` ne change rien au bord estompé sous la barre d'outils.
+- [x] **Sections de la barre latérale repliables** (2/12/2026). Michaël : « Ce serait bien
+      pratique de pouvoir replier la section des derniers imports dans la barre latérale de
+      gauche », puis « Oui, fais-le pour toutes les sections ». `Section(isExpanded:)` du
+      système (chevron au survol de l'en-tête) ; les sections repliées sont gardées à part des
+      lignes ouvertes (`SidebarExpansion.collapsedSections`), une section étant ouverte tant
+      qu'on ne l'a pas repliée. Une bibliothèque sélectionnée d'ailleurs (ouverture de l'appli,
+      import terminé, carte branchée) rouvre sa section.
+      - Michaël : « pour Folders on pourrait avoir un petit bouton + pour ajouter une nouvelle
+        source locale en bout de ligne ? Ça donnerait davantage le contexte que tout en haut ».
+        Leçon de sonde : le chevron d'une section repliable occupe le bout de l'en-tête, caché
+        hors survol, et SwiftUI ne laisse pas l'en-tête lui réserver la place : un « + » posé
+        là passe dessous. Trois options présentées (décalage fixe de 28 pt, ligne en fin de
+        section, section non repliable) ; Michaël a retenu la ligne « Add Folder… » en fin de
+        section. Le bouton quitte la barre d'outils ; File › Add Folder…, qui manquait, est
+        ajouté. Le clic sur la ligne reste à vérifier à l'écran.
+- [x] **Sort et Filter dans une même capsule** (2/12/2026). Michaël : « C'est possible tu
+      penses de mettre ces deux boutons de la toolbar au sein du même groupe ? ». Leçon de
+      sonde (macOS 27.2) : un `Menu` qui montre son indicateur garde sa propre capsule et
+      sépare aussi ses voisins ; `ToolbarItemGroup` n'y change rien, et un `ControlGroup` ne
+      s'affichait pas. Retenu : `.menuIndicator(.hidden)` sur Sort et un `ToolbarSpacer(.fixed)`
+      avant la paire, pour que le bouton du mois garde sa capsule. Le chevron du menu
+      disparaît. Espaceur retiré ensuite : avec lui, le bouton carré / photo entière juste
+      avant ratait la plupart des clics en fenêtre étroite (voir plus bas). Trouvé par
+      bissection avec Michaël : version du matin, puis sans le regroupement, puis sans
+      l'espaceur, chaque fois « ça marche à tous les coups ». Mesuré par les cadres des capsules dans une vraie `App` (le verre ne se
+      capture pas), pas vu à l'écran.
+      - Michaël, sur la barre d'outils entière : « Tu penses que d'autres éléments devraient
+        être réorganisés ? ». Proposé et retenu (« On tente le 1 ») : le bouton carré / photo
+        entière dans la capsule du curseur de taille. Leçon de sonde : rien ne les séparait
+        sinon le symbole dessiné, une vue (`Shape`) comme étiquette, qui vaut à l'élément sa
+        propre capsule ; le même dessin en `Image(size:)` (ou en `NSImage` modèle) rejoint la
+        capsule voisine. Abandonné : dans la capsule partagée, Michaël devait cliquer plusieurs
+        fois (« les 2/3 ont raté »), surtout fenêtre étroite (« quand la fenêtre est grande, les
+        clics marchent beaucoup plus souvent »). Un journal du réglage a montré que les clics
+        ratés n'atteignaient jamais le bouton, alors que `hitTest` le trouvait sur toute sa
+        largeur ; curseur et bouton en un seul élément (`HStack`), plus aucun clic ne passait.
+        Retour au bouton d'origine, seul dans sa capsule. Leçon : ne pas réunir un curseur et un
+        bouton dans une capsule de la barre d'outils. Mais le bouton d'origine ratait encore :
+        la cause était ailleurs, l'espaceur fixe posé juste après lui pour Sort et Filter.
+        Leçon : un `ToolbarSpacer(.fixed)` voisin d'un bouton peut lui faire perdre ses clics
+        quand la barre est serrée ; n'en mettre que là où le système ne sépare pas déjà.
+      - Sur le bouton du mois : « il faudrait voir si on pourrait faire ça sous une autre
+        forme. Il s'agit un peu d'un "go to" ». Proposé : le libellé du mois répète le
+        sous-titre de la fenêtre ; une icône `calendar` dans la capsule de Précédent / Suivant
+        (la famille « Aller » du Finder, et l'ordre du menu View). Retenu par Michaël (« Ok pour
+        le choix A. Ok pour laisser grisé en mode carte ») : grisée à côté de la carte, le mois
+        du haut de la grille dans son infobulle. Puis : « Possible de mettre un séparateur entre
+        (précédent / suivant) | calendrier ? ». Un `Divider` dans le `ControlGroup` devient un
+        trait horizontal de 10 × 1 pt, rien de visible : pas de séparateur dans une capsule.
+        Retenu (« Ok pour la 1 (2 capsules) ») : le calendrier dans un `ControlGroup` à lui seul,
+        juste après Précédent / Suivant ; seul dans un `ToolbarItem`, il partait au bord gauche
+        de la barre ou dans la capsule du curseur. Sonde : le popover se centre sur lui. Pas vu
+        à l'écran.
 - [x] Audit qualité et performance de tout le code (1/12/2026). Michaël : « Devrait-on lancer
       un agent pour la qualité / performance du code sur le projet global ? ». L'agent
       propose plutôt un audit découpé en six zones (rendu, éditeur, deux moitiés de

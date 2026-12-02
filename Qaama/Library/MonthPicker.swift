@@ -1,31 +1,29 @@
 import LibraryKit
 import SwiftUI
 
-/// The toolbar's month button: shows the month at the top of the grid and opens the month picker.
-/// Disabled when the photos aren't sorted by capture date, the only order in which a month is a place
-/// in the grid.
+/// The toolbar's Go to Month button, a calendar next to Back and Forward: opens the month picker,
+/// and tells the month at the top of the grid in its tooltip (the window's subtitle tells the dates
+/// on screen). Disabled next to the map, and when the photos aren't sorted by capture date, the only
+/// order in which a month is a place in the grid.
 struct MonthButton: View {
     @Bindable var navigator: TimelineNavigator
     /// Read here rather than by the toolbar holding the button: the months are made again with every
     /// change of the listing, and only this button shows them.
     let source: any LibrarySource
+    /// True while the map takes the grid's place: no month to go to there.
+    var isShowingMap = false
 
     private var timeline: DateTimeline? {
         source.timeline
     }
 
     var body: some View {
-        Button {
+        Button("Go to Month…", systemImage: "calendar") {
             navigator.isPickerPresented.toggle()
-        } label: {
-            // A steady width: the other toolbar items mustn't shift as the months go by.
-            Text(title)
-                .monospacedDigit()
-                .frame(minWidth: 76)
         }
         .disabled(!isAvailable)
         .help(help)
-        .accessibilityLabel(isAvailable ? "Go to Month, showing \(title)" : "Go to Month")
+        .accessibilityLabel(isAvailable ? "Go to Month, showing \(month ?? "")" : "Go to Month")
         .popover(isPresented: $navigator.isPickerPresented, arrowEdge: .bottom) {
             if let timeline {
                 MonthPicker(timeline: timeline, current: navigator.visibleSection?.month) { section in
@@ -37,17 +35,22 @@ struct MonthButton: View {
 
     /// The picker needs every month: it waits for the dates still being read (a second or two).
     private var isAvailable: Bool {
-        timeline.map { $0.isComplete && !$0.sections.isEmpty } ?? false
+        !isShowingMap && timeline.map { $0.isComplete && !$0.sections.isEmpty } ?? false
     }
 
-    private var title: String {
-        guard timeline != nil, let section = navigator.visibleSection, !section.isPending else { return "Months" }
-        return section.month.map(MonthFormat.shortTitle) ?? MonthFormat.undated
+    /// The month at the top of the grid, once it is known.
+    private var month: String? {
+        guard timeline != nil, let section = navigator.visibleSection, !section.isPending else { return nil }
+        return section.month.map(MonthFormat.title) ?? MonthFormat.undated
     }
 
     private var help: String {
+        if isShowingMap {
+            return "Go to a month, in the grid"
+        }
         guard let timeline else { return "Sort by capture date to browse by month" }
-        return timeline.isComplete ? "Go to a month" : "Reading the dates of the photos…"
+        guard timeline.isComplete else { return "Reading the dates of the photos…" }
+        return month.map { "Go to a month (showing \($0))" } ?? "Go to a month"
     }
 }
 

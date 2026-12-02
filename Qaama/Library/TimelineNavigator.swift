@@ -42,16 +42,11 @@ final class TimelineNavigator {
     }
 }
 
-/// How months are written in the grid's headers, the toolbar and the picker.
+/// How months are written in the grid's headers, the toolbar's tooltip and the picker.
 enum MonthFormat {
-    /// "May 2017" in the headers and the picker.
+    /// "May 2017" in the headers, the tooltip of Go to Month and the picker.
     static func title(_ month: YearMonth) -> String {
         month.start()?.formatted(.dateTime.month(.wide).year()) ?? "\(month.month)/\(month.year)"
-    }
-
-    /// "May 2017" with a short month: the toolbar button keeps about the same width all year.
-    static func shortTitle(_ month: YearMonth) -> String {
-        month.start()?.formatted(.dateTime.month(.abbreviated).year()) ?? "\(month.month)/\(month.year)"
     }
 
     /// The title of a section of the grid; nil for the rows whose dates aren't read yet.
