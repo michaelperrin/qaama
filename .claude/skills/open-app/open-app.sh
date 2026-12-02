@@ -30,9 +30,14 @@ fi
 
 echo "Building…"
 xcodegen generate --use-cache >/dev/null || { echo "xcodegen failed." >&2; exit 1; }
-xcodebuild -project Qaama.xcodeproj -scheme Qaama -configuration Debug -derivedDataPath build/DerivedData build \
-    | xcbeautify --quiet
+# xcodebuild's own warnings (an out-of-date CoreSimulator, several destinations) go to stderr and
+# say nothing about a Mac build: kept aside, shown only when the build fails. xcbeautify's banner too.
+diagnostics=$(mktemp -t open-app)
+trap 'rm -f "$diagnostics"' EXIT
+xcodebuild -project Qaama.xcodeproj -scheme Qaama -configuration Debug -derivedDataPath build/DerivedData build 2>"$diagnostics" \
+    | xcbeautify --quiet --disable-logging
 if [[ ${pipestatus[1]} -ne 0 ]]; then
+    cat "$diagnostics" >&2
     echo "The build failed: the app was not opened." >&2
     exit 1
 fi
