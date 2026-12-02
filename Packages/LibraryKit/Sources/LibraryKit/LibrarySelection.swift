@@ -6,6 +6,8 @@ public nonisolated enum LibrarySelection: Hashable, Codable, Sendable {
     case map
     /// The photos of every library taken in a year or a month, opened under Dates.
     case capturePeriod(CapturePeriod)
+    /// The photos of every library given a keyword, or one under it, opened under Keywords.
+    case keyword(String)
     case photos
     case photosAlbum(PhotosAlbum.ID)
     /// The photos of the Photos library deleted in Qaama.
@@ -34,7 +36,7 @@ public nonisolated enum LibrarySelection: Hashable, Codable, Sendable {
     /// one only passes.
     public var isRemembered: Bool {
         switch self {
-        case .map, .capturePeriod, .photos, .photosAlbum, .folder, .subfolder, .filterPreset, .importRecord: true
+        case .map, .capturePeriod, .keyword, .photos, .photosAlbum, .folder, .subfolder, .filterPreset, .importRecord: true
         case .recentlyDeleted, .device: false
         }
     }
@@ -144,6 +146,9 @@ public extension LibraryCatalog {
     func holds(_ selection: LibrarySelection) -> Bool? {
         switch selection {
         case .map, .capturePeriod, .photos, .recentlyDeleted:
+            true
+        // A keyword no photo has any more still lists, empty, until another is picked.
+        case .keyword:
             true
         case let .photosAlbum(id):
             photosAlbums.album(id: id) != nil ? true : photosAlbums.isPending ? nil : false

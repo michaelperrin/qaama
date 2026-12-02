@@ -29,7 +29,8 @@ struct QaamaApp: App {
         let catalog = LibraryCatalog(store: store, filterPresets: FilterPresetStore(fileURL: FilterPresetStore.defaultURL()),
                                      cameras: CameraDevices(browser: ImageCaptureBrowser(), history: ImportHistory(fileURL: ImportHistory.defaultURL())),
                                      importPresets: ImportPresetStore(fileURL: ImportPresetStore.defaultURL()),
-                                     photosTrash: PhotosTrash(fileURL: PhotosTrash.defaultURL()))
+                                     photosTrash: PhotosTrash(fileURL: PhotosTrash.defaultURL()),
+                                     keywordTree: KeywordTreeStore(fileURL: KeywordTreeStore.defaultURL()))
         // Before the first listing, so that no library is listed once the other way.
         catalog.chronologicalOrder = UserDefaults.standard.string(forKey: AppSettings.chronologicalOrderKey)
             .flatMap(ChronologicalOrder.init(rawValue:)) ?? .newestFirst

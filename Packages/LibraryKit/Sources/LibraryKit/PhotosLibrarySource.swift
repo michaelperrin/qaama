@@ -162,6 +162,9 @@ public final class PhotosLibrarySource: LibrarySource {
         if lookup.edits != nil {
             return "Still indexing the Photos library: the edits filter only covers the photos indexed so far."
         }
+        if lookup.keywords != nil {
+            return "Still indexing the Photos library: only the photos indexed so far are listed by keyword."
+        }
         if !query.filters.rawOnly, !query.includesPairedJPEGs {
             return "Still indexing the Photos library: some JPEG twins of RAW photos may show until it finishes."
         }
@@ -205,14 +208,16 @@ public final class PhotosLibrarySource: LibrarySource {
     private static let typingDelay = Duration.milliseconds(150)
 
     /// What a listing asks the index before PhotoKit: the words searched, the place filtered by,
-    /// and whether the photos must have been edited.
+    /// whether the photos must have been edited, and the keywords of the scope (PhotoKit can't
+    /// query keywords).
     private struct IndexLookup: Equatable {
         var text = ""
         var place: PlaceFilter?
         var edits: EditsFilter?
+        var keywords: Set<String>?
 
         var isEmpty: Bool {
-            text.isEmpty && place == nil && edits == nil
+            text.isEmpty && place == nil && edits == nil && keywords == nil
         }
     }
 
@@ -255,7 +260,7 @@ public final class PhotosLibrarySource: LibrarySource {
         forgetMissingTrash()
         let lookup = lookup
         if let index, !lookup.isEmpty {
-            found = await (lookup, (try? index.search(lookup.text, within: lookup.place, edits: lookup.edits)) ?? [])
+            found = await (lookup, (try? index.search(lookup.text, within: lookup.place, edits: lookup.edits, keywords: lookup.keywords)) ?? [])
         }
         let clock = ContinuousClock()
         let start = clock.now
@@ -879,7 +884,8 @@ public final class PhotosLibrarySource: LibrarySource {
     /// place filter unsupported.
     private var lookup: IndexLookup {
         guard index != nil else { return IndexLookup() }
-        return IndexLookup(text: query.searchText.trimmingCharacters(in: .whitespaces), place: query.filters.place, edits: query.filters.edits)
+        return IndexLookup(text: query.searchText.trimmingCharacters(in: .whitespaces), place: query.filters.place, edits: query.filters.edits,
+                           keywords: query.keywordScope)
     }
 
     private func queryChanged() {
@@ -908,7 +914,7 @@ public final class PhotosLibrarySource: LibrarySource {
             do {
                 let clock = ContinuousClock()
                 let start = clock.now
-                let matches = try await index.search(lookup.text, within: lookup.place, edits: lookup.edits) ?? []
+                let matches = try await index.search(lookup.text, within: lookup.place, edits: lookup.edits, keywords: lookup.keywords) ?? []
                 guard let self, !Task.isCancelled else { return }
                 // An index pass that changed nothing for this search isn't worth a new listing.
                 if let found, found.lookup == lookup, found.matches == matches, index.snapshot == listedSnapshot {

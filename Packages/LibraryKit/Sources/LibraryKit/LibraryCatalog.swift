@@ -20,6 +20,13 @@ public final class LibraryCatalog {
     public let byDate: CombinedLibrarySource
     /// The years and months Dates lists in the sidebar.
     public let captureYears: CaptureYearList
+    /// The photos of the Photos library and of the folders given the keyword opened under Keywords
+    /// (`LibraryQuery.keywordScope`), through views of its own as for the map.
+    public let byKeyword: CombinedLibrarySource
+    /// The keywords given to photos, which Keywords lists in the sidebar.
+    public let keywords: KeywordList
+    /// Which keyword sits under which.
+    public let keywordTree: KeywordTreeStore
     public let photosAlbums = PhotosAlbumList()
     /// Creates and deletes the albums of the Photos library and files photos in them.
     public let photosAlbumEditor: PhotosAlbumEditor
@@ -39,6 +46,7 @@ public final class LibraryCatalog {
             folders.forEach { $0.previewRenderer = previewRenderer }
             folderViews.values.forEach { $0.previewRenderer = previewRenderer }
             dateFolderViews.values.forEach { $0.previewRenderer = previewRenderer }
+            keywordFolderViews.values.forEach { $0.previewRenderer = previewRenderer }
             for case let .folder(view, _, _) in presetLibraries.values {
                 view.previewRenderer = previewRenderer
             }
@@ -86,6 +94,9 @@ public final class LibraryCatalog {
     private let photosForDates: PhotosLibrarySource
     /// A third view of each folder, for `byDate`.
     private var dateFolderViews: [UUID: FolderLibrarySource] = [:]
+    private let photosForKeywords: PhotosLibrarySource
+    /// A fourth view of each folder, for `byKeyword`.
+    private var keywordFolderViews: [UUID: FolderLibrarySource] = [:]
     /// The views made for the presets shown so far, kept for the session. Asked from views' bodies,
     /// hence not observed.
     @ObservationIgnored private var presetLibraries: [FilterPreset.ID: PresetLibrary] = [:]
@@ -93,13 +104,14 @@ public final class LibraryCatalog {
     @ObservationIgnored private var importLibraries: [ImportRecord.ID: PresetLibrary] = [:]
     private let logger = Logger(subsystem: "fr.michaelperrin.qaama", category: "LibraryCatalog")
 
-    /// `filterPresets` and `photosTrash` are kept in memory unless a store with a file is handed in
+    /// `filterPresets`, `photosTrash` and `keywordTree` are kept in memory unless a store with a file is handed in
     /// (the app's), and no card or camera is ever listed unless `cameras` come with a browser (the
     /// app's too).
     public init(store: CatalogStore, previewCache: PreviewCache = PreviewCache(), filterPresets: FilterPresetStore = FilterPresetStore(),
                 cameras: CameraDevices = CameraDevices(), importPresets: ImportPresetStore = ImportPresetStore(),
-                photosTrash: PhotosTrash = PhotosTrash())
+                photosTrash: PhotosTrash = PhotosTrash(), keywordTree: KeywordTreeStore = KeywordTreeStore())
     {
+        self.keywordTree = keywordTree
         self.photosTrash = photosTrash
         self.importPresets = importPresets
         self.store = store
@@ -115,6 +127,9 @@ public final class LibraryCatalog {
         photosForDates = PhotosLibrarySource(index: photosIndex, trash: photosTrash)
         byDate = CombinedLibrarySource(displayName: "Dates", members: [photosForDates])
         captureYears = CaptureYearList(store: store, trash: photosTrash)
+        photosForKeywords = PhotosLibrarySource(index: photosIndex, trash: photosTrash)
+        byKeyword = CombinedLibrarySource(displayName: "Keywords", members: [photosForKeywords])
+        keywords = KeywordList(store: store)
         photosAlbumEditor = PhotosAlbumEditor(library: PhotoKitAlbumLibrary(), list: photosAlbums)
         // Opening the map of everything or a period scans the folders, as opening each of them does.
         let scanFolders: () async -> Void = { [weak self] in
@@ -124,6 +139,7 @@ public final class LibraryCatalog {
         }
         everywhere.prepare = scanFolders
         byDate.prepare = scanFolders
+        byKeyword.prepare = scanFolders
     }
 
     /// The sources the sidebar shows, and those made for presets and imports. The views of the
@@ -144,6 +160,7 @@ public final class LibraryCatalog {
         await cameras.history?.load()
         await filterPresets.load()
         await photosTrash.load()
+        await keywordTree.load()
         do {
             var restored: [FolderLibrarySource] = []
             for var folder in try await store.folders() {
@@ -194,6 +211,7 @@ public final class LibraryCatalog {
         folders.removeAll { $0 === folder }
         folderViews[folder.id] = nil
         dateFolderViews[folder.id] = nil
+        keywordFolderViews[folder.id] = nil
         refreshEverywhere()
     }
 
@@ -201,6 +219,7 @@ public final class LibraryCatalog {
     private func refreshEverywhere() {
         everywhere.setMembers(folders.compactMap { folderViews[$0.id] } + [photosForMap])
         byDate.setMembers(folders.compactMap { dateFolderViews[$0.id] } + [photosForDates])
+        byKeyword.setMembers(folders.compactMap { keywordFolderViews[$0.id] } + [photosForKeywords])
     }
 
     /// A source scoped to a Photos album, created on first use and kept for the session.
@@ -300,6 +319,7 @@ public final class LibraryCatalog {
         order(source)
         folderViews[folder.id] = source.makeView()
         dateFolderViews[folder.id] = source.makeView()
+        keywordFolderViews[folder.id] = source.makeView()
         return source
     }
 }

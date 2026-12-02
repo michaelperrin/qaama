@@ -3110,6 +3110,46 @@ Interface
             dans la demande de création. Reste : reprendre ce champ dans le panneau Info et
             la barre de l'éditeur (`KeywordsField`, encore un champ texte à virgules). Souhait
             noté pour plus tard : une hiérarchie de mots-clés.
+            Piste de Michaël le 02/12/2026, encore « à voir » : la hiérarchie dans le sidecar
+            pour les dossiers ; pour Photos, « des métadonnées stockées dans le logiciel et on
+            ajouterait sans hiérarchie l'ensemble des tags dans le stockage d'Apple Photos,
+            pour garder la compatibilité entre logiciels ». Photos n'a que des mots-clés plats
+            (Aperture aplati à la migration) ; Lightroom Classic écrit les chemins dans
+            `lr:hierarchicalSubject` (`Animaux|Oiseaux|Mésange`) et la liste aplatie (feuille
+            et parents) dans `dc:subject`. Retenu par Michaël le même jour (« je penche pour la
+            2 aussi ») : ne garder dans Qaama que l'arbre du vocabulaire, pas les mots-clés de
+            chaque photo, et déduire la hiérarchie des mots-clés plats que Photos tient (résiste
+            aux retouches faites dans Photos, rien à réconcilier). À trancher le moment venu :
+            un même nom sous deux parents (indistinct à plat, plutôt interdit), le renommage
+            ou le déplacement d'un nœud (réécriture en lot par `write(_:)`, annulable).
+            Séparateur réservé dès maintenant, à la demande de Michaël (« peut-être qu'il faut
+            interdire le séparateur en effet ») : `|` comme Lightroom (`KeywordName`). Un
+            mot-clé saisi dans Qaama le perd (champ à jetons à la création du jeton, champ à
+            virgules à l'enregistrement) ; un mot-clé déjà présent, lu dans Photos ou un fichier,
+            le garde, pour ne rien réécrire qu'on n'a pas demandé.
+            Mise en œuvre lancée le même jour (« on commence à implémenter la hiérarchie ? », avec
+            « une entrée "Keywords" dans le panel de gauche, sous "Map" et "Dates" »). Choix de
+            Michaël : même principe pour les dossiers que pour Photos (arbre dans Qaama, mots-clés
+            plats dans le sidecar) ; ranger un mot-clé sous un parent réécrit les photos qui l'ont
+            (parents ajoutés, annulable) ; le panneau Info ne montre que les feuilles, « mais avec
+            un petit icône + tooltip (ou déploiement de la hiérarchie au hover) pour voir la
+            hiérarchie » ; commencer par le modèle et la barre latérale.
+            - [x] Modèle : `KeywordTree` (mot-clé → parent, ancêtres, descendants, plan pour la
+              barre latérale, refus des boucles), gardé par `KeywordTreeStore` dans
+              `KeywordTree.json` d'Application Support (donnée utilisateur, pas le catalogue).
+            - [x] Keywords dans la barre latérale, sous Dates : les mots-clés en usage
+              (`KeywordList`, lus dans le catalogue et l'index Photos, jamais dans PhotoKit, suivis
+              comme les années de Dates), en arbre. Un mot-clé ouvre `byKeyword`, une
+              `CombinedLibrarySource` de plus, avec la portée `LibraryQuery.keywordScope` (le mot-clé
+              et ses descendants, mots entiers, sans casse ni accents) : SQL du catalogue pour les
+              dossiers, index Photos pour Photos (PhotoKit ne sait pas chercher par mot-clé).
+            - [ ] Ranger : glisser un mot-clé sur un autre (ou sur Keywords pour le sortir), réécrire
+              en lot les photos concernées par `write(_:)`, le tout annulable ; renommer.
+            - [ ] Saisie : donner un mot-clé ajoute ses parents ; le retirer retire les parents qu'aucun
+              autre ne justifie ; le panneau Info ne montre que les feuilles, avec la hiérarchie au
+              survol ; peut-être la saisie d'un chemin `Animaux > Oiseaux > Mésange`.
+            - Reste à voir : un mot-clé que seules des photos supprimées dans Qaama portent apparaît
+              encore (la liste ne retire pas `PhotosTrash`).
           - Réglages : première fenêtre « Settings » de l'appli (`SettingsView`), un volet
             General avec « Show a card or a camera when it is plugged in », actif par défaut.
             La fenêtre passe alors sur l'appareil dès qu'il est annoncé, jamais pour un

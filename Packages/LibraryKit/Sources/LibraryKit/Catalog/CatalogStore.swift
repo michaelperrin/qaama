@@ -324,6 +324,13 @@ public final nonisolated class CatalogStore: Sendable {
         if !query.includesPairedJPEGs {
             clauses.append("NOT (item.pairedItemID IS NOT NULL AND item.isRAW = 0)")
         }
+        if let keywordScope = query.keywordScope {
+            // One folded keyword per line: a keyword is a whole line, between two line breaks.
+            let patterns = keywordScope.map { SearchText.likePattern(containing: "\n\(SearchText.fold($0))\n") }
+            clauses.append(patterns.isEmpty ? "0" : "(" + patterns.map { _ in "(char(10) || item.foldedKeywords || char(10)) LIKE ? ESCAPE '\\'" }
+                .joined(separator: " OR ") + ")")
+            arguments += StatementArguments(patterns)
+        }
         // The date the user corrected counts before the header's.
         let captureDate = "COALESCE(item.captureDateOverride, item.captureDate)"
         let filters = query.filters

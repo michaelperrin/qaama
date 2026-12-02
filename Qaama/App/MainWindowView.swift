@@ -8,6 +8,7 @@ extension LibraryCatalog {
         switch location {
         case .map: "Map"
         case let .capturePeriod(period): period.title()
+        case let .keyword(keyword): keyword
         case .photos: "Photos"
         case let .photosAlbum(id): photosAlbums.album(id: id)?.title ?? "Album"
         case .recentlyDeleted: recentlyDeleted.displayName
@@ -154,7 +155,7 @@ struct MainWindowView: View {
 
     /// The library a preset saved from what is on screen filters: the library shown, or the one of
     /// the preset shown. Nil for the map of every library, which lists no photo, and for a period
-    /// of Dates, which no preset can name.
+    /// of Dates or a keyword, which no preset can name.
     private var presetLibrary: FilterPreset.Library? {
         switch selection {
         case .photos: .photos
@@ -162,7 +163,7 @@ struct MainWindowView: View {
         case let .folder(id): .folder(id: id, path: nil)
         case let .subfolder(id, path): .folder(id: id, path: path)
         case let .filterPreset(id): catalog.filterPresets.preset(id: id)?.library
-        case .map, .capturePeriod, .recentlyDeleted, .device, .importRecord, nil: nil
+        case .map, .capturePeriod, .keyword, .recentlyDeleted, .device, .importRecord, nil: nil
         }
     }
 
@@ -188,6 +189,8 @@ struct MainWindowView: View {
             MapLibraryView(source: catalog.everywhere, maps: maps)
         case let .capturePeriod(period):
             DatesLibraryView(source: catalog.byDate, period: period, maps: maps)
+        case let .keyword(keyword):
+            KeywordLibraryView(source: catalog.byKeyword, keyword: keyword, tree: catalog.keywordTree.tree, maps: maps)
         case .photos:
             PhotosLibraryView(source: catalog.photos, albums: catalog.photosAlbums, albumEditor: catalog.photosAlbumEditor, maps: maps)
         case let .photosAlbum(id):

@@ -8,8 +8,9 @@ import OSLog
 /// was taken, whichever library holds it.
 ///
 /// It holds no photo itself, and lists none until a group is picked on the map
-/// (`LibraryQuery.onlyAssetIDs`) or a period is opened under Dates (`LibraryQuery.capturePeriod`):
-/// each member then lists its photos of the group or of the period, their listings are woven by
+/// (`LibraryQuery.onlyAssetIDs`), a period is opened under Dates (`LibraryQuery.capturePeriod`) or a
+/// keyword under Keywords (`LibraryQuery.keywordScope`): each member then lists its photos of the
+/// group, of the period or with the keyword, their listings are woven by
 /// date (`ListingMerge`), and everything asked about a photo goes to the member that holds it.
 /// Identifiers are the members' own, so a photo is the same photo here and in its library.
 ///
@@ -28,6 +29,8 @@ public final class CombinedLibrarySource: LibrarySource {
     public private(set) var timeline: DateTimeline?
     /// The period `assets` lists, which lags behind the query's while the next one is woven.
     public private(set) var listedPeriod: Range<Date>?
+    /// The keywords `assets` lists the photos of, which lag behind the query's as the period does.
+    public private(set) var listedKeywords: Set<String>?
     /// Duration of the last weaving, reading the members' dates included.
     /// True once the members are listed.
     public private(set) var isLoaded = false
@@ -148,9 +151,9 @@ public final class CombinedLibrarySource: LibrarySource {
         weaving = Task { [weak self] in await self?.weave(number: number) }
     }
 
-    /// Whether there is something to list: a group or a period.
+    /// Whether there is something to list: a group, a period or keywords.
     private var isScoped: Bool {
-        query.onlyAssetIDs != nil || query.capturePeriod != nil
+        query.onlyAssetIDs != nil || query.capturePeriod != nil || query.keywordScope != nil
     }
 
     /// Reads the dates of every member's listing of the group or the period, weaves them off the
@@ -165,10 +168,12 @@ public final class CombinedLibrarySource: LibrarySource {
                 timeline = nil
             }
             listedPeriod = nil
+            listedKeywords = nil
             isLoaded = true
             return
         }
         let period = query.capturePeriod
+        let keywords = query.keywordScope
         let clock = ContinuousClock()
         let start = clock.now
         let members = members
@@ -202,6 +207,9 @@ public final class CombinedLibrarySource: LibrarySource {
         }
         if listedPeriod != period {
             listedPeriod = period
+        }
+        if listedKeywords != keywords {
+            listedKeywords = keywords
         }
         isLoaded = true
         logger.notice("Wove \(entries.count) photos of \(members.count) sources in \((clock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")

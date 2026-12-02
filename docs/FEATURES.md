@@ -44,6 +44,12 @@ can feed a website one day. Dates are when the feature landed.
   the photo belongs to, and is undoable) or seen on a map. The Filter panel applies on top of
   the period, its dates kept inside it. Photos deleted in Qaama, missing files and JPEG twins
   are left out; the years are read from Qaama's own index, never from Photos (2026-12-02).
+- Keywords, under Dates in the sidebar: every keyword given to a photo, in the Photos library or
+  in a folder, as a hierarchy, each keyword under its parent. A keyword shows only the photos
+  given it, or a keyword under it, from every library, in one grid woven by date, where they can
+  be rated, tagged, re-dated and edited like anywhere else. The hierarchy is Qaama's own: photos
+  keep plain keywords, which Photos and other apps read as they are. The keywords are read from
+  Qaama's own index, never from Photos (2026-12-02).
 - Devices, at the top of the sidebar while one is plugged in: an SD card in a reader, a camera
   or an iPhone shows there, and its photos in the same grid as a library, by month, newest
   first. While the device is read, the grid already shows as many empty thumbnails as it holds

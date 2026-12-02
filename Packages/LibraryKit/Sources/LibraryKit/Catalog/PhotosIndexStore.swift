@@ -167,15 +167,18 @@ public final nonisolated class PhotosIndexStore: Sendable {
 
     /// The assets whose file name or keywords hold every word of `text`, as substrings and whatever the
     /// case and accents ("1234 lapland" finds `DSCF1234.RAF` tagged "Lapland"), and that were taken
-    /// within `place` and were edited or not as `edits` says, when those are given. Nil when `text`
-    /// has no word and neither is given: nothing is asked.
+    /// within `place`, were edited or not as `edits` says, and were given one of `keywords` (whole
+    /// keywords, folded), when those are given. Nil when `text` has no word and none of the others
+    /// is given: nothing is asked. An empty set of keywords finds nothing.
     ///
     /// A scan of folded text rather than a full-text index (see `SearchText`): a pass over 74,000 short
     /// names takes a few milliseconds. For a place, SQLite keeps the positions of the box around the
     /// disc and the distances are measured here.
-    public func search(_ text: String, within place: PlaceFilter? = nil, edits: EditsFilter? = nil) async throws -> [String]? {
+    public func search(_ text: String, within place: PlaceFilter? = nil, edits: EditsFilter? = nil,
+                       keywords: Set<String>? = nil) async throws -> [String]?
+    {
         let words = SearchText.words(in: text)
-        guard !words.isEmpty || place != nil || edits != nil else { return nil }
+        guard !words.isEmpty || place != nil || edits != nil || keywords != nil else { return nil }
         var clauses: [String] = []
         var arguments = StatementArguments()
         for word in words {
@@ -185,6 +188,11 @@ public final nonisolated class PhotosIndexStore: Sendable {
         }
         if let edits {
             clauses.append("hasAdjustments = \(edits == .edited ? 1 : 0)")
+        }
+        if let keywords {
+            let folded = Set(keywords.map(SearchText.fold))
+            clauses.append("id IN (SELECT assetID FROM photosAssetKeyword WHERE folded IN (\(databaseQuestionMarks(count: folded.count))))")
+            arguments += StatementArguments(Array(folded))
         }
         guard let place else {
             let sql = "SELECT id FROM photosAsset WHERE " + clauses.joined(separator: " AND ")

@@ -39,6 +39,11 @@ public nonisolated struct LibraryQuery: Hashable, Sendable {
     /// too, not a filter: the Filter panel's dates narrow it further, and "clear filters" keeps it.
     /// `CombinedLibrarySource` honors it, asking its members for the photos of both spans.
     public var capturePeriod: Range<Date>?
+    /// Restricts the listing to the photos given one of these keywords: a keyword opened under
+    /// Keywords, with those under it. Compared without case or accents (`SearchText.fold`). A scope
+    /// too, as `capturePeriod` is: `CombinedLibrarySource` hands it to its members, which honor it,
+    /// and "clear filters" keeps it. An empty set lists nothing.
+    public var keywordScope: Set<String>?
 
     public init() {}
 
@@ -78,6 +83,7 @@ public nonisolated struct LibraryQuery: Hashable, Sendable {
         cleared.onlyAssetIDs = onlyAssetIDs
         cleared.fixedAssetIDs = fixedAssetIDs
         cleared.capturePeriod = capturePeriod
+        cleared.keywordScope = keywordScope
         return cleared
     }
 
@@ -87,6 +93,10 @@ public nonisolated struct LibraryQuery: Hashable, Sendable {
             return false
         }
         guard filters.matches(asset, isRAW: isRAW) else { return false }
+        if let keywordScope {
+            let folded = Set(keywordScope.map(SearchText.fold))
+            guard asset.keywords.contains(where: { folded.contains(SearchText.fold($0)) }) else { return false }
+        }
         // These sources have no file name: the identifier stands in for it.
         return SearchText.matches(searchText, in: asset.keywords + [asset.id])
     }

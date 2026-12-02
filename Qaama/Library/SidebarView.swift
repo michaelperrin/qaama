@@ -1,7 +1,8 @@
 import LibraryKit
 import SwiftUI
 
-/// Lists the map of every photo and the years and months they were taken in (Dates), the cards
+/// Lists the map of every photo, the years and months they were taken in (Dates) and the keywords
+/// they were given (Keywords, as a hierarchy), the cards
 /// and cameras plugged in, then the Apple Photos library with its album hierarchy, the folders the
 /// user added with their subdirectories, and the filter presets the user saved. The Photos and folder sections are outlines over `SidebarItem`, so every
 /// row selects the same way.
@@ -43,11 +44,11 @@ struct SidebarView: View {
 
     var body: some View {
         let filteredAlbums = PhotosAlbumSearch.tree(catalog.photosAlbums.tree, filteredBy: albumFilter)
-        let photosItems = photosItems(albums: nil), folderItems = folderItems, datesItem = datesItem
+        let photosItems = photosItems(albums: nil), folderItems = folderItems, datesItem = datesItem, keywordsItem = keywordsItem
         ScrollViewReader { scroll in
             list(photosItems: albumFilter.isEmpty ? photosItems : self.photosItems(albums: filteredAlbums),
                  albumFolders: albumFilter.isEmpty ? [] : Set(PhotosAlbumSearch.folderIDs(in: filteredAlbums).map(SidebarItem.filteredID)),
-                 folderItems: folderItems, datesItem: datesItem)
+                 folderItems: folderItems, datesItem: datesItem, keywordsItem: keywordsItem)
                 // The rows above the selected one open when it is selected from elsewhere (the library the
                 // app opens on, an album named in an Info panel), and once it is listed: the subfolders
                 // come with the folder's scan, the albums with access to the library. Not again after
@@ -56,7 +57,7 @@ struct SidebarView: View {
                 // does, so it is in its place once the filter is cleared. The sidebar then scrolls
                 // to the row: to the middle the first time, as the app opens, then no further than
                 // it takes to show it, which leaves a row that was clicked where it is.
-                .onChange(of: selection.flatMap { SidebarItem.path(to: $0, in: [datesItem] + photosItems + folderItems) }, initial: true) { _, path in
+                .onChange(of: selection.flatMap { SidebarItem.path(to: $0, in: [datesItem, keywordsItem] + photosItems + folderItems) }, initial: true) { _, path in
                     guard let row = path?.last else { return }
                     expanded.formUnion(path?.dropLast() ?? [])
                     show(row, with: scroll)
@@ -83,6 +84,12 @@ struct SidebarView: View {
         .onChange(of: expanded.contains(SidebarItem.datesID) || isShowingPeriod, initial: true) { _, needed in
             if needed {
                 catalog.captureYears.start()
+            }
+        }
+        // The same for the keywords, once Keywords is opened or one of them shown.
+        .onChange(of: expanded.contains(SidebarItem.keywordsID) || isShowingKeyword, initial: true) { _, needed in
+            if needed {
+                catalog.keywords.start()
             }
         }
         .alert("Rename Import", isPresented: Binding(get: { renamedImport != nil }, set: {
@@ -120,6 +127,13 @@ struct SidebarView: View {
 
     private var isShowingPeriod: Bool {
         if case .capturePeriod = selection {
+            return true
+        }
+        return false
+    }
+
+    private var isShowingKeyword: Bool {
+        if case .keyword = selection {
             return true
         }
         return false
@@ -165,13 +179,15 @@ struct SidebarView: View {
     }
 
     /// The list itself, with its toolbar and the album dialogs.
-    private func list(photosItems: [SidebarItem], albumFolders: Set<SidebarItem.ID>, folderItems: [SidebarItem], datesItem: SidebarItem) -> some View {
+    private func list(photosItems: [SidebarItem], albumFolders: Set<SidebarItem.ID>, folderItems: [SidebarItem], datesItem: SidebarItem,
+                      keywordsItem: SidebarItem) -> some View
+    {
         List(selection: $selection) {
             // Above the sections: it shows what both of them list.
             Label("Map", systemImage: "map")
                 .help("Every photo of the Photos library and of the folders, where it was taken")
                 .tag(LibrarySelection.map)
-            SidebarOutline(items: [datesItem], expanded: $expanded) { item in
+            SidebarOutline(items: [datesItem, keywordsItem], expanded: $expanded) { item in
                 row(item)
             }
             // Once photos were imported: the last batches, by date, to go on with (rate, file in albums).
@@ -454,6 +470,22 @@ struct SidebarView: View {
                            children: list.isLoaded && years.isEmpty ? nil : years)
     }
 
+    /// Keywords, with the keywords given to photos as a hierarchy, each under its parent. Open but
+    /// empty while they are read, as Dates is; a plain row once they are known to be none.
+    private var keywordsItem: SidebarItem {
+        let list = catalog.keywords
+        func items(_ nodes: [KeywordNode]) -> [SidebarItem] {
+            nodes.map { node in
+                SidebarItem(id: SidebarItem.keywordID(node.name), title: node.name, symbol: "tag", selection: .keyword(node.name),
+                            children: node.children.isEmpty ? nil : items(node.children))
+            }
+        }
+        let keywords = items(catalog.keywordTree.tree.outline(known: list.keywords))
+        return SidebarItem(id: SidebarItem.keywordsID, title: "Keywords", symbol: "tag", selection: nil,
+                           help: "The photos of every library by the keywords they were given",
+                           children: list.isLoaded && keywords.isEmpty ? nil : keywords)
+    }
+
     private var folderItems: [SidebarItem] {
         catalog.folders.map { folder in
             SidebarItem(id: folder.id.uuidString, title: folder.displayName, symbol: "folder", selection: .folder(folder.id),
@@ -480,7 +512,7 @@ struct SidebarView: View {
 }
 
 /// The sections of the sidebar, each collapsible from its header as the Finder's are; the raw
-/// value is what the preferences keep. Map and Dates sit above them and don't collapse.
+/// value is what the preferences keep. Map, Dates and Keywords sit above them and don't collapse.
 private enum SidebarSection: String {
     case lastImports = "last-imports"
     case devices
@@ -488,10 +520,10 @@ private enum SidebarSection: String {
     case folders
     case savedFilters = "saved-filters"
 
-    /// The section whose rows list `selection`; nil for Map and Dates, in no section.
+    /// The section whose rows list `selection`; nil for Map, Dates and Keywords, in no section.
     init?(holding selection: LibrarySelection) {
         switch selection {
-        case .map, .capturePeriod: return nil
+        case .map, .capturePeriod, .keyword: return nil
         case .importRecord: self = .lastImports
         case .device: self = .devices
         case .photos, .photosAlbum, .recentlyDeleted: self = .applePhotos
@@ -659,6 +691,14 @@ private struct SidebarItem: Identifiable {
 
     /// The row of Dates, which the years are listed under.
     static let datesID = "dates"
+    /// The row of Keywords, which the keywords are listed under.
+    static let keywordsID = "keywords"
+
+    /// The row of a keyword: by its name alone, wherever it sits in the hierarchy, so a keyword put
+    /// under another keeps its row.
+    static func keywordID(_ keyword: String) -> ID {
+        "\(keywordsID)/\(keyword)"
+    }
 
     let id: String
     let title: String
