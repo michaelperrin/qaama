@@ -332,11 +332,18 @@ struct ExportView: View {
                         .foregroundStyle(.secondary)
                 }
                 Section("Credits") {
-                    TextField("Author", text: $model.settings.credits.author,
-                              prompt: defaultAuthor.isEmpty ? Text("Your name") : Text(verbatim: defaultAuthor))
-                    TextField("Copyright", text: $model.settings.credits.copyright,
-                              prompt: defaultCopyright.isEmpty ? Text("© \(String(Self.currentYear)) Your Name") : Text(verbatim: defaultCopyright))
-                    Text("Written into every exported file, even with all metadata removed. Left empty, the default set in Settings applies, or else the original's own.")
+                    Toggle("Add Author and Copyright", isOn: $model.settings.credits.isEnabled)
+                    // Hidden rather than disabled: the defaults of Settings show as placeholders,
+                    // already gray, so a disabled field looked no different.
+                    if model.settings.credits.isEnabled {
+                        TextField("Author", text: $model.settings.credits.author,
+                                  prompt: defaultAuthor.isEmpty ? Text("Your name") : Text(verbatim: defaultAuthor))
+                        TextField("Copyright", text: $model.settings.credits.copyright,
+                                  prompt: defaultCopyright.isEmpty ? Text("© \(String(Self.currentYear)) Your Name") : Text(verbatim: defaultCopyright))
+                    }
+                    Text(model.settings.credits.isEnabled
+                        ? "Written into every exported file, even with all metadata removed. Left empty, the default set in Settings applies, or else the original's own."
+                        : "No author or copyright is added; the original's own follow the Metadata choice above.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

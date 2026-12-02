@@ -259,22 +259,33 @@ public nonisolated enum ExportMetadataPolicy: String, Codable, CaseIterable, Sen
 /// Who made the photo and who holds its rights, written into the exported file's metadata. Blank
 /// fields leave what the original says.
 public nonisolated struct ExportCredits: Codable, Sendable, Hashable {
+    /// Off, the export writes no credit at all, neither its own nor the defaults of Settings; the
+    /// original's own go as the metadata policy says.
+    public var isEnabled: Bool
     public var author: String
     public var copyright: String
 
-    public init(author: String = "", copyright: String = "") {
+    public init(isEnabled: Bool = true, author: String = "", copyright: String = "") {
+        self.isEnabled = isEnabled
         self.author = author
         self.copyright = copyright
     }
 
-    /// True when neither field says anything.
-    public var isEmpty: Bool {
-        Self.isBlank(author) && Self.isBlank(copyright)
+    private enum CodingKeys: String, CodingKey {
+        case isEnabled, author, copyright
+    }
+
+    /// Credits saved before they could be turned off are on.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(isEnabled: container.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true,
+                      author: container.decode(String.self, forKey: .author),
+                      copyright: container.decode(String.self, forKey: .copyright))
     }
 
     /// These credits, each blank field taking `fallback`'s: an export's own over the defaults.
     public func filling(from fallback: ExportCredits) -> ExportCredits {
-        ExportCredits(author: Self.isBlank(author) ? fallback.author : author,
+        ExportCredits(isEnabled: isEnabled, author: Self.isBlank(author) ? fallback.author : author,
                       copyright: Self.isBlank(copyright) ? fallback.copyright : copyright)
     }
 

@@ -2195,6 +2195,17 @@ Export
       d'un JPEG sans marque d'appareil, et remplit le `By-line` d'un PNG ou d'un HEIC depuis
       son XMP ; ainsi chaque export se relit, quel que soit son format, sans lecture de plus
       pendant l'indexation.
+      Interrupteur « Add Author and Copyright » dans la section Credits de l'export, demandé par
+      Michaël (« un toggle pour dire qu'on ne veut pas mettre d'auteur et de copyright dans la
+      fenêtre d'export […] puisque c'est ce qu'on a déjà pour le watermark »), préféré à un
+      bouton qui viderait les champs : sans lui, un champ vide prend toujours la valeur de
+      Settings. Éteint, l'export n'ajoute rien, ni ses crédits ni ceux de Settings ; ceux de
+      l'original suivent le choix Metadata. `ExportCredits.isEnabled`, gardé par `filling(from:)`
+      et porté par les préréglages ; les crédits enregistrés avant se décodent allumés. Éteint,
+      les champs sont masqués plutôt que désactivés, à la demande de Michaël (« ne pas afficher
+      les informations lorsque le toggle est en off ») : les valeurs de Settings s'y affichent
+      en texte d'invite, déjà gris, et un champ désactivé ne se distinguait pas (un `Form`
+      groupé grise la valeur d'un contrôle désactivé, jamais son libellé).
       La sonde hors écran rend en noir l'invite de tout champ texte d'un `Form` sauf le premier,
       quel que soit son texte : artefact de capture, à vérifier dans l'app.
 - [x] Glisser-déposer hors de Qaama depuis la grille (Finder, WhatsApp, Mail…), demandé par

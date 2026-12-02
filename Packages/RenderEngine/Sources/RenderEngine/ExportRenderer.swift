@@ -91,10 +91,11 @@ public nonisolated enum ExportRenderer {
     }
 
     /// The metadata of `input` under the settings' policy, then the credits typed in the settings,
-    /// which every policy writes: they are this export's, not the original's.
+    /// which every policy writes when they are on: they are this export's, not the original's.
     public static func metadata(for input: ExportInput, settings: ExportSettings) -> [CFString: Any]? {
         let properties = metadata(for: input, policy: settings.metadata)
         let credits = settings.credits
+        guard credits.isEnabled else { return properties }
         let credited = ImageMetadataWriter.settingCredits(author: credits.author, copyright: credits.copyright, in: properties ?? [:])
         return credited.isEmpty ? properties : credited
     }

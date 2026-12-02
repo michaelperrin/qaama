@@ -562,6 +562,8 @@ can feed a website one day. Dates are when the feature landed.
   IPTC (JPEG) or XMP (PNG, HEIC, AVIF) tags, even with all other metadata removed. Left empty,
   the default author and copyright of Settings apply, shown in the empty fields, or else the
   original's own stay. Remembered with the other settings and saved in export presets
+  (2026-12-02). A switch, as for the frame and the watermark, turns them off for an export that
+  must carry no author or copyright, not even the defaults; off, the fields are hidden
   (2026-12-02).
 
 ### Presets

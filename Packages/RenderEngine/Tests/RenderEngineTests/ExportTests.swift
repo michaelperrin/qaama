@@ -270,6 +270,31 @@ struct ExportTests {
         #expect(defaults.filling(from: ExportCredits()) == defaults)
     }
 
+    @Test func creditsTurnedOffWriteNothing() throws {
+        let original: [CFString: Any] = [kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFCopyright: "© Someone Else"] as [CFString: Any]]
+        let input = ExportInput(image: CIImage(color: .gray).cropped(to: CGRect(x: 0, y: 0, width: 4, height: 4)), recipe: EditRecipe())
+        let off = ExportCredits(isEnabled: false, author: "Jane Doe", copyright: "© Jane").filling(from: ExportCredits(author: "Default"))
+        #expect(!off.isEnabled, "filling keeps the switch")
+        #expect(ExportRenderer.metadata(for: input, settings: ExportSettings(credits: off)) == nil)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("credits-off-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("original.jpg")
+        try ExportRenderer.encode(input.source.image, settings: ExportSettings(), metadata: original).write(to: file)
+        var withFile = input
+        withFile.metadataURL = file
+        // The original's own credits still go as the metadata policy says.
+        let kept = ExportRenderer.metadata(for: withFile, settings: ExportSettings(credits: off))
+        #expect((kept?[kCGImagePropertyTIFFDictionary] as? [CFString: Any])?[kCGImagePropertyTIFFCopyright] as? String == "© Someone Else")
+        #expect(kept?[kCGImagePropertyIPTCDictionary] == nil)
+        #expect(ExportRenderer.metadata(for: withFile, settings: ExportSettings(metadata: .strip, credits: off)) == nil)
+    }
+
+    @Test func creditsSavedBeforeTheirSwitchAreOn() throws {
+        let decoded = try JSONDecoder().decode(ExportCredits.self, from: Data(#"{"author":"Jane","copyright":"© Jane"}"#.utf8))
+        #expect(decoded == ExportCredits(isEnabled: true, author: "Jane", copyright: "© Jane"))
+    }
+
     @Test func settingsSavedBeforeCreditsStillDecode() throws {
         var json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(ExportSettings(format: .heic))) as? [String: Any])
         json["credits"] = nil
@@ -284,7 +309,7 @@ struct ExportTests {
         settings.naming = .sequence(prefix: "Trip-", start: 1, digits: 3)
         settings.existingFiles = .overwrite
         settings.metadata = .stripLocation
-        settings.credits = ExportCredits(author: "Jane Doe", copyright: "© 2026 Jane Doe")
+        settings.credits = ExportCredits(isEnabled: false, author: "Jane Doe", copyright: "© 2026 Jane Doe")
         let data = try JSONEncoder().encode(settings)
         #expect(try JSONDecoder().decode(ExportSettings.self, from: data) == settings)
         #expect(ExportSettings(quality: 2).quality == 1)

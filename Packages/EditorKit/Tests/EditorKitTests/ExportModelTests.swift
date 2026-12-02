@@ -71,6 +71,14 @@ struct ExportModelTests {
         #expect(iptc[kCGImagePropertyIPTCCopyrightNotice] as? String == "© 2026 Client")
         // The settings keep what the window shows: the default isn't copied into them.
         #expect(model.settings.credits.author == " ")
+
+        // Turned off, nothing is credited, not even the defaults.
+        model.settings.credits.isEnabled = false
+        let plain = try #require(await model.encodeSelected())
+        let plainSource = try #require(CGImageSourceCreateWithData(plain as CFData, nil))
+        let plainProperties = try #require(CGImageSourceCopyPropertiesAtIndex(plainSource, 0, nil) as? [CFString: Any])
+        #expect(plainProperties[kCGImagePropertyIPTCDictionary] == nil)
+        #expect((plainProperties[kCGImagePropertyTIFFDictionary] as? [CFString: Any])?[kCGImagePropertyTIFFCopyright] == nil)
     }
 
     private func makeFolder() throws -> URL {
