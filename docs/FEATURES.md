@@ -544,6 +544,7 @@ can feed a website one day. Dates are when the feature landed.
 - Watermark: text (font, color) or a picture imported into the app, size as a share of the
   photo's width, opacity, drop shadow, nine positions or tiled over the whole photo; shown in the
   preview (2026-10-30).
+- With the frame or the watermark off, its options are grayed, labels included (2026-12-02).
 
 ### Batch
 - Export the selected photos from the grid (context menu or File › Export…) into a chosen folder,

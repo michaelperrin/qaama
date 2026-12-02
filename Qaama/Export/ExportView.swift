@@ -245,6 +245,7 @@ struct ExportView: View {
                     percentSlider("Corner Radius", value: $model.settings.frame.cornerRadius, in: ExportFrame.cornerRadiusRange)
                     ColorPicker("Color", selection: frameColor, supportsOpacity: false)
                 }
+                .dimmedWhenDisabled()
                 .disabled(!model.settings.frame.isEnabled)
             case .watermark:
                 Section {
@@ -282,16 +283,19 @@ struct ExportView: View {
                     }
                     Toggle("Add Shadow", isOn: $model.settings.watermark.hasShadow)
                 }
+                .dimmedWhenDisabled()
                 .disabled(!model.settings.watermark.isEnabled)
                 Section {
                     Picker("Position", selection: $model.settings.watermark.position) {
                         ForEach(ExportWatermark.Position.allCases, id: \.self) { Text($0.displayName).tag($0) }
                     }
+                    .dimmedWhenDisabled()
                     .disabled(model.settings.watermark.isTiled)
                     percentSlider("Size", value: $model.settings.watermark.size, in: ExportWatermark.sizeRange)
                     percentSlider("Opacity", value: $model.settings.watermark.opacity, in: ExportWatermark.opacityRange)
                     Toggle("Tile", isOn: $model.settings.watermark.isTiled)
                 }
+                .dimmedWhenDisabled()
                 .disabled(!model.settings.watermark.isEnabled)
             case .files:
                 Section("Naming") {

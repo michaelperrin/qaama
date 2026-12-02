@@ -2205,7 +2205,12 @@ Export
       les champs sont masqués plutôt que désactivés, à la demande de Michaël (« ne pas afficher
       les informations lorsque le toggle est en off ») : les valeurs de Settings s'y affichent
       en texte d'invite, déjà gris, et un champ désactivé ne se distinguait pas (un `Form`
-      groupé grise la valeur d'un contrôle désactivé, jamais son libellé).
+      groupé grise la valeur d'un contrôle désactivé, jamais son libellé). Les onglets Frame et
+      Watermark gardent leurs réglages visibles et désactivés (curseurs et menus pâlissent
+      nettement, et on prépare un cadre avant de l'allumer) ; leurs libellés passent en gris
+      tertiaire (`dimmedWhenDisabled()`), accepté par Michaël « si ça rentre dans la charte
+      d'Apple » : la page Labels du HIG réserve `tertiaryLabelColor` au « texte qui décrit un
+      élément ou un comportement indisponible ». Règle ajoutée à `AGENTS.md`.
       La sonde hors écran rend en noir l'invite de tout champ texte d'un `Form` sauf le premier,
       quel que soit son texte : artefact de capture, à vérifier dans l'app.
 - [x] Glisser-déposer hors de Qaama depuis la grille (Finder, WhatsApp, Mail…), demandé par

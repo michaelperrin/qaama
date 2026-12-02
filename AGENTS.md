@@ -156,6 +156,9 @@ site/             The website: a standalone Astro project (its own package.json)
   column (segmented pickers with long labels, wide buttons): the List renegotiates its insets on
   every frame while a slider is dragged and the whole column wobbles. Keep segmented labels
   short and `.controlSize(.small)`; prefer menus for long choices.
+- A grouped `Form` dims a disabled control but not its label. Rows turned off by a switch get
+  `.dimmedWhenDisabled()` inside their `.disabled(…)`: the tertiary label color, which the HIG
+  keeps for unavailable items.
 - SwiftUI skips a view's `body` by itself when its inputs are plain values; it can't when they
   include closures or existentials (`any LibrarySource`). A view that is repeated (grid cells,
   list rows) or that holds a context menu with a submenu (SwiftUI replaces an open menu's items
