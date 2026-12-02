@@ -8,6 +8,8 @@ import SwiftUI
 ///
 /// Only the albums of the sidebar are named: Favorites is a smart album, and the shared and synced
 /// albums Photos also answers with can't be opened here.
+///
+/// A secondary click on an album offers to take the photos out of it.
 struct AssetAlbumsSection: View {
     let source: any LibrarySource
     let assets: [LibraryAsset]
@@ -32,6 +34,12 @@ struct AssetAlbumsSection: View {
                     }
                     ForEach(albums) { match in
                         AlbumRow(match: match, open: match.id == navigation.currentID ? nil : { navigation.open(match.id) })
+                            .contextMenu {
+                                if let remove = navigation.remove {
+                                    let ids = assets.map(\.id)
+                                    Button(Self.removeTitle(count: ids.count)) { remove(match.album, ids) }
+                                }
+                            }
                     }
                 } else {
                     // A line is kept while the albums are read (a few ms): the map below doesn't jump.
@@ -45,6 +53,11 @@ struct AssetAlbumsSection: View {
                     }
             }
         }
+    }
+
+    /// As the grid's context menu says it.
+    private static func removeTitle(count: Int) -> String {
+        count == 1 ? "Remove from Album" : "Remove \(count) Photos from Album"
     }
 
     private static func noneText(count: Int) -> String {

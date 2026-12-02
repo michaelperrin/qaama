@@ -10,6 +10,9 @@ struct AlbumNavigation {
     var currentID: PhotosAlbum.ID?
     /// Shows an album in place of what the window shows.
     var open: (PhotosAlbum.ID) -> Void
+    /// Takes photos out of an album, as Image › Remove from Album does; nil where albums can't be
+    /// changed from this window.
+    var remove: ((PhotosAlbum, [LibraryAsset.ID]) -> Void)?
 }
 
 extension EnvironmentValues {

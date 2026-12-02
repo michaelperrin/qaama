@@ -454,13 +454,16 @@ struct LibraryContentView: View {
     }
 
     /// `departure` is run once photos were removed: what the editor does when its photo was one.
-    private func remove(_ assetIDs: [LibraryAsset.ID], from album: PhotosAlbum, then departure: (() -> Void)? = nil) {
+    /// `leavesGrid` is false for an album other than the one on screen: the photos stay shown.
+    private func remove(_ assetIDs: [LibraryAsset.ID], from album: PhotosAlbum, leavesGrid: Bool = true, then departure: (() -> Void)? = nil) {
         guard let albums, !assetIDs.isEmpty else { return }
         Task {
             do {
                 let removed = try await albums.editor.remove(assetIDs, fromAlbum: album.id, undoManager: undoManager)
                 // They leave the grid: a selection of photos no longer shown would still be acted on.
-                selection.subtract(assetIDs)
+                if leavesGrid {
+                    selection.subtract(assetIDs)
+                }
                 if removed > 0 {
                     departure?()
                 }
@@ -479,7 +482,25 @@ struct LibraryContentView: View {
 
     /// What the Info panels name the albums of a photo with, and go to one through.
     private var albumNavigation: AlbumNavigation? {
-        visits.map { AlbumNavigation(list: $0.albums, currentID: $0.currentAlbumID, open: openAlbum) }
+        visits.map { visits in
+            AlbumNavigation(list: visits.albums, currentID: visits.currentAlbumID, open: openAlbum,
+                            remove: albums == nil ? nil : { album, ids in removeFromInfoPanel(ids, from: album) })
+        }
+    }
+
+    /// Remove from Album in the Info panel's list of albums. Out of the album on screen, the photos
+    /// leave the grid, and the photo open in the editor gives way to the next one, as with the Image
+    /// menu; out of another album, nothing moves.
+    private func removeFromInfoPanel(_ assetIDs: [LibraryAsset.ID], from album: PhotosAlbum) {
+        guard album.id == albums?.current?.id else {
+            remove(assetIDs, from: album, leavesGrid: false)
+            return
+        }
+        if let editorSession, assetIDs == [editorSession.model.assetID] {
+            removeOpenPhoto(of: editorSession, from: album)
+        } else {
+            remove(assetIDs, from: album)
+        }
     }
 
     /// Leaves this library for an album, noting how it is left for the way back. The photo open

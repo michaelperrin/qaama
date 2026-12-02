@@ -311,6 +311,8 @@ can feed a website one day. Dates are when the feature landed.
     tab, each with the folders it is in; with several photos selected, the albums they are all
     in. A click on one shows that album (from the editor too). The
     list follows photos added to or removed from an album (2026-11-17).
+    A secondary click on one of these albums takes the photo, or the selected photos, out of
+    it (2026-12-02).
   - Back from an album opened that way: the toolbar's Back button and View › Back (⌘[) return to
     where the album was opened from, as it was left: the grid scrolled to the same photos, the
     same selection, the same photo open in the editor. Albums opened one from the other are

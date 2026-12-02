@@ -10,6 +10,7 @@ detail in `docs/FEATURES.md`.
 - Move albums and folders by dragging them in the sidebar.
 - Filter the sidebar's albums by name.
 - Add to Album › Search… lists the albums in their folders, which open and close as in the sidebar; a click selects an album, Add confirms.
+- Remove a photo from an album by secondary-clicking the album in the Info panel.
 - Collapse the sidebar's sections from their headers.
 - Add a folder from the sidebar's Folders section.
 - The library toolbar is regrouped: Go to Month next to Back, Sort next to Filter.
