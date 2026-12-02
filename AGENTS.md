@@ -262,6 +262,8 @@ open -n build/DerivedData/Build/Products/Debug/Qaama.app
 ```
 
 - Use `/usr/bin/log`: in zsh, `log` is shadowed by a builtin and prints nothing.
+- `/open-app` (`.claude/skills/open-app`) quits the app of the current worktree if it runs, builds
+  it and opens it; instances of other worktrees are left alone.
 - The website builds on its own: `cd site && npm install && npm run dev` (or `npm run build`).
   Its copy and the comparison table are in `site/src/data/content.ts`, fed from
   `docs/FEATURES.md`; its logo is drawn from the layers of `AppIcon.icon`, never a copy.
