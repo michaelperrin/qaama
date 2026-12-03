@@ -113,6 +113,17 @@ public protocol LibrarySource: AnyObject, Observable {
     /// Returns how many were copied; throws when none could be.
     @discardableResult
     func add(_ files: [URL], toFolder path: String, undoManager: UndoManager?) async throws -> Int
+    /// Copies photos of another library (`source`: the Photos library, a folder) into this one, in the
+    /// folder at `path` for a library of folders, in what it shows for the Photos library: each
+    /// photo's original files as `source` writes them (RAW + JPEG together, downloaded from iCloud
+    /// if needed), with what `source` holds of it (favorite, rating, keywords, corrected date and
+    /// place) and, into a folder, Qaama's edit. One step an undo reverts. Returns how many photos
+    /// were copied; throws when none could be.
+    @discardableResult
+    func copy(_ assets: [LibraryAsset], from source: any LibrarySource, toFolder path: String, undoManager: UndoManager?) async throws -> Int
+    /// Qaama's own edit of a photo, as `editingInput` gives it but without its pixels where the
+    /// library can (a folder's sidecar); nil when it has none, or the edit is another app's.
+    func recipeData(for asset: LibraryAsset) async -> Data?
 
     /// Original pixels and previously saved recipe, to open the photo in the editor.
     func editingInput(for asset: LibraryAsset) async throws -> EditingInput
@@ -357,6 +368,15 @@ public extension LibrarySource {
 
     func add(_: [URL], toFolder _: String, undoManager _: UndoManager?) async throws -> Int {
         throw LibrarySourceError.unsupported(.adding)
+    }
+
+    func copy(_: [LibraryAsset], from _: any LibrarySource, toFolder _: String, undoManager _: UndoManager?) async throws -> Int {
+        throw LibrarySourceError.unsupported(.adding)
+    }
+
+    /// Through the editing input, pixels included; sources that keep the recipe apart override it.
+    func recipeData(for asset: LibraryAsset) async -> Data? {
+        try? await editingInput(for: asset).recipeData
     }
 
     func resourceInfo(for asset: LibraryAsset) async -> AssetResourceInfo {

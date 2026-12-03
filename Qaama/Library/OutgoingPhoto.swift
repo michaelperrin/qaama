@@ -33,6 +33,20 @@ nonisolated struct PhotoDrag: Codable, Transferable {
 @MainActor
 enum InAppPhotoDrag {
     static var assetIDs: [LibraryAsset.ID] = []
+    /// The library the photos are dragged from, which writes their files when a drop copies them
+    /// into another, and tells whether the drop moves them (within a folder) or copies them.
+    static var source: (any LibrarySource)?
+
+    /// The photos dragged, as `source` lists them.
+    static var assets: [LibraryAsset] {
+        source?.assets(withIDs: assetIDs) ?? []
+    }
+
+    /// The drag starts with these photos of `source`.
+    static func start(_ ids: [LibraryAsset.ID], of source: any LibrarySource) {
+        assetIDs = ids
+        self.source = source
+    }
 }
 
 /// Takes the photos dragged inside the app (`InAppPhotoDrag`), checking only the types the drag
@@ -42,9 +56,10 @@ enum InAppPhotoDrag {
 struct PhotoDrop: DropDelegate {
     /// What the row stands for, for the log.
     let target: String
-    /// For photos of the app: copy for an album, which the photos join; move for a folder, which
-    /// they leave theirs for. Files from elsewhere are always copied.
-    let operation: DropOperation
+    /// For photos of the app, asked as they are dragged over (`InAppPhotoDrag` says where they come
+    /// from): copy, shown by the pointer's "+", move within a folder, `.forbidden` where they can't
+    /// go. Files from elsewhere are always copied.
+    let operation: () -> DropOperation
     let isTargeted: (Bool) -> Void
     /// Takes the app's own photos; returns whether the drop was taken. Nil where they can't be
     /// dropped (the grid they come from), which then refuses them without reading anything.
@@ -85,7 +100,7 @@ struct PhotoDrop: DropDelegate {
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: isFromApp(info) ? operation : .copy)
+        DropProposal(operation: isFromApp(info) ? operation() : .copy)
     }
 
     func performDrop(info: DropInfo) -> Bool {
@@ -176,7 +191,7 @@ nonisolated struct OutgoingPhoto: Transferable, Identifiable {
     /// The photo open in the editor, named, for a drag from the canvas.
     @MainActor
     static func dragged(editing editor: EditorModel) -> OutgoingPhoto {
-        InAppPhotoDrag.assetIDs = [editor.assetID]
+        InAppPhotoDrag.start([editor.assetID], of: editor.source)
         var photo = make(editing: editor)
         photo.fileName = OutgoingPhotoFile.fileName(for: editor)
         return photo

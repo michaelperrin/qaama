@@ -4243,6 +4243,33 @@ Interface
               des photos de l'appli ; les grilles de Photos et des albums par la capacité `.adding`.
               Recently Deleted, Map, Dates, Keywords et All Files ne la prennent pas. À vérifier à
               l'écran (PhotoKit hors des tests).
+      - [x] **Copier entre Photos et les dossiers par glisser-déposer** (Michaël, 3/12/2026 : « Ca
+            vaudrait le coup de pouvoir déplacer (ça copierait je pense) une photo de Apple Photos
+            vers un dossier par glisser déposer au sein de l'application ? », puis « oui, vas-y avec
+            la version simple. Bien penser à ajouter un petit icône "+" quand on glisse avec la
+            souris. Et penser aussi à l'inverse, qu'une photo de dossier peut être glissée (copiée)
+            dans Apple Photos »). Ma réponse : oui, en copie (déplacer supprimerait de Photos, qui
+            le demande à chaque fois), et c'est un début de sortie d'iCloud.
+            - `LibrarySource.copy(_:from:toFolder:undoManager:)` (capacité `.adding`) et
+              `recipeData(for:)` (la recette sans les pixels : le sidecar d'un dossier, les données
+              d'ajustement de Photos quand elles sont de Qaama). Dans un dossier
+              (`PhotoFiles.copy(_ photo:into:)`) : les originaux écrits par la bibliothèque
+              d'origine (`writeOriginalFiles`, iCloud compris), un nom libre pour tous les fichiers
+              d'une paire (« IMG_1 2.RAF » avec « IMG_1 2.JPG »), rien quand tout est déjà là à la
+              même taille, et un sidecar neuf (nouvel identifiant) avec favori, note, drapeau,
+              mots-clés, recette, date et lieu en correction seulement s'ils diffèrent du fichier.
+              Dans Photos : `DroppedPhotos` puis `create` (qui prend maintenant note, date et lieu),
+              sans la recette, que Photos voudrait rendue.
+            - Barre latérale : `InAppPhotoDrag` retient la bibliothèque d'origine, et le dépôt
+              propose une copie (« + » du pointeur), un déplacement dans le même dossier, ou
+              `.forbidden` (photos de Photos sur Photos). Sur un dossier : déplacement des photos
+              du dossier, copie des autres ; sur un album : les photos de Photos y entrent, celles
+              d'un dossier sont copiées dans la photothèque et l'album ; sur Photos et Favoris :
+              copie des photos de dossier. Un test de la copie d'un dossier vers un autre (paire,
+              note, mots-clés, recette, nom pris, annulation) ; Photos à vérifier à l'écran.
+            - Laissé pour plus tard, comme convenu : l'image rendue des retouches faites dans
+              Photos, et une barre de progression pour les téléchargements d'iCloud (journal
+              seulement).
       - [ ] **Étudier des collections virtuelles pour les photos des dossiers** (piste 2,
             Michaël : « intéressante à étudier pour la suite (avantage / défauts, etc.) »), à la
             façon des collections de Lightroom. Questions à trancher : stockage (fichier JSON

@@ -1,4 +1,6 @@
+import CoreLocation
 import Foundation
+import ImageIOKit
 import os
 import OSLog
 import Photos
@@ -101,8 +103,13 @@ nonisolated enum PhotoKitAssetChanges {
     /// that comes with its JPEG becomes one photo, the JPEG being the one shown and the RAW its
     /// alternate, as a camera's pair is in Photos. Photos reads the date and the place from the
     /// files, and takes the files away (`shouldMoveFile`). `albumID` is an album to add the photo to;
-    /// `isFavorite` makes it a favorite, which is how a photo joins Favorites.
-    static func create(from photo: ImportedPhoto, intoAlbum albumID: String?, keywords: [String] = [], isFavorite: Bool = false) async throws -> String {
+    /// `isFavorite` makes it a favorite, which is how a photo joins Favorites; `rating`, `date` and
+    /// `location`, when given, say what the files don't (a photo copied from a folder, corrected
+    /// there).
+    static func create(from photo: ImportedPhoto, intoAlbum albumID: String?, keywords: [String] = [], isFavorite: Bool = false,
+                       rating: Int = 0, date: Date? = nil, location: GeoCoordinate? = nil) async throws -> String
+    {
+        let place = location.map { CLLocation(latitude: $0.latitude, longitude: $0.longitude) }
         let jpeg = photo.files.first { !$0.isRAW }
         let resources: [(type: PHAssetResourceType, file: ImportedPhoto.File)] = photo.files.map { file in
             (file.isMovie ? .video : file.isRAW && jpeg != nil ? .alternatePhoto : .photo, file)
@@ -125,6 +132,15 @@ nonisolated enum PhotoKitAssetChanges {
                 keywords.forEach { request.addKeyword($0) }
                 if isFavorite {
                     request.isFavorite = true
+                }
+                if rating > 0, let rating = PHAsset.Rating(rawValue: min(rating, 5)) {
+                    request.rating = rating
+                }
+                if let date {
+                    request.creationDate = date
+                }
+                if let place {
+                    request.location = place
                 }
                 guard let placeholder = request.placeholderForCreatedAsset else { return }
                 if let album {

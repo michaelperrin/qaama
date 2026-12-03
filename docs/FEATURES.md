@@ -420,6 +420,17 @@ can feed a website one day. Dates are when the feature landed.
   color marks while they are over it: they are copied in, as from a card, a file of the same name and size
   already there being left out and a name taken giving "IMG_1 2.jpg". Undo moves the copies to
   the Trash.
+- Copy photos between the Apple Photos library and the folders (2026-12-03) by dragging them from
+  the grid or the editor onto the sidebar; the pointer shows a "+" where they are copied.
+  - Onto a folder or a subfolder: the photo's original files (both of a RAW + JPEG pair,
+    downloaded from iCloud if needed), with a sidecar of its own carrying its favorite, rating,
+    keywords, corrected date and place, and Qaama's edit, which stays editable. Photos of that
+    folder still move; those of another folder are copied too.
+  - Onto Photos, Favorites or an album: a folder photo becomes a photo of the library (a RAW +
+    JPEG pair as one), with its favorite, rating, keywords, date and place, in the album or as a
+    favorite; Qaama's edit doesn't follow. Photos of the library dropped onto an album join it, as
+    before.
+  - Undo moves the copies to the Trash, or deletes the photos made, which Photos asks to confirm.
 - Add images from the Finder or another app to the Apple Photos library (2026-12-03) by dropping
   them onto Photos, Favorites or an album in the sidebar, or onto their grid: they become photos
   of the library, added to the album (or made favorites in Favorites), a RAW and the JPEG of the

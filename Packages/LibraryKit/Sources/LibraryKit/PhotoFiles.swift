@@ -1,4 +1,5 @@
 import Foundation
+import ImageIOKit
 import UniformTypeIdentifiers
 
 /// Where deleted files go: the system's Trash in the app, a folder in tests, which must leave the
@@ -38,6 +39,19 @@ public nonisolated struct FileTrash: Sendable {
 nonisolated struct TrashedFile: Hashable, Sendable {
     var original: URL
     var trashed: URL
+}
+
+/// A photo of another library on its way into a folder: its original files, written by that
+/// library, and what it holds of the photo, for the sidecar of the copy.
+nonisolated struct IncomingPhoto: Sendable {
+    var files: [URL]
+    var isFavorite = false
+    var rating = 0
+    var flag = ItemFlag.none
+    var keywords: [String] = []
+    var captureDate: Date?
+    var location: GeoCoordinate?
+    var recipeData: Data?
 }
 
 /// A file moved, or to move, inside a library folder.
@@ -185,6 +199,67 @@ nonisolated enum PhotoFiles {
             }
         }
         return outcome
+    }
+
+    /// Copies the files of a photo of another library into `directory`, with a sidecar of its own
+    /// carrying what that library holds of it: the files under their own names, or all of them
+    /// under the first name free for each ("IMG_1 2.RAF" with "IMG_1 2.JPG"), so a pair stays one;
+    /// nothing when every file is there already with the same size. The sidecar goes with the photo
+    /// the folder shows, the RAW of a pair; its date and place are corrections only where they
+    /// differ from what the copied file says. Gives the files made.
+    static func copy(_ photo: IncomingPhoto, into directory: URL) throws -> [URL] {
+        guard !photo.files.isEmpty else { return [] }
+        let sizes = photo.files.map { (try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0 }
+        let allThere = zip(photo.files, sizes).allSatisfy { file, size in
+            CameraImportFiles.placement(name: file.lastPathComponent, byteSize: size, in: directory) == .alreadyThere
+        }
+        guard !allThere else { return [] }
+        let stem = freeStem(for: photo.files, in: directory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        var made: [URL] = []
+        do {
+            for file in photo.files {
+                let copy = directory.appendingPathComponent(stem).appendingPathExtension(file.pathExtension)
+                try FileManager.default.copyItem(at: file, to: copy)
+                made.append(copy)
+            }
+            let shown = made.first { (try? $0.resourceValues(forKeys: [.contentTypeKey]).contentType)?.conforms(to: .rawImage) == true } ?? made[0]
+            let header = try? ImageMetadataReader.read(shown)
+            var sidecar = Sidecar(id: UUID(), isFavorite: photo.isFavorite, rating: photo.rating, flag: photo.flag, keywords: photo.keywords,
+                                  recipeData: photo.recipeData)
+            if let date = photo.captureDate, header?.captureDate.map({ abs($0.timeIntervalSince(date)) >= 1 }) ?? true {
+                sidecar.captureDate = date
+            }
+            sidecar.location = LocationCorrection.between(file: header?.location, location: photo.location)
+            if !sidecar.isEmpty {
+                try sidecar.write(forImageAt: shown)
+            }
+        } catch {
+            // Half a photo is no photo.
+            for copy in made {
+                try? FileManager.default.removeItem(at: copy)
+                try? FileManager.default.removeItem(at: Sidecar.url(for: copy))
+            }
+            throw error
+        }
+        return made
+    }
+
+    /// The first name, the files' own or "IMG_1 2", free for every file of a photo in `directory`.
+    private static func freeStem(for files: [URL], in directory: URL) -> String {
+        let base = files[0].deletingPathExtension().lastPathComponent
+        var number = 1
+        while true {
+            let stem = number == 1 ? base : "\(base) \(number)"
+            let isTaken = files.contains { file in
+                let copy = directory.appendingPathComponent(stem).appendingPathExtension(file.pathExtension)
+                return [copy, Sidecar.url(for: copy)].contains { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
+            }
+            if !isTaken {
+                return stem
+            }
+            number += 1
+        }
     }
 
     /// What moving photos did: the images of each photo that moved, from where to where, sidecars

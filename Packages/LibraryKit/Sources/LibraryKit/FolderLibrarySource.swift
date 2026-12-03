@@ -647,6 +647,50 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
         return outcome.images.count
     }
 
+    /// Each photo's files are written by `source` into a folder of the app's first, then copied in
+    /// (`PhotoFiles.copy(_:into:)`). The undo moves the copies to the Trash, sidecars with them.
+    @discardableResult
+    public func copy(_ assets: [LibraryAsset], from source: any LibrarySource, toFolder path: String, undoManager: UndoManager?) async throws -> Int {
+        let destination = try directory(at: path)
+        let staging = FileManager.default.temporaryDirectory.appendingPathComponent("Copy-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: staging) }
+        let clock = ContinuousClock()
+        let start = clock.now
+        var images: [URL] = []
+        var copied = 0
+        var firstError: (any Error)?
+        for asset in assets {
+            do {
+                let directory = staging.appendingPathComponent(UUID().uuidString, isDirectory: true)
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                let files = try await source.writeOriginalFiles(of: asset, into: directory)
+                let photo = await IncomingPhoto(files: files, isFavorite: asset.isFavorite, rating: asset.rating, flag: asset.flag,
+                                                keywords: source.keywords(for: asset), captureDate: source.captureDate(for: asset),
+                                                location: source.location(for: asset), recipeData: asset.hasEdit ? source.recipeData(for: asset) : nil)
+                let made = try await Task.detached(priority: .userInitiated) { try PhotoFiles.copy(photo, into: destination) }.value
+                images += made
+                copied += made.isEmpty ? 0 : 1
+            } catch {
+                logger.error("Copying \(asset.id, privacy: .public) into \(self.displayName, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+                firstError = firstError ?? error
+            }
+        }
+        if let firstError, copied == 0 {
+            throw LibrarySourceError.addingFailed(firstError.localizedDescription)
+        }
+        logger.notice("Copied \(copied) of \(assets.count) photos from \(source.displayName, privacy: .public) into \(self.displayName, privacy: .public) in \((clock.now - start).formatted(.units(allowed: [.seconds, .milliseconds])), privacy: .public)")
+        guard !images.isEmpty else { return 0 }
+        rescan()
+        fileSteps.register(.trash(images), named: copied == 1 ? "Copy Photo" : "Copy Photos", with: undoManager)
+        return copied
+    }
+
+    /// Read from the sidecar, without the pixels.
+    public func recipeData(for asset: LibraryAsset) async -> Data? {
+        guard let url = fileURL(for: asset) else { return nil }
+        return await Task.detached { try? Sidecar.read(forImageAt: url)?.recipeData }.value
+    }
+
     /// The directory of the folder at a path from its root ("" for the root), which must stay inside it.
     private func directory(at path: String) throws -> URL {
         let components = path.split(separator: "/", omittingEmptySubsequences: true)

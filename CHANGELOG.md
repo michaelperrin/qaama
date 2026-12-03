@@ -12,6 +12,9 @@ detail in `docs/FEATURES.md`.
   folder shown, to copy them in.
 - Drop images from the Finder or another app onto Photos, Favorites or an album, in the sidebar or
   on their grid, to add them to the Apple Photos library.
+- Copy photos of the Apple Photos library into a folder, or photos of a folder into Photos or an
+  album, by dragging them onto the sidebar: they keep their rating, keywords, date and place, and,
+  into a folder, their Qaama edit.
 - Move a folder's photos into a new folder with Image › New Folder with Selection… (⌃⌘N), as in
   the Finder, or into another folder by dragging them onto it in the sidebar. Each photo keeps its
   edit and decisions, a RAW + JPEG pair moves together, and Undo puts everything back.

@@ -883,6 +883,66 @@ public final class PhotosLibrarySource: LibrarySource {
         return ids.count
     }
 
+    /// Each photo's files are written by `source` into a folder of the app's first, then made into a
+    /// photo here (a RAW and its JPEG as one, `DroppedPhotos`), in the album shown when it is one of
+    /// the user's, as a favorite in Favorites, with its favorite, rating, keywords, date and place.
+    /// A Qaama edit doesn't follow: Photos would need it rendered. Undoing deletes the photos made,
+    /// which Photos asks about.
+    @discardableResult
+    public func copy(_ assets: [LibraryAsset], from source: any LibrarySource, toFolder _: String, undoManager: UndoManager?) async throws -> Int {
+        guard !listsTrash else { throw LibrarySourceError.unsupported(.adding) }
+        let staging = FileManager.default.temporaryDirectory.appendingPathComponent("Copy-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: staging) }
+        let albumID = album?.kind == .user ? album?.id : nil
+        let intoFavorites = album?.kind == .favorites
+        let clock = ContinuousClock()
+        let start = clock.now
+        var ids: [String] = []
+        var firstError: (any Error)?
+        for asset in assets {
+            do {
+                let directory = staging.appendingPathComponent(UUID().uuidString, isDirectory: true)
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                let files = try await source.writeOriginalFiles(of: asset, into: directory)
+                let photos = try await Task.detached(priority: .userInitiated) {
+                    try DroppedPhotos.photos(from: files, staging: directory.appendingPathComponent("Photos", isDirectory: true))
+                }.value
+                let keywords = await source.keywords(for: asset)
+                let date = source.captureDate(for: asset), location = source.location(for: asset)
+                for photo in photos {
+                    try await ids.append(PhotoKitAssetChanges.create(from: photo, intoAlbum: albumID, keywords: keywords,
+                                                                     isFavorite: asset.isFavorite || intoFavorites, rating: asset.rating,
+                                                                     date: date, location: location))
+                }
+            } catch {
+                logger.error("Copying \(asset.id, privacy: .public) into Photos failed: \(error.localizedDescription, privacy: .public)")
+                firstError = firstError ?? error
+            }
+        }
+        if let firstError, ids.isEmpty {
+            throw LibrarySourceError.addingFailed(firstError.localizedDescription)
+        }
+        logger.notice("Copied \(ids.count) of \(assets.count) photos from \(source.displayName, privacy: .public) into \(self.displayName, privacy: .public) in \((clock.now - start).formatted(.units(allowed: [.seconds, .milliseconds])), privacy: .public)")
+        guard !ids.isEmpty else { return 0 }
+        copySteps.register(.deleteImported(ids), named: ids.count == 1 ? "Copy Photo" : "Copy Photos", with: undoManager)
+        return ids.count
+    }
+
+    /// Qaama's adjustment data, asked of Photos without keeping the editing input; the original
+    /// comes down from iCloud if it isn't on the disk.
+    public func recipeData(for asset: LibraryAsset) async -> Data? {
+        guard let phAsset = phAsset(for: asset.id) else { return nil }
+        let options = PHContentEditingInputRequestOptions()
+        options.isNetworkAccessAllowed = true
+        options.canHandleAdjustmentData = { @Sendable data in data.formatIdentifier == EditingFormat.identifier }
+        return await withCheckedContinuation { continuation in
+            phAsset.requestContentEditingInput(with: options) { @Sendable input, _ in
+                let data = input?.adjustmentData
+                continuation.resume(returning: data?.formatIdentifier == EditingFormat.identifier ? data?.data : nil)
+            }
+        }
+    }
+
     /// Registers the undo of an import that made these photos: undoing deletes them, which Photos
     /// asks the user about, and can't be redone.
     public func registerImport(of ids: [String], undoManager: UndoManager?) {

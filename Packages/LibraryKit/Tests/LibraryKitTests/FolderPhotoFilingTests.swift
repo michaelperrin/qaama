@@ -385,4 +385,42 @@ struct FolderPhotoFilingTests {
         // Nothing but what isn't an image: nothing added, nothing to undo.
         #expect(try await source.add([elsewhere.appendingPathComponent("notes.txt")], toFolder: "", undoManager: nil) == 0)
     }
+
+    // MARK: - Copying from another library
+
+    @Test func aPhotoOfAnotherLibraryIsCopiedWithItsDecisionsAndEditAndUndoingTrashesIt() async throws {
+        // The other library: a folder of its own, with a pair and a photo rated, given keywords and edited.
+        let other = try await makeFixture(images: ["DSCF0001.jpg", "b.png"], rawTwinOf: "DSCF0001.jpg")
+        defer { try? FileManager.default.removeItem(at: other.base) }
+        let raw = try #require(other.source.assets.first { $0.isRAW })
+        let b = try #require(await other.asset(named: "b.png"))
+        try await other.source.setRating(4, for: b)
+        try await other.source.setKeywords(["lapland"], for: b)
+        let recipe = Data("{\"recipe\":1}".utf8)
+        try await other.source.saveEdit(EditingOutput(recipeData: recipe, renderedJPEG: Data(), isReset: false), for: b)
+        await wait { other.source.asset(id: b.id)?.hasEdit == true }
+        let edited = try #require(other.source.asset(id: b.id))
+
+        // This folder already holds a "b.png", another photo.
+        let fixture = try await makeFixture(images: ["b.png"])
+        defer { try? FileManager.default.removeItem(at: fixture.base) }
+        let source = fixture.source
+        let manager = makeUndoManager()
+        try FileManager.default.removeItem(at: fixture.root.appendingPathComponent("b.png"))
+        try Data([1, 2, 3]).write(to: fixture.root.appendingPathComponent("b.png"))
+
+        let copied = try await step(manager) { try await source.copy([raw, edited], from: other.source, toFolder: "", undoManager: manager) }
+        #expect(copied == 2)
+        #expect(fixture.names(in: fixture.root) == ["DSCF0001.RAF", "DSCF0001.jpg", "b 2.png", "b 2.png.qaama", "b.png"])
+        let sidecar = try #require(try Sidecar.read(forImageAt: fixture.root.appendingPathComponent("b 2.png")))
+        #expect(sidecar.rating == 4 && sidecar.keywords == ["lapland"] && sidecar.recipeData == recipe)
+        #expect(sidecar.id.uuidString != edited.id, "a photo of its own")
+        #expect(sidecar.captureDate == nil && sidecar.location == nil, "the copy's file says the same")
+        #expect(manager.undoActionName == "Copy Photos")
+        #expect(other.names(in: other.root).contains("b.png"), "the original stays")
+
+        manager.undo()
+        await source.waitUntilFilesAreIdle()
+        #expect(fixture.names(in: fixture.root) == ["b.png"])
+    }
 }

@@ -331,6 +331,10 @@ public final class CombinedLibrarySource: LibrarySource {
         await owner(of: asset.id)?.source.keywords(for: asset) ?? asset.keywords
     }
 
+    public func recipeData(for asset: LibraryAsset) async -> Data? {
+        await owner(of: asset.id)?.source.recipeData(for: asset)
+    }
+
     public func captureDate(for asset: LibraryAsset) -> Date? {
         owner(of: asset.id)?.source.captureDate(for: asset) ?? asset.creationDate
     }

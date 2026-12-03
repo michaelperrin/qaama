@@ -425,20 +425,20 @@ struct SidebarView: View {
         switch item.role {
         case let .album(album):
             dropTarget(item)
-                .onDrop(of: PhotoDrop.allTypes, delegate: PhotoDrop(target: "album \(album.title)", operation: .copy, isTargeted: { targeted(item, $0) },
-                                                                    perform: { ids in
-                                                                        add(ids, to: album)
-                                                                        return true
-                                                                    }, takeFiles: { providers in
+                .onDrop(of: PhotoDrop.allTypes, delegate: PhotoDrop(target: "album \(album.title)", operation: { .copy }, isTargeted: { targeted(item, $0) },
+                                                                    perform: { ids in file(ids, in: album) }, takeFiles: { providers in
                                                                         addFiles(providers, to: catalog.photosSource(for: album))
                                                                     }))
         case let .photosLibrary(album):
-            // Images from another app only: the app's own photos are in a library already.
+            // The app's own photos only when they are a folder's: those of Photos are in it already.
             dropTarget(item)
-                .onDrop(of: PhotoDrop.fileTypes, delegate: PhotoDrop(target: album?.title ?? "Photos", operation: .copy, isTargeted: { targeted(item, $0) },
-                                                                     perform: nil, takeFiles: { providers in
-                                                                         addFiles(providers, to: album.map { catalog.photosSource(for: $0) } ?? catalog.photos)
-                                                                     }))
+                .onDrop(of: PhotoDrop.allTypes, delegate: PhotoDrop(target: album?.title ?? "Photos", operation: {
+                    InAppPhotoDrag.source is PhotosLibrarySource ? .forbidden : .copy
+                }, isTargeted: { targeted(item, $0) }, perform: { ids in
+                    copyIntoPhotos(ids, library: album.map { catalog.photosSource(for: $0) } ?? catalog.photos)
+                }, takeFiles: { providers in
+                    addFiles(providers, to: album.map { catalog.photosSource(for: $0) } ?? catalog.photos)
+                }))
         case let .albumFolder(id):
             dropTarget(item)
                 .dropDestination(for: AlbumDrag.self) { drags, _ in
@@ -466,11 +466,14 @@ struct SidebarView: View {
                     drags.first.map { moveKeyword($0.name, under: nil) } ?? false
                 } isTargeted: { targeted(item, $0) }
         case let .folder(folder, path):
-            let drop = PhotoDrop(target: "folder \(folder.displayName)/\(path)", operation: .move, isTargeted: { isTargeted in
+            // Within the folder the photos move; from elsewhere (Photos, another folder) they are copied.
+            let drop = PhotoDrop(target: "folder \(folder.displayName)/\(path)", operation: {
+                (InAppPhotoDrag.source as? FolderLibrarySource)?.id == folder.id ? .move : .copy
+            }, isTargeted: { isTargeted in
                 targeted(item, isTargeted)
                 springLoad(item, isTargeted)
             }, perform: { ids in
-                move(ids, into: path, of: folder)
+                moveOrCopy(ids, into: path, of: folder)
             }, takeFiles: { providers in
                 addFiles(providers, to: folder, path: path)
             })
@@ -603,6 +606,62 @@ struct SidebarView: View {
             }
         }
         return true
+    }
+
+    /// Photos dropped on an album: those of the Photos library join it, those of a folder are copied
+    /// into the library and the album.
+    private func file(_ ids: [LibraryAsset.ID], in album: PhotosAlbum) -> Bool {
+        guard let source = InAppPhotoDrag.source else {
+            add(ids, to: album)
+            return true
+        }
+        let assets = source.assets(withIDs: ids)
+        let inPhotos = assets.filter { source.hasAlbums(for: $0) }
+        if !inPhotos.isEmpty {
+            add(inPhotos.map(\.id), to: album)
+        }
+        copy(assets.filter { !source.hasAlbums(for: $0) }, from: source, to: catalog.photosSource(for: album))
+        return true
+    }
+
+    /// Photos of a folder dropped on Photos or Favorites, copied into the library; those of the
+    /// library are left alone.
+    private func copyIntoPhotos(_ ids: [LibraryAsset.ID], library: PhotosLibrarySource) -> Bool {
+        guard let source = InAppPhotoDrag.source else { return false }
+        let others = source.assets(withIDs: ids).filter { !source.hasAlbums(for: $0) }
+        guard !others.isEmpty else { return false }
+        copy(others, from: source, to: library)
+        return true
+    }
+
+    /// Photos dropped on a folder on disk: those of the folder move there, the others (of the
+    /// Photos library, of another folder) are copied in.
+    private func moveOrCopy(_ ids: [LibraryAsset.ID], into path: String, of folder: FolderLibrarySource) -> Bool {
+        guard let source = InAppPhotoDrag.source else { return move(ids, into: path, of: folder) }
+        let root = folder.folderURL.standardizedFileURL.path(percentEncoded: false)
+        let assets = source.assets(withIDs: ids)
+        let isOwn = { (asset: LibraryAsset) in
+            source.fileURL(for: asset)?.standardizedFileURL.path(percentEncoded: false).hasPrefix(root + "/") == true
+        }
+        let own = assets.filter(isOwn)
+        if !own.isEmpty {
+            _ = move(own.map(\.id), into: path, of: folder)
+        }
+        copy(assets.filter { !isOwn($0) }, from: source, to: folder, path: path)
+        return true
+    }
+
+    /// Copies photos of another library into `library` (into its folder at `path`, for folders), as
+    /// one undoable step. Their files are written first, from iCloud for the Photos library.
+    private func copy(_ assets: [LibraryAsset], from source: any LibrarySource, to library: any LibrarySource, path: String = "") {
+        guard !assets.isEmpty else { return }
+        Task {
+            do {
+                try await library.copy(assets, from: source, toFolder: path, undoManager: undoManager)
+            } catch {
+                moveError = error.localizedDescription
+            }
+        }
     }
 
     /// Moves photos dropped on a folder on disk into it, or into its subfolder at `path`. Photos of

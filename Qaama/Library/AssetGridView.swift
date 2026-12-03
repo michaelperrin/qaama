@@ -672,7 +672,7 @@ struct AssetGridView: View {
     private func draggedPhotos(_ ids: [LibraryAsset.ID]) -> [OutgoingPhoto] {
         let clock = ContinuousClock()
         let start = clock.now
-        InAppPhotoDrag.assetIDs = ids
+        InAppPhotoDrag.start(ids, of: source)
         let photos = ids.map { OutgoingPhoto.dragged(id: $0, in: source) }
         Self.logger.notice("Drag of \(photos.count) photos prepared in \(clock.now - start, privacy: .public)")
         return photos
@@ -1452,7 +1452,7 @@ private struct GridFileDrop: ViewModifier {
 
     func body(content: Content) -> some View {
         if let takeFiles {
-            let drop = PhotoDrop(target: "grid", operation: .copy, isTargeted: { drops.isTargeted = $0 }, perform: nil, takeFiles: takeFiles)
+            let drop = PhotoDrop(target: "grid", operation: { .copy }, isTargeted: { drops.isTargeted = $0 }, perform: nil, takeFiles: takeFiles)
             content.onDrop(of: drop.types, delegate: drop)
         } else {
             content
