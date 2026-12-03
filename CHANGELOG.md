@@ -7,6 +7,7 @@ detail in `docs/FEATURES.md`.
 
 ### Library
 - See every photo of every folder together from All Files, at the top of the sidebar's Folders.
+- Filter the sidebar's folders and subfolders by name.
 - Move a folder's photos into a new folder with Image › New Folder with Selection… (⌃⌘N), as in
   the Finder, or into another folder by dragging them onto it in the sidebar. Each photo keeps its
   edit and decisions, a RAW + JPEG pair moves together, and Undo puts everything back.

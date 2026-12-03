@@ -4159,12 +4159,25 @@ Interface
             - Vu en passant, laissé tel quel : `byKeyword` manque dans `orderedSources`
               (`LibraryCatalog`), donc l'ordre chronologique choisi dans Settings n'atteint peut-être
               pas la grille de Keywords. À vérifier.
-      - [ ] **Recherche sur le nom des dossiers**, « comme on a la recherche des noms d'albums
+      - [x] **Recherche sur le nom des dossiers**, « comme on a la recherche des noms d'albums
             pour Apple Photos » : le champ Filter Albums repris pour la section Folders (sans
             casse ni accents, chaque mot compte, sous-dossiers ouverts le temps de la recherche,
             identifiants propres aux lignes filtrées, voir `SidebarItem.filteredID`). Rendre
             générique ce qui a été fait pour les albums (`PhotosAlbumSearch.tree`) plutôt que le
             dupliquer.
+            - Fait le 3/12/2026 à la demande de Michaël (« on passe à la recherche des
+              dossiers »). Règle commune aux deux filtres, `OutlineSearch` (LibraryKit) : un nœud
+              est gardé s'il peut être choisi et que chaque mot est dans son nom ou celui d'un nœud
+              au-dessus, ou s'il contient un nœud gardé. Elle couvre les albums (seul un album se
+              choisit : un dossier d'albums vide n'est jamais gardé) et les dossiers sur disque
+              (chacun se choisit, avec ou sans sous-dossier) ; `PhotosAlbumSearch.tree` passe par
+              elle, ses tests inchangés. La barre latérale l'applique directement à ses lignes
+              (`SidebarItem.found(in:by:)`, identifiants `filteredID` pour la même raison que les
+              albums), le nom du dossier ajouté comptant comme un dossier au-dessus.
+            - Champ « Filter Folders » sous All Files, dès qu'il y a plus d'un dossier à choisir
+              (plusieurs dossiers ajoutés, ou des sous-dossiers) ; « No Folders Found » sinon ;
+              Retour ouvre le premier trouvé ; les dossiers trouvés s'ouvrent le temps du filtre
+              (`expansion(showing:collapsed:)`, commune aux albums et aux dossiers).
       - [ ] **Importer des fichiers du Finder** (question de Michaël : « Tu penses que c'est une
             fonction utile de pouvoir importer individuellement des fichiers ? »). Le besoin est
             réel (photo reçue par Mail ou AirDrop, « Ouvrir avec », dépôt sur l'icône du Dock),

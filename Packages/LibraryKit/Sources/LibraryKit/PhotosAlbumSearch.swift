@@ -130,21 +130,17 @@ public nonisolated extension PhotosAlbumSearch {
     /// in `matches(for:)`, every word in its title or in a folder it is in, so a folder's name
     /// keeps everything in it. Folders left with nothing go; the whole tree when nothing is typed.
     static func tree(_ tree: [PhotosAlbumNode], filteredBy query: String) -> [PhotosAlbumNode] {
-        let words = SearchText.words(in: query)
-        guard !words.isEmpty else { return tree }
-        func filter(_ nodes: [PhotosAlbumNode], in folders: String) -> [PhotosAlbumNode] {
-            nodes.compactMap { node in
-                switch node {
-                case let .album(album):
-                    let path = folders + SearchText.fold(album.title)
-                    return words.allSatisfy(path.contains) ? node : nil
-                case let .folder(id, title, children):
-                    let kept = filter(children, in: folders + SearchText.fold(title) + "\n")
-                    return kept.isEmpty ? nil : .folder(id: id, title: title, children: kept)
-                }
+        OutlineSearch.filter(tree, by: query, title: \.title, children: \.children, isPickable: { node in
+            if case .album = node {
+                return true
             }
-        }
-        return filter(tree, in: "")
+            return false
+        }, rebuilt: { node, kept in
+            switch node {
+            case .album: node
+            case let .folder(id, title, _): .folder(id: id, title: title, children: kept)
+            }
+        })
     }
 
     /// The folders of a hierarchy, at any depth: the ones the sidebar opens while it is filtered.

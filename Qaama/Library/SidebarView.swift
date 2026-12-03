@@ -39,6 +39,10 @@ struct SidebarView: View {
     @State private var albumFilter = ""
     /// The folders closed while the albums are filtered, where every folder found shows open.
     @State private var collapsedWhileFiltering: Set<SidebarItem.ID> = []
+    /// What is typed in the field of the Folders section, which cuts the folders on disk down to the
+    /// ones it finds, and those of them closed meanwhile, as for the albums.
+    @State private var folderFilter = ""
+    @State private var foldersCollapsedWhileFiltering: Set<SidebarItem.ID> = []
     /// Whether the sidebar scrolled to the selected row once already: the first time is the app
     /// opening on it.
     @State private var hasShownSelection = false
@@ -51,10 +55,14 @@ struct SidebarView: View {
     var body: some View {
         let filteredAlbums = PhotosAlbumSearch.tree(catalog.photosAlbums.tree, filteredBy: albumFilter)
         let photosItems = photosItems(albums: nil), folderItems = folderItems, datesItem = datesItem, keywordsItem = keywordsItem
+        let foundFolders = folderFilter.isEmpty ? folderItems : SidebarItem.found(in: folderItems, by: folderFilter)
         ScrollViewReader { scroll in
             list(photosItems: albumFilter.isEmpty ? photosItems : self.photosItems(albums: filteredAlbums),
                  albumFolders: albumFilter.isEmpty ? [] : Set(PhotosAlbumSearch.folderIDs(in: filteredAlbums).map(SidebarItem.filteredID)),
-                 folderItems: folderItems, datesItem: datesItem, keywordsItem: keywordsItem)
+                 folderItems: foundFolders, hasFolders: !folderItems.isEmpty,
+                 foldersFiltered: folderItems.contains { $0.children != nil } || folderItems.count > 1,
+                 openFolders: folderFilter.isEmpty ? [] : SidebarItem.parentIDs(in: foundFolders),
+                 datesItem: datesItem, keywordsItem: keywordsItem)
                 // The rows above the selected one open when it is selected from elsewhere (the library the
                 // app opens on, an album named in an Info panel), and once it is listed: the subfolders
                 // come with the folder's scan, the albums with access to the library. Not again after
@@ -87,6 +95,7 @@ struct SidebarView: View {
             }
         }
         .onChange(of: albumFilter) { collapsedWhileFiltering = [] }
+        .onChange(of: folderFilter) { foldersCollapsedWhileFiltering = [] }
         .onChange(of: collapsedSections) { SidebarExpansion().collapsedSections = collapsedSections }
         // A library selected from elsewhere (the app opening on it, an import just done, a card
         // plugged in, an album named in an Info panel) opens its section; collapsing the section
@@ -210,30 +219,48 @@ struct SidebarView: View {
         }
     }
 
-    /// The rows open in the Photos outline. While the albums are filtered, every folder found
-    /// (`albumFolders`, by the identifiers of the filtered rows) shows open, unless closed since,
-    /// and none of that is kept: the filter cleared, the folders are as they were.
-    private func photosExpansion(albumFolders: Set<SidebarItem.ID>) -> Binding<Set<SidebarItem.ID>> {
-        guard !albumFolders.isEmpty else { return $expanded }
-        return Binding(get: { expanded.union(albumFolders).subtracting(collapsedWhileFiltering) }, set: { rows in
-            collapsedWhileFiltering = albumFolders.subtracting(rows)
-            expanded = rows.subtracting(albumFolders).union(expanded.intersection(albumFolders))
+    /// The rows open in an outline with a filter field (the albums, the folders on disk). While it
+    /// filters, every row found that holds others (`found`, by the identifiers of the filtered rows)
+    /// shows open, unless closed since (`collapsed`), and none of that is kept: the filter cleared,
+    /// the rows are as they were.
+    private func expansion(showing found: Set<SidebarItem.ID>, collapsed: Binding<Set<SidebarItem.ID>>) -> Binding<Set<SidebarItem.ID>> {
+        guard !found.isEmpty else { return $expanded }
+        return Binding(get: { expanded.union(found).subtracting(collapsed.wrappedValue) }, set: { rows in
+            collapsed.wrappedValue = found.subtracting(rows)
+            expanded = rows.subtracting(found).union(expanded.intersection(found))
         })
+    }
+
+    /// The field of the Folders section: Return opens the first folder found.
+    private func folderFilterField(found: [SidebarItem]) -> some View {
+        SearchField(text: $folderFilter, prompt: "Filter Folders", controlSize: .regular, takesKeyboard: false, onSubmit: {
+            if let folder = SidebarItem.firstSelection(in: found) {
+                selection = folder
+            }
+        })
+        .help("Show only the folders whose name, or the name of a folder they are in, holds what is typed")
+        // A tool over the rows rather than a row: without it, its outline touched the rows around it.
+        .padding(.vertical, 4)
     }
 
     /// The field under Albums: Return opens the first album found.
     private func albumFilterField(filteredAlbums: [SidebarItem]) -> some View {
-        SearchField(text: $albumFilter, prompt: "Filter Albums", controlSize: .small, takesKeyboard: false, onSubmit: {
+        SearchField(text: $albumFilter, prompt: "Filter Albums", controlSize: .regular, takesKeyboard: false, onSubmit: {
             if let album = SidebarItem.firstSelection(in: filteredAlbums) {
                 selection = album
             }
         })
         .help("Show only the albums whose name, or the name of a folder they are in, holds what is typed")
+        // A tool over the rows rather than a row: without it, its outline touched the rows around it.
+        .padding(.vertical, 4)
     }
 
     /// The list itself, with its toolbar and the album dialogs.
-    private func list(photosItems: [SidebarItem], albumFolders: Set<SidebarItem.ID>, folderItems: [SidebarItem], datesItem: SidebarItem,
-                      keywordsItem: SidebarItem) -> some View
+    /// `folderItems` are the folders shown, those found while they are filtered (`openFolders` the
+    /// ones of them holding others); `hasFolders` says whether any was added, `foldersFiltered`
+    /// whether there are enough of them for a filter field.
+    private func list(photosItems: [SidebarItem], albumFolders: Set<SidebarItem.ID>, folderItems: [SidebarItem], hasFolders: Bool,
+                      foldersFiltered: Bool, openFolders: Set<SidebarItem.ID>, datesItem: SidebarItem, keywordsItem: SidebarItem) -> some View
     {
         // A click selects at once; a selection from elsewhere reaches the list once its row is
         // there (`showSelection(once:)`).
@@ -283,7 +310,7 @@ struct SidebarView: View {
             Section("Apple Photos", isExpanded: isExpanded(.applePhotos)) {
                 // Filtered, an index between two rows is among the albums found, not in the folder:
                 // albums are then only dropped onto a folder.
-                SidebarOutline(items: photosItems, expanded: photosExpansion(albumFolders: albumFolders),
+                SidebarOutline(items: photosItems, expanded: expansion(showing: albumFolders, collapsed: $collapsedWhileFiltering),
                                moveAlbum: albumFilter.isEmpty ? { moveAlbum($0, into: $1, at: $2) } : nil,
                                albumsHeader: { albumFilterField(filteredAlbums: $0) })
                 { item in
@@ -294,12 +321,23 @@ struct SidebarView: View {
             }
             Section("Folders", isExpanded: isExpanded(.folders)) {
                 // Once there is a folder: every photo of them all, as one library.
-                if !folderItems.isEmpty {
+                if hasFolders {
                     Label(catalog.allFiles.displayName, systemImage: "photo.stack")
                         .help("Every photo of the folders added, together")
                         .tag(LibrarySelection.allFiles)
                 }
-                SidebarOutline(items: folderItems, expanded: $expanded) { item in
+                // Once there is more than one folder to pick from. Outside of the outline, so that
+                // the rows it filters don't take its place.
+                if foldersFiltered {
+                    folderFilterField(found: folderItems)
+                        .selectionDisabled()
+                    if folderItems.isEmpty {
+                        Text("No Folders Found")
+                            .foregroundStyle(.secondary)
+                            .selectionDisabled()
+                    }
+                }
+                SidebarOutline(items: folderItems, expanded: expansion(showing: openFolders, collapsed: $foldersCollapsedWhileFiltering)) { item in
                     row(item)
                         .contextMenu {
                             if let folder = item.folder {
@@ -489,6 +527,7 @@ struct SidebarView: View {
         // open; the filter leaves keywords and folders on disk alone.
         let isFiltered = switch item.role {
         case .albumFolder: !albumFilter.isEmpty
+        case .folder: !folderFilter.isEmpty
         default: false
         }
         guard !isFiltered, item.children != nil, !expanded.contains(item.id), let delay = SpringLoading.delay else { return }
@@ -914,6 +953,21 @@ private struct SidebarItem: Identifiable {
         case .capturePeriod, .keyword, .photos, .photosAlbum, .recentlyDeleted, .folder, .subfolder: true
         case .map, .allFiles, .filterPreset, .device, .importRecord: false
         }
+    }
+
+    /// The rows of an outline a filter field finds (`OutlineSearch`): every row that can be selected
+    /// can be found, by its name or the names of the rows it is in. Each stands under the identifier
+    /// of a filtered row (`filteredID`).
+    static func found(in items: [SidebarItem], by query: String) -> [SidebarItem] {
+        OutlineSearch.filter(items, by: query, title: \.title, children: \.children, isPickable: { $0.selection != nil }) { item, kept in
+            SidebarItem(id: filteredID(item.id), title: item.title, symbol: item.symbol, selection: item.selection, badge: item.badge,
+                        help: item.help, folder: item.folder, role: item.role, children: kept.isEmpty ? nil : kept)
+        }
+    }
+
+    /// The rows holding others, at any depth: those a filter shows open.
+    static func parentIDs(in items: [SidebarItem]) -> Set<ID> {
+        Set(items.flatMap { item in item.children.map { [item.id] + parentIDs(in: $0) } ?? [] })
     }
 
     /// The first row that can be selected, depth first: the album Return opens in a filtered list.
