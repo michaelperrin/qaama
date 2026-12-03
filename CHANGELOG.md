@@ -10,6 +10,8 @@ detail in `docs/FEATURES.md`.
 - Filter the sidebar's folders and subfolders by name.
 - Drop images from the Finder or another app onto a folder of the sidebar, or onto the grid of the
   folder shown, to copy them in.
+- Drop images from the Finder or another app onto Photos, Favorites or an album, in the sidebar or
+  on their grid, to add them to the Apple Photos library.
 - Move a folder's photos into a new folder with Image › New Folder with Selection… (⌃⌘N), as in
   the Finder, or into another folder by dragging them onto it in the sidebar. Each photo keeps its
   edit and decisions, a RAW + JPEG pair moves together, and Undo puts everything back.

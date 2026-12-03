@@ -420,6 +420,11 @@ can feed a website one day. Dates are when the feature landed.
   color marks while they are over it: they are copied in, as from a card, a file of the same name and size
   already there being left out and a name taken giving "IMG_1 2.jpg". Undo moves the copies to
   the Trash.
+- Add images from the Finder or another app to the Apple Photos library (2026-12-03) by dropping
+  them onto Photos, Favorites or an album in the sidebar, or onto their grid: they become photos
+  of the library, added to the album (or made favorites in Favorites), a RAW and the JPEG of the
+  same name as one photo; the files dropped stay where they are. Undo deletes the photos made,
+  which Photos asks to confirm.
 
 ### Data
 - Non-destructive: originals are never modified. Edits live in Photos adjustment data or in a

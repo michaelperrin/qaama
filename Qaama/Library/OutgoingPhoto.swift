@@ -56,6 +56,8 @@ struct PhotoDrop: DropDelegate {
 
     /// What a drop from another app is read as.
     static let fileTypes: [UTType] = [.fileURL, .image]
+    /// The app's own photos and images from another app.
+    static let allTypes: [UTType] = [.qaamaPhotos] + fileTypes
 
     /// The types to give `onDrop(of:delegate:)` for this delegate.
     var types: [UTType] {

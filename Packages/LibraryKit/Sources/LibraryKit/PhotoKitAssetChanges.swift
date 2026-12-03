@@ -100,8 +100,9 @@ nonisolated enum PhotoKitAssetChanges {
     /// Makes a photo from files copied from a card or a camera, and returns its identifier. A RAW
     /// that comes with its JPEG becomes one photo, the JPEG being the one shown and the RAW its
     /// alternate, as a camera's pair is in Photos. Photos reads the date and the place from the
-    /// files, and takes the files away (`shouldMoveFile`). `albumID` is an album to add the photo to.
-    static func create(from photo: ImportedPhoto, intoAlbum albumID: String?, keywords: [String] = []) async throws -> String {
+    /// files, and takes the files away (`shouldMoveFile`). `albumID` is an album to add the photo to;
+    /// `isFavorite` makes it a favorite, which is how a photo joins Favorites.
+    static func create(from photo: ImportedPhoto, intoAlbum albumID: String?, keywords: [String] = [], isFavorite: Bool = false) async throws -> String {
         let jpeg = photo.files.first { !$0.isRAW }
         let resources: [(type: PHAssetResourceType, file: ImportedPhoto.File)] = photo.files.map { file in
             (file.isMovie ? .video : file.isRAW && jpeg != nil ? .alternatePhoto : .photo, file)
@@ -122,6 +123,9 @@ nonisolated enum PhotoKitAssetChanges {
                     request.addResource(with: resource.type, fileURL: resource.file.url, options: options)
                 }
                 keywords.forEach { request.addKeyword($0) }
+                if isFavorite {
+                    request.isFavorite = true
+                }
                 guard let placeholder = request.placeholderForCreatedAsset else { return }
                 if let album {
                     PHAssetCollectionChangeRequest(for: album)?.addAssets([placeholder] as NSArray)

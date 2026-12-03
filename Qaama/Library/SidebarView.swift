@@ -128,7 +128,7 @@ struct SidebarView: View {
         } message: { _ in
             Text("Leave the name empty to list the import under its date.")
         }
-        .alert("Couldn't Update the Folder", isPresented: Binding(get: { moveError != nil }, set: {
+        .alert("Couldn't Move or Add the Photos", isPresented: Binding(get: { moveError != nil }, set: {
             if !$0 {
                 moveError = nil
             }
@@ -425,10 +425,20 @@ struct SidebarView: View {
         switch item.role {
         case let .album(album):
             dropTarget(item)
-                .onDrop(of: [.qaamaPhotos], delegate: PhotoDrop(target: "album \(album.title)", operation: .copy, isTargeted: { targeted(item, $0) }) { ids in
-                    add(ids, to: album)
-                    return true
-                })
+                .onDrop(of: PhotoDrop.allTypes, delegate: PhotoDrop(target: "album \(album.title)", operation: .copy, isTargeted: { targeted(item, $0) },
+                                                                    perform: { ids in
+                                                                        add(ids, to: album)
+                                                                        return true
+                                                                    }, takeFiles: { providers in
+                                                                        addFiles(providers, to: catalog.photosSource(for: album))
+                                                                    }))
+        case let .photosLibrary(album):
+            // Images from another app only: the app's own photos are in a library already.
+            dropTarget(item)
+                .onDrop(of: PhotoDrop.fileTypes, delegate: PhotoDrop(target: album?.title ?? "Photos", operation: .copy, isTargeted: { targeted(item, $0) },
+                                                                     perform: nil, takeFiles: { providers in
+                                                                         addFiles(providers, to: album.map { catalog.photosSource(for: $0) } ?? catalog.photos)
+                                                                     }))
         case let .albumFolder(id):
             dropTarget(item)
                 .dropDestination(for: AlbumDrag.self) { drags, _ in
@@ -462,7 +472,7 @@ struct SidebarView: View {
             }, perform: { ids in
                 move(ids, into: path, of: folder)
             }, takeFiles: { providers in
-                add(providers, into: path, of: folder)
+                addFiles(providers, to: folder, path: path)
             })
             dropTarget(item)
                 .onDrop(of: drop.types, delegate: drop)
@@ -500,7 +510,7 @@ struct SidebarView: View {
             Button("New Folder…") { albumDialog = .newFolder(parentID: id) }
         case let .album(album):
             Button("Delete Album…", role: .destructive) { albumDialog = .delete(album) }
-        case .plain, .keyword, .keywordsRoot, .folder:
+        case .plain, .keyword, .keywordsRoot, .folder, .photosLibrary:
             EmptyView()
         }
     }
@@ -581,13 +591,13 @@ struct SidebarView: View {
 
     /// Copies the images dropped from another app on a folder on disk into it, or into its
     /// subfolder at `path`, as one undoable step.
-    private func add(_ providers: [NSItemProvider], into path: String, of folder: FolderLibrarySource) -> Bool {
+    private func addFiles(_ providers: [NSItemProvider], to library: any LibrarySource, path: String = "") -> Bool {
         guard !providers.isEmpty else { return false }
         Task {
             let dropped = await DroppedImages.load(from: providers)
             defer { dropped.discard() }
             do {
-                try await folder.add(dropped.files, toFolder: path, undoManager: undoManager)
+                try await library.add(dropped.files, toFolder: path, undoManager: undoManager)
             } catch {
                 moveError = error.localizedDescription
             }
@@ -629,10 +639,12 @@ struct SidebarView: View {
     /// of them).
     private func photosItems(albums filtered: [PhotosAlbumNode]?) -> [SidebarItem] {
         let albums = catalog.photosAlbums
-        var items = [SidebarItem(id: "photos", title: "Photos", symbol: "photo.on.rectangle.angled", selection: .photos)]
+        var items = [SidebarItem(id: "photos", title: "Photos", symbol: "photo.on.rectangle.angled", selection: .photos,
+                                 role: .photosLibrary(album: nil))]
         if let favorites = albums.favorites {
             items.append(SidebarItem(id: favorites.id, title: favorites.title, symbol: "heart",
-                                     selection: .photosAlbum(favorites.id), badge: favorites.estimatedCount))
+                                     selection: .photosAlbum(favorites.id), badge: favorites.estimatedCount,
+                                     role: .photosLibrary(album: favorites)))
         }
         if albums.isLoaded {
             // Libraries can hold hundreds of albums: one collapsed root keeps the sidebar short. It is
@@ -904,6 +916,9 @@ private struct SidebarItem: Identifiable {
         /// which takes a keyword back to the top.
         case keyword(String)
         case keywordsRoot
+        /// The Photos library (nil) or Favorites, which take images dropped from another app. The
+        /// album rather than its source: the source is made on first use, not while rows are listed.
+        case photosLibrary(album: PhotosAlbum?)
         /// A folder on disk, or one of its subfolders at `path` ("" for the folder itself), which
         /// takes the photos of the folder dragged onto it.
         case folder(FolderLibrarySource, path: String)
@@ -913,7 +928,7 @@ private struct SidebarItem: Identifiable {
             switch self {
             case let .album(album): album.id
             case let .albumFolder(id): id
-            case .albumsRoot, .plain, .keyword, .keywordsRoot, .folder: nil
+            case .albumsRoot, .plain, .keyword, .keywordsRoot, .folder, .photosLibrary: nil
             }
         }
 
@@ -923,7 +938,7 @@ private struct SidebarItem: Identifiable {
             switch self {
             case .albumsRoot: .some(nil)
             case let .albumFolder(id): .some(id)
-            case .album, .plain, .keyword, .keywordsRoot, .folder: nil
+            case .album, .plain, .keyword, .keywordsRoot, .folder, .photosLibrary: nil
             }
         }
     }

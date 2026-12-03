@@ -32,7 +32,7 @@ public final class PhotosLibrarySource: LibrarySource {
 
     /// A deleted photo is only restored or deleted for good, as in Photos' own Recently Deleted.
     public var capabilities: Set<LibraryCapability> {
-        listsTrash ? [.deletion, .restoration] : [.favorite, .rating, .keywords, .captureDate, .location, .deletion, .duplication, .editing]
+        listsTrash ? [.deletion, .restoration] : [.favorite, .rating, .keywords, .captureDate, .location, .deletion, .duplication, .adding, .editing]
     }
 
     /// Dates and favorite are native; rating filter and sort are too on macOS 27, confirmed by a probe at
@@ -844,6 +844,43 @@ public final class PhotosLibrarySource: LibrarySource {
     /// added to an album of the user's when one is named (`ImportDestination.library`).
     public nonisolated func importer(intoAlbum albumID: String?, keywords: [String] = []) -> @Sendable (ImportedPhoto) async throws -> String {
         { photo in try await PhotoKitAssetChanges.create(from: photo, intoAlbum: albumID, keywords: keywords) }
+    }
+
+    /// Makes photos of image files from elsewhere (a drop from the Finder or another app), in the
+    /// album shown when it is one of the user's, as favorites in Favorites, else in the library; the
+    /// folder path means nothing here. A RAW and the JPEG of the same name become one photo
+    /// (`DroppedPhotos`), and the files dropped stay where they are. Undoing deletes the photos made,
+    /// which Photos asks the user about. Unlike an import from a card, a photo already in the
+    /// library is made again: nothing tells a file dropped was imported before.
+    @discardableResult
+    public func add(_ files: [URL], toFolder _: String, undoManager: UndoManager?) async throws -> Int {
+        guard !listsTrash else { throw LibrarySourceError.unsupported(.adding) }
+        let staging = FileManager.default.temporaryDirectory.appendingPathComponent("Add-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: staging) }
+        let photos: [ImportedPhoto]
+        do {
+            photos = try await Task.detached(priority: .userInitiated) { try DroppedPhotos.photos(from: files, staging: staging) }.value
+        } catch {
+            throw LibrarySourceError.addingFailed(error.localizedDescription)
+        }
+        guard !photos.isEmpty else { return 0 }
+        let albumID = album?.kind == .user ? album?.id : nil
+        let isFavorite = album?.kind == .favorites
+        var ids: [String] = []
+        var firstError: (any Error)?
+        for photo in photos {
+            do {
+                try await ids.append(PhotoKitAssetChanges.create(from: photo, intoAlbum: albumID, isFavorite: isFavorite))
+            } catch {
+                firstError = firstError ?? error
+            }
+        }
+        if let firstError, ids.isEmpty {
+            throw LibrarySourceError.addingFailed(firstError.localizedDescription)
+        }
+        logger.notice("Added \(ids.count) of \(photos.count) photos dropped to \(self.displayName, privacy: .public)")
+        copySteps.register(.deleteImported(ids), named: ids.count == 1 ? "Add Photo" : "Add Photos", with: undoManager)
+        return ids.count
     }
 
     /// Registers the undo of an import that made these photos: undoing deletes them, which Photos

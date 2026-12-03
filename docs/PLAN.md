@@ -4219,7 +4219,7 @@ Interface
               grid), avant et après sur la même machine, Qaama ouvert à côté : égal au bruit près
               (ex. `grid-only/select-one` 24,9 contre 23,5 ms) ; `grid/toggle-sidebar` instable
               dans les deux passages (p95 1,3 et 1,5 s), sans conclusion possible.
-      - [ ] **Déposer des images d'une autre appli dans la photothèque Photos** (Michaël, le
+      - [x] **Déposer des images d'une autre appli dans la photothèque Photos** (Michaël, le
             3/12/2026 : « Il faudra peut-être faire la même chose pour importer des photos vers
             Apple Photos (vers un album (ou all photos) dans la barre latérale ou la grid (all
             photos ou album)) »). Sur la ligne Photos ou un album de la barre latérale, et sur la
@@ -4229,6 +4229,20 @@ Interface
             réimporter et annuler (`CameraImport`, `PhotosLibrarySource.registerImport`). Même
             `LibrarySource.add`, avec un album à la place d'un chemin, ou une méthode à part : à
             trancher.
+            - Fait le 3/12/2026 (« vas-y, fais-le maintenant »). Même `LibrarySource.add`, le chemin
+              ignoré par Photos, qui ajoute à ce qu'il montre : l'album de l'utilisateur affiché,
+              Favoris (les photos y deviennent favorites, `PhotoKitAssetChanges.create(isFavorite:)`),
+              sinon la photothèque. `DroppedPhotos` (testé sans PhotoKit) réunit un RAW et le JPEG
+              de même nom du même dossier en une photo et copie chaque fichier dans un dossier
+              temporaire : Photos prend ses fichiers (`shouldMoveFile`), les fichiers déposés
+              doivent rester. Création par l'import d'une carte, photo par photo ; annulation par
+              `deleteImported` (Photos demande). Pas de garde contre la réimportation, faute de
+              savoir qu'un fichier déposé a déjà été importé. Barre latérale : Photos et Favoris
+              (rôle `photosLibrary`, l'album plutôt que sa source, faite au premier dépôt et non
+              pendant la liste des lignes) prennent les images d'ailleurs, les albums aussi en plus
+              des photos de l'appli ; les grilles de Photos et des albums par la capacité `.adding`.
+              Recently Deleted, Map, Dates, Keywords et All Files ne la prennent pas. À vérifier à
+              l'écran (PhotoKit hors des tests).
       - [ ] **Étudier des collections virtuelles pour les photos des dossiers** (piste 2,
             Michaël : « intéressante à étudier pour la suite (avantage / défauts, etc.) »), à la
             façon des collections de Lightroom. Questions à trancher : stockage (fichier JSON
