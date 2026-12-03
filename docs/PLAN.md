@@ -3357,7 +3357,25 @@ Interface
       - Leçons : un style d'une page Astro ne s'applique pas à la racine d'un composant
         enfant (envelopper le composant dans un élément de la page) ; `pkill -f "astro
         preview"` ne trouve pas le processus, lancé comme `astro.mjs preview` : un aperçu
-        est resté ouvert toute une séance.
+        est resté ouvert toute une séance. Arrêter l'aperçu par son port :
+        `lsof -ti tcp:<port> | xargs kill`.
+- [x] Grille des détails du site (03/12/2026) : « In the details », quatre colonnes
+      (Getting around, Sorting a shoot, Editing, Sending out) de lignes courtes, chacune
+      avec une icône, un nom et une phrase ; données `details` de
+      `site/src/data/content.ts`, composant `Details.astro`, icônes Lucide (`lucide-static`,
+      licence ISC). Inspirée d'un exemple fourni par Michaël, qui veut mettre en avant « aussi
+      bien les grandes [fonctionnalités] que les petits détails qui font la différence ».
+      - La phrase est toujours visible sous le nom, pas dans une bulle au survol, qui
+        n'existe pas sur téléphone. La section déborde de la largeur du texte pour tenir
+        quatre colonnes, deux sous 1 100 px, une sous 640 px.
+      - Les raccourcis clavier, d'abord affichés en touches comme dans l'exemple, ont été
+        retirés. Michaël : « ça sert à rien d'afficher les raccourcis clavier je pense ».
+      - Ajustements et masques laissés de côté : Michaël veut d'abord revoir leur design.
+      - À suivre : les grands encarts avec captures (bibliothèques Photos et dossiers, import
+        d'une carte, carte de toutes les bibliothèques, export, non destructif et annulation),
+        qui remplaceront la grille « What it does today ».
+      - Leçon : Chrome headless ne descend pas sous 500 px de large environ, une capture à
+        390 px est tronquée ; capturer la page dans une `iframe` de 390 px.
 - [x] **Journal des modifications** (02/12/2026) : `CHANGELOG.md`, en anglais, jour par jour
       depuis le 29/10/2026, repris des commits et rangé par rubrique (Library, Editor, Export,
       Import, App, Fixes). La règle est dans `AGENTS.md` : on le met à jour avec ce

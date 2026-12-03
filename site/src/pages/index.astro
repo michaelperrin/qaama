@@ -5,6 +5,7 @@ import '@fontsource-variable/hanken-grotesk';
 import Base from '../layouts/Base.astro';
 import Logo from '../components/Logo.astro';
 import Comparison from '../components/Comparison.astro';
+import Details from '../components/Details.astro';
 import { intro, origin, areas, principle, foundations, questions } from '../data/content';
 ---
 
@@ -42,6 +43,12 @@ import { intro, origin, areas, principle, foundations, questions } from '../data
       <section class="band">
         <h2>{principle.title}</h2>
         <p>{principle.text}</p>
+      </section>
+
+      <section class="details-section" aria-labelledby="details-title">
+        <h2 id="details-title">In the details</h2>
+        <p class="intro">The small things you notice on the second day, and miss in other apps.</p>
+        <Details />
       </section>
 
       <section class="compare" aria-labelledby="compare-title">
@@ -216,6 +223,15 @@ import { intro, origin, areas, principle, foundations, questions } from '../data
     max-width: 36rem;
     margin: 1rem auto 0;
   }
+  /* Four columns need more room than the text: the section reaches past main's width. */
+  .details-section {
+    margin-inline: calc(50% - min(40rem, 50vw - 1.5rem));
+  }
+  .details-section .intro {
+    max-width: 34rem;
+    margin: 1.25rem auto 3rem;
+    text-align: center;
+  }
   .compare .intro {
     max-width: 34rem;
     margin: 1.25rem auto 2rem;
@@ -265,6 +281,9 @@ import { intro, origin, areas, principle, foundations, questions } from '../data
     }
     main > section {
       padding-top: 4.5rem;
+    }
+    .details-section {
+      margin-inline: 0;
     }
     main > .band {
       margin-top: 4.5rem;

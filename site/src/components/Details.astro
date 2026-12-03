@@ -1,0 +1,111 @@
+---
+// The small things, in columns of short rows: an icon, a name, and one sentence
+// always shown under the name (a tooltip would hide it on a phone). Colors come from
+// the page through --cmp-ink and --cmp-rule, as for the comparison.
+//
+// Icons: Lucide (lucide-static), ISC license, https://lucide.dev/license. Read as SVG text at
+// build time; only the ones named in content.ts end up in the page.
+import { details } from '../data/content';
+
+const files = import.meta.glob<string>('/node_modules/lucide-static/icons/*.svg', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+});
+
+function icon(name: string): string {
+  const svg = files[`/node_modules/lucide-static/icons/${name}.svg`];
+  if (!svg) throw new Error(`Unknown Lucide icon: ${name}`);
+  return svg
+    .replace(/<!--[\s\S]*?-->/, '')
+    .replace('<svg', '<svg aria-hidden="true" focusable="false"')
+    .replace('stroke-width="2"', 'stroke-width="1.6"');
+}
+---
+
+<div class="details">
+  {
+    details.map((column) => (
+      <section>
+        <h3>{column.name}</h3>
+        <ul>
+          {column.details.map((detail) => (
+            <li>
+              <span class="icon" set:html={icon(detail.icon)} />
+              <span class="name">{detail.name}</span>
+              <span class="text">{detail.text}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))
+  }
+</div>
+
+<style>
+  .details {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0 2.5rem;
+  }
+  h3 {
+    font-size: 0.875rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    line-height: 1.4;
+    color: var(--cmp-ink);
+    opacity: 0.62;
+    margin: 0 0 0.75rem;
+  }
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border-top: 1px solid var(--cmp-rule);
+  }
+  li {
+    display: grid;
+    grid-template-columns: 1.25rem minmax(0, 1fr);
+    column-gap: 0.75rem;
+    align-items: baseline;
+    padding: 0.8rem 0 0.85rem;
+    border-bottom: 1px solid var(--cmp-rule);
+  }
+  .icon {
+    grid-row: 1;
+    align-self: center;
+    display: flex;
+    color: var(--cmp-ink);
+    opacity: 0.7;
+  }
+  .icon :global(svg) {
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+  .name {
+    font-size: 1rem;
+    font-weight: 500;
+    line-height: 1.35;
+    color: var(--night, var(--cmp-ink));
+  }
+  .text {
+    grid-column: 2 / -1;
+    margin-top: 0.15rem;
+    font-size: 0.875rem;
+    line-height: 1.45;
+    color: var(--cmp-ink);
+    opacity: 0.68;
+  }
+
+  @media (max-width: 1100px) {
+    .details {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 2.75rem 2.5rem;
+    }
+  }
+  @media (max-width: 640px) {
+    .details {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

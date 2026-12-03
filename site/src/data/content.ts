@@ -108,6 +108,200 @@ export const questions: Question[] = [
   },
 ];
 
+/**
+ * One of the small things that make the app pleasant: a name of a few words, one short sentence
+ * and a Lucide icon, named as its file in lucide-static/icons.
+ */
+export interface Detail {
+  name: string;
+  text: string;
+  icon: string;
+}
+
+export interface DetailColumn {
+  name: string;
+  details: Detail[];
+}
+
+/** The grid of details. Adjustments and masks wait for their new design. */
+export const details: DetailColumn[] = [
+  {
+    name: 'Getting around',
+    details: [
+      {
+        name: 'Back and Forward',
+        text: 'Retrace the albums and folders you went through, each where you left it.',
+        icon: 'arrow-left-right',
+      },
+      {
+        name: 'Go to a month',
+        text: 'Every year and month at a glance; a click and the grid is there.',
+        icon: 'calendar-days',
+      },
+      {
+        name: 'Opens where you left it',
+        text: 'The same album, the same photos on screen, the same folders open.',
+        icon: 'history',
+      },
+      {
+        name: 'Newest at the top or bottom',
+        text: 'As you like it, for every library at once.',
+        icon: 'arrow-down-up',
+      },
+      {
+        name: 'Saved filters',
+        text: 'Five stars from the last 30 days, one click away in the sidebar.',
+        icon: 'funnel',
+      },
+      {
+        name: 'Pinch the grid',
+        text: 'The photo under your fingers stays under them.',
+        icon: 'zoom-in',
+      },
+      {
+        name: 'Light, dark or system',
+        text: 'Menus, panels and maps follow.',
+        icon: 'sun-moon',
+      },
+    ],
+  },
+  {
+    name: 'Sorting a shoot',
+    details: [
+      {
+        name: 'Stars and flags',
+        text: 'Rate and pick from the keyboard, in the grid or the editor.',
+        icon: 'star',
+      },
+      {
+        name: 'Find the album',
+        text: 'Type “2024 japan”, press Return: the photos are in.',
+        icon: 'text-search',
+      },
+      {
+        name: 'Same album again',
+        text: 'Add to the album you used last, without looking for it.',
+        icon: 'image-plus',
+      },
+      {
+        name: 'Filter albums',
+        text: 'Hundreds of albums cut down as you type, each in its folders.',
+        icon: 'list-filter',
+      },
+      {
+        name: 'Albums of a photo',
+        text: 'Listed in the Info panel: open one, or take the photo out.',
+        icon: 'layers',
+      },
+      {
+        name: 'Copy a place',
+        text: 'Paste it on a hundred photos, or paste a Maps link.',
+        icon: 'map-pin',
+      },
+      {
+        name: 'Fix the clock',
+        text: 'Shift a whole shoot by the hours the camera was off.',
+        icon: 'clock-alert',
+      },
+      {
+        name: 'New photos only',
+        text: 'What a card already gave you shows checked and stays put.',
+        icon: 'square-check-big',
+      },
+    ],
+  },
+  {
+    name: 'Editing',
+    details: [
+      {
+        name: 'Previous and next',
+        text: 'The next RAW is decoded ahead, so stepping is instant.',
+        icon: 'step-forward',
+      },
+      {
+        name: 'Copy and paste the edit',
+        text: 'From the grid, to a whole selection, without opening a photo.',
+        icon: 'copy',
+      },
+      {
+        name: 'Clipped blacks and whites',
+        text: 'Tinted blue and red on the photo while you edit.',
+        icon: 'contrast',
+      },
+      {
+        name: 'Hold for the original',
+        text: 'Let go and your edit is back.',
+        icon: 'columns-2',
+      },
+      {
+        name: 'Your own crop ratios',
+        text: '7:5, 2.39:1 or “A4”, in the menu for every photo.',
+        icon: 'crop',
+      },
+      {
+        name: 'Turn a selection',
+        text: 'Rotate or flip many photos from the grid at once.',
+        icon: 'rotate-ccw',
+      },
+      {
+        name: 'No Save button',
+        text: 'Every change keeps itself; Undo takes it back.',
+        icon: 'cloud-check',
+      },
+      {
+        name: 'Undo says what',
+        text: 'Undo Exposure, Undo Paste Location: never a guess.',
+        icon: 'undo-2',
+      },
+    ],
+  },
+  {
+    name: 'Sending out',
+    details: [
+      {
+        name: 'Export presets',
+        text: 'Format, size, frame and names, kept under one name.',
+        icon: 'sliders-horizontal',
+      },
+      {
+        name: 'Frame',
+        text: 'An even border, or one that makes the photo 4:5.',
+        icon: 'frame',
+      },
+      {
+        name: 'Watermark',
+        text: 'Your text or your logo, in a corner or tiled.',
+        icon: 'stamp',
+      },
+      {
+        name: 'Your copyright',
+        text: 'Written into every photo you export, drag or share.',
+        icon: 'copyright',
+      },
+      {
+        name: 'JPEG, HEIC, AVIF, PNG',
+        text: 'At the size you need, enlargements flagged.',
+        icon: 'file-image',
+      },
+      {
+        name: 'Numbered names',
+        text: 'A prefix and a sequence, in the grid’s order.',
+        icon: 'list-ordered',
+      },
+      {
+        name: 'Drag it out',
+        text: 'Drop a photo in a mail: it arrives with its edit.',
+        icon: 'hand-grab',
+      },
+      {
+        name: 'Leave the place behind',
+        text: 'Remove the location, or every metadata, on the way out.',
+        icon: 'map-pin-off',
+      },
+    ],
+  },
+];
+
 /** true: has it. false: doesn't. A string: has it in part, said in a few words. */
 export type Cell = boolean | string;
 
