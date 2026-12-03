@@ -12,12 +12,20 @@ public final nonisolated class CatalogStore: Sendable {
     let writer: any DatabaseWriter
     private let logger = Logger(subsystem: "fr.michaelperrin.qaama", category: "CatalogStore")
 
-    /// Opens (or creates) the catalog at `url`, applying pending migrations.
+    /// Opens (or creates) the catalog at `url`, applying pending migrations. Throws
+    /// `CatalogStoreError.newerSchema`, leaving the file as it is, when a newer build of the app
+    /// migrated it further than this one knows.
     public init(url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         var configuration = Configuration()
         configuration.foreignKeysEnabled = true
         writer = try DatabasePool(path: url.path(percentEncoded: false), configuration: configuration)
+        // Before migrating: in development builds, a migration this build doesn't know counts as
+        // a changed schema and erases the whole file (`CatalogSchema`), which a build of another
+        // branch then finds empty. Seen when two worktrees ran one after the other.
+        if try writer.read({ try CatalogSchema.migrator.hasBeenSuperseded($0) }) {
+            throw CatalogStoreError.newerSchema
+        }
         try CatalogSchema.migrator.migrate(writer)
     }
 
@@ -48,6 +56,16 @@ public final nonisolated class CatalogStore: Sendable {
 
     public func save(_ folder: CatalogFolder) async throws {
         try await writer.write { db in try folder.save(db) }
+    }
+
+    /// Puts back the row of a folder the catalog no longer has (it was erased, or rebuilt), so its
+    /// items can be listed again; a row already there is left as it is, its last scan included.
+    public func ensure(_ folder: CatalogFolder) async throws {
+        try await writer.write { db in
+            if try !CatalogFolder.exists(db, key: folder.id) {
+                try folder.insert(db)
+            }
+        }
     }
 
     /// Removes the folder and, through the schema, every item in it.
@@ -241,6 +259,28 @@ public final nonisolated class CatalogStore: Sendable {
                 marked.append(item.id)
             }
             return marked
+        }
+    }
+
+    /// Writes where the items of a folder now are, from their old relative path to their new one,
+    /// without waiting for a scan to find out: Qaama just moved their files. The item keeps its
+    /// identifier and everything else; a row left at the new path (a file once there, now missing)
+    /// gives way, as only one item can stand at a path.
+    public func relocate(inFolder folderID: UUID, paths: [String: String]) async throws {
+        guard !paths.isEmpty else { return }
+        try await writer.write { db in
+            for (old, new) in paths where old != new {
+                let found = try CatalogItem
+                    .filter(CatalogItem.Col.folderID == folderID && CatalogItem.Col.relativePath == old)
+                    .fetchOne(db)
+                guard var item = found else { continue }
+                try CatalogItem
+                    .filter(CatalogItem.Col.folderID == folderID && CatalogItem.Col.relativePath == new && CatalogItem.Col.id != item.id)
+                    .deleteAll(db)
+                item.relativePath = new
+                item.fileName = (new as NSString).lastPathComponent
+                try item.update(db, columns: CatalogItem.pathColumns)
+            }
         }
     }
 
@@ -490,6 +530,19 @@ public final nonisolated class CatalogStore: Sendable {
                 }
             }
             continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+}
+
+/// Why the catalog couldn't be opened.
+public nonisolated enum CatalogStoreError: Error, LocalizedError, Sendable {
+    /// The file was migrated by a newer build of Qaama than this one.
+    case newerSchema
+
+    public var errorDescription: String? {
+        switch self {
+        case .newerSchema:
+            "The catalog was updated by a newer version of Qaama. This version leaves it as it is and works without it until you open the newer one again: folders are listed again from their files, and nothing in them is lost."
         }
     }
 }

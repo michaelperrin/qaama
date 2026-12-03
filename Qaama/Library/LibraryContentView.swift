@@ -45,6 +45,9 @@ struct LibraryContentView: View {
     @State private var albumSearch: AlbumSearchRequest?
     /// The photos to delete once the user has confirmed, in libraries that need it asked.
     @State private var deletion: DeletionRequest?
+    /// The photos to move into a new folder once it is named, and the name typed.
+    @State private var newFolder: NewFolderRequest?
+    @State private var newFolderName = ""
     /// The month at the top of the grid and the jumps asked from the toolbar's month button.
     @State private var navigator = TimelineNavigator()
     /// Grid or map, for every library that has a map.
@@ -86,6 +89,7 @@ struct LibraryContentView: View {
             .focusedSceneValue(\.hasInspector, true)
             .modifier(SelectionCommands(selection: $selection, commands: commands))
             .deletionConfirmation($deletion, onConfirm: delete)
+            .newFolderDialog($newFolder, name: $newFolderName, onCreate: makeFolder)
             .focusedSceneValue(\.libraryDisplayAction, displayAction)
             .albumDialogs($albumDialog, editor: albums?.editor, error: $decisionError)
             .alert("Couldn't Update the Photos", isPresented: Binding(get: { decisionError != nil }, set: {
@@ -194,7 +198,7 @@ struct LibraryContentView: View {
                     SettledWidth(trailingColumnWidth: EditorInspector.width) {
                         AssetGridView(source: source, selection: $selection, onOpen: openEditor,
                                       onAdjustDate: adjustDate, onLocation: runLocation, albums: albumsAction, onDuplicate: duplicate,
-                                      onDelete: askToDelete, onRestore: restore,
+                                      onNewFolder: askNewFolder, onDelete: askToDelete, onRestore: restore,
                                       navigator: navigator, place: gridPlace, openings: gridOpenings, landing: photoLanding)
                             .safeAreaInset(edge: .top, spacing: 0) {
                                 GridNotice(source: source, notice: notice, deleteAll: deleteAllAction)
@@ -638,7 +642,7 @@ struct LibraryContentView: View {
     /// do none of them.
     private func filingAction(_ selected: Set<LibraryAsset.ID>) -> PhotoFilingAction? {
         let capabilities = source.capabilities
-        guard !capabilities.isDisjoint(with: [.duplication, .deletion, .restoration]) else { return nil }
+        guard !capabilities.isDisjoint(with: [.duplication, .deletion, .restoration, .moving]) else { return nil }
         let count: Int
         let targets: () -> [LibraryAsset.ID]
         if let editorSession {
@@ -652,7 +656,30 @@ struct LibraryContentView: View {
         return PhotoFilingAction(count: count,
                                  duplicate: capabilities.contains(.duplication) ? { duplicate(targets()) } : nil,
                                  delete: capabilities.contains(.deletion) ? { askToDelete(targets()) } : nil,
-                                 restore: capabilities.contains(.restoration) ? { restore(targets()) } : nil)
+                                 restore: capabilities.contains(.restoration) ? { restore(targets()) } : nil,
+                                 // The grid's alone: the photo open in the editor stays in its folder.
+                                 newFolder: capabilities.contains(.moving) && editorSession == nil ? { askNewFolder(targets()) } : nil)
+    }
+
+    /// New Folder with Selection: asks the name of the folder to make in the one the grid shows.
+    private func askNewFolder(_ assetIDs: [LibraryAsset.ID]) {
+        guard !assetIDs.isEmpty, source.capabilities.contains(.moving) else { return }
+        let path = source.query.folderPath ?? ""
+        newFolderName = ""
+        newFolder = NewFolderRequest(assetIDs: assetIDs, parentPath: path,
+                                     parentName: path.isEmpty ? source.displayName : (path as NSString).lastPathComponent)
+    }
+
+    /// Makes the folder and moves the photos into it, as one undoable step. They stay in the grid,
+    /// which lists the folders inside the one it shows.
+    private func makeFolder(_ request: NewFolderRequest, named name: String) {
+        Task {
+            do {
+                try await source.moveToNewFolder(request.assetIDs, named: name, in: request.parentPath, undoManager: undoManager)
+            } catch {
+                decisionError = error.localizedDescription
+            }
+        }
     }
 
     /// Puts deleted photos back in the library, as one undoable step.

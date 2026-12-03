@@ -1,4 +1,5 @@
 import LibraryKit
+import OSLog
 import SwiftUI
 
 /// Lists the map of every photo, the years and months they were taken in (Dates) and the keywords
@@ -9,7 +10,8 @@ import SwiftUI
 ///
 /// Albums are managed from here: the context menus create albums and folders and delete albums,
 /// photos dragged from the grid onto an album are added to it, and albums and folders are dragged
-/// up or down, into a folder or out of it.
+/// up or down, into a folder or out of it. Photos of a folder dragged onto another folder of the
+/// same library, or one of its subfolders, move there.
 struct SidebarView: View {
     let catalog: LibraryCatalog
     @Binding var selection: LibrarySelection?
@@ -23,6 +25,7 @@ struct SidebarView: View {
     @State private var albumDialog: AlbumDialog?
     @State private var albumError: String?
     @State private var keywordError: String?
+    @State private var moveError: String?
     /// The import being named, and what is typed for it.
     @State private var renamedImport: ImportRecord?
     @State private var importName = ""
@@ -43,6 +46,7 @@ struct SidebarView: View {
     /// `showSelection(once:)`).
     @State private var listSelection: LibrarySelection?
     @Environment(\.undoManager) private var undoManager
+    private static let logger = Logger(subsystem: "fr.michaelperrin.qaama", category: "SidebarView")
 
     var body: some View {
         let filteredAlbums = PhotosAlbumSearch.tree(catalog.photosAlbums.tree, filteredBy: albumFilter)
@@ -114,6 +118,15 @@ struct SidebarView: View {
             Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text("Leave the name empty to list the import under its date.")
+        }
+        .alert("Couldn't Move the Photos", isPresented: Binding(get: { moveError != nil }, set: {
+            if !$0 {
+                moveError = nil
+            }
+        })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(moveError ?? "")
         }
         .alert("Couldn't Move the Keyword", isPresented: Binding(get: { keywordError != nil }, set: {
             if !$0 {
@@ -361,7 +374,8 @@ struct SidebarView: View {
     }
 
     /// The row's label. An album's takes the photos dragged from the grid, over the whole row; a
-    /// folder's and the Albums row take the albums and folders dragged onto them.
+    /// folder's and the Albums row take the albums and folders dragged onto them. A folder on disk
+    /// takes the photos of its library, which move there.
     @ViewBuilder
     private func label(_ item: SidebarItem) -> some View {
         switch item.role {
@@ -397,6 +411,14 @@ struct SidebarView: View {
                 .dropDestination(for: KeywordDrag.self) { drags, _ in
                     drags.first.map { moveKeyword($0.name, under: nil) } ?? false
                 } isTargeted: { targeted(item, $0) }
+        case let .folder(folder, path):
+            dropTarget(item)
+                .onDrop(of: [.qaamaPhotos], delegate: InAppPhotoDrop(target: "folder \(folder.displayName)/\(path)", operation: .move, isTargeted: { isTargeted in
+                    targeted(item, isTargeted)
+                    springLoad(item, isTargeted)
+                }) { ids in
+                    move(ids, into: path, of: folder)
+                })
         case .plain:
             Label(item.title, systemImage: item.symbol)
         }
@@ -431,7 +453,7 @@ struct SidebarView: View {
             Button("New Folder…") { albumDialog = .newFolder(parentID: id) }
         case let .album(album):
             Button("Delete Album…", role: .destructive) { albumDialog = .delete(album) }
-        case .plain, .keyword, .keywordsRoot:
+        case .plain, .keyword, .keywordsRoot, .folder:
             EmptyView()
         }
     }
@@ -457,13 +479,13 @@ struct SidebarView: View {
         }
         drops.springLoading?.task.cancel()
         drops.springLoading = nil
-        // Filtered, the folders found show open already, and their rows aren't the ones kept open.
-        let isKeyword = if case .keyword = item.role {
-            true
-        } else {
-            false
+        // Filtered, the folders of albums found show open already, and their rows aren't the ones kept
+        // open; the filter leaves keywords and folders on disk alone.
+        let isFiltered = switch item.role {
+        case .albumFolder: !albumFilter.isEmpty
+        default: false
         }
-        guard albumFilter.isEmpty || isKeyword, item.children != nil, !expanded.contains(item.id), let delay = SpringLoading.delay else { return }
+        guard !isFiltered, item.children != nil, !expanded.contains(item.id), let delay = SpringLoading.delay else { return }
         let task = Task {
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled else { return }
@@ -504,6 +526,23 @@ struct SidebarView: View {
                 try await organizer.move(keyword, under: parent, undoManager: undoManager)
             } catch {
                 keywordError = error.localizedDescription
+            }
+        }
+        return true
+    }
+
+    /// Moves photos dropped on a folder on disk into it, or into its subfolder at `path`. Photos of
+    /// another library aren't moved, nor those already there: the folder looks them up itself.
+    private func move(_ assetIDs: [LibraryAsset.ID], into path: String, of folder: FolderLibrarySource) -> Bool {
+        guard !assetIDs.isEmpty else { return false }
+        Task {
+            do {
+                let moved = try await folder.move(assetIDs, toFolder: path, undoManager: undoManager)
+                if moved == 0 {
+                    Self.logger.notice("Nothing moved to \(folder.displayName, privacy: .public)/\(path, privacy: .public): the photos are already there, or of another library")
+                }
+            } catch {
+                moveError = error.localizedDescription
             }
         }
         return true
@@ -585,8 +624,8 @@ struct SidebarView: View {
     private var folderItems: [SidebarItem] {
         catalog.folders.map { folder in
             SidebarItem(id: folder.id.uuidString, title: folder.displayName, symbol: "folder", selection: .folder(folder.id),
-                        help: folder.folderURL.path(percentEncoded: false), folder: folder,
-                        children: folder.subfolders.isEmpty ? nil : folder.subfolders.map { SidebarItem(folderID: folder.id, node: $0) })
+                        help: folder.folderURL.path(percentEncoded: false), folder: folder, role: .folder(folder, path: ""),
+                        children: folder.subfolders.isEmpty ? nil : folder.subfolders.map { SidebarItem(folder: folder, node: $0) })
         }
     }
 
@@ -801,13 +840,16 @@ private struct SidebarItem: Identifiable {
         /// which takes a keyword back to the top.
         case keyword(String)
         case keywordsRoot
+        /// A folder on disk, or one of its subfolders at `path` ("" for the folder itself), which
+        /// takes the photos of the folder dragged onto it.
+        case folder(FolderLibrarySource, path: String)
 
         /// The album or folder the row stands for, which can be dragged elsewhere among the albums.
         var movableID: String? {
             switch self {
             case let .album(album): album.id
             case let .albumFolder(id): id
-            case .albumsRoot, .plain, .keyword, .keywordsRoot: nil
+            case .albumsRoot, .plain, .keyword, .keywordsRoot, .folder: nil
             }
         }
 
@@ -817,7 +859,7 @@ private struct SidebarItem: Identifiable {
             switch self {
             case .albumsRoot: .some(nil)
             case let .albumFolder(id): .some(id)
-            case .album, .plain, .keyword, .keywordsRoot: nil
+            case .album, .plain, .keyword, .keywordsRoot, .folder: nil
             }
         }
     }
@@ -920,9 +962,10 @@ private struct SidebarItem: Identifiable {
         }
     }
 
-    init(folderID: FolderLibrarySource.ID, node: FolderNode) {
-        self.init(id: "\(folderID)/\(node.path)", title: node.name, symbol: "folder", selection: .subfolder(folderID, node.path),
-                  children: node.children.isEmpty ? nil : node.children.map { SidebarItem(folderID: folderID, node: $0) })
+    init(folder: FolderLibrarySource, node: FolderNode) {
+        self.init(id: "\(folder.id)/\(node.path)", title: node.name, symbol: "folder", selection: .subfolder(folder.id, node.path),
+                  role: .folder(folder, path: node.path),
+                  children: node.children.isEmpty ? nil : node.children.map { SidebarItem(folder: folder, node: $0) })
     }
 }
 

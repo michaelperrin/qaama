@@ -395,6 +395,18 @@ can feed a website one day. Dates are when the feature landed.
   - In the Apple Photos library, the copy is a new photo made from the original files (downloaded
     from iCloud if needed), with the date, place, favorite, rating and keywords, added to the
     album being shown. Undo deletes it, which Photos asks to confirm.
+- New Folder with Selection (2026-12-03): Image › New Folder with Selection… (⌃⌘N, as in the
+  Finder) and the thumbnails' context menu, in a folder's grid: asks a name, makes the folder in
+  the one shown and moves the photos into it. They stay in the grid, which shows the folders inside
+  the one it lists, and the new folder shows in the sidebar. Undo moves them back and removes the
+  folder when nothing else was put in it.
+- Move photos to another folder (2026-12-03) by dragging them from the grid onto a folder of the
+  same library in the sidebar, or onto one of its subfolders; a closed folder held over opens after
+  a moment, as in the Finder. Undoable.
+  - Each image goes with its sidecar, and is the same photo there: rating, flag, keywords, edit and
+    preview follow it. A RAW + JPEG pair moves together, whichever half was chosen.
+  - Nothing is overwritten: a photo whose name is taken in the folder stays where it is, and the
+    others move.
 
 ### Data
 - Non-destructive: originals are never modified. Edits live in Photos adjustment data or in a

@@ -193,6 +193,9 @@ nonisolated extension CatalogItem: FetchableRecord, PersistableRecord {
         CodingKeys.relativePath, .fileName, .foldedName, .fileType, .fileSize, .contentModified, .fileIdentifier, .isRAW, .pairedItemID,
     ].map(\.stringValue)
 
+    /// Where the file is, which a move made in Qaama changes (`CatalogStore.relocate(inFolder:paths:)`).
+    static let pathColumns: [String] = [CodingKeys.relativePath, .fileName, .foldedName].map(\.stringValue)
+
     /// What the metadata phase reads in the file (`MetadataIndexer`).
     static let headerColumns: [String] = [
         CodingKeys.pixelWidth, .pixelHeight, .orientation, .captureDate, .cameraMake, .cameraModel, .lens, .iso, .exposureTime,

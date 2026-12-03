@@ -89,6 +89,16 @@ struct MainWindowView: View {
         .fileImporter(isPresented: $isPickingFolder, allowedContentTypes: [.folder]) { result in
             Task { await addFolder(result) }
         }
+        // Told once, in the first window: the catalog on disk was left as it is.
+        .alert("Catalog Not Opened", isPresented: Binding(get: { catalog.storeProblem != nil }, set: {
+            if !$0 {
+                catalog.storeProblem = nil
+            }
+        })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(catalog.storeProblem ?? "")
+        }
         .alert("Couldn't Add Folder", isPresented: Binding(get: { folderError != nil }, set: {
             if !$0 {
                 folderError = nil

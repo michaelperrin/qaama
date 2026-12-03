@@ -4019,13 +4019,120 @@ Interface
       tous dossiers confondus) ou un filtre enregistré, limité à une bibliothèque ; rien pour
       déplacer des photos ou créer un sous-dossier depuis l'appli.
       Michaël retient trois fonctions (« 2 fonctions qui peuvent être utiles ») :
-      - [ ] **New Folder with Selection** (la piste 1 proposée) : crée un sous-dossier dans le
-            dossier affiché et y déplace les photos choisies avec leur sidecar et la paire
-            RAW + JPEG, comme la suppression déplace déjà image et sidecar ; annulable par
-            `UndoableSteps` (le retour remet chaque fichier à sa place). Prolongement proposé :
-            déplacer des photos en les glissant sur un dossier de la barre latérale, comme sur un
-            album. À vérifier : identité dans le catalogue et clé de `PreviewCache` après un
-            déplacement (l'identifiant est dans le sidecar, il devrait suivre).
+      - [x] **New Folder with Selection** (la piste 1 proposée) et **déplacement des photos** par
+            glisser-déposer sur un dossier de la barre latérale, faits le 3/12/2026 à la demande
+            de Michaël (« on peut commencer par New Folder with Selection + déplacement des
+            photos »).
+            - `LibrarySource.move(_:toFolder:)` et `moveToNewFolder(_:named:in:)`, capacité
+              `.moving` (dossiers seulement). Une étape `FileStep.move` d'`UndoableSteps`, comme
+              la suppression et la copie : l'annulation remet chaque fichier à sa place et retire
+              le dossier créé s'il ne contient plus rien (`.DS_Store` mis à part) ; le rétablir le
+              recrée. Image › New Folder with Selection… (⌃⌘N, comme le Finder) et menu
+              contextuel des vignettes, dans la grille d'un dossier ; pas depuis l'éditeur, dont
+              la photo ouverte reste dans son dossier. Le dossier est créé dans celui que la grille
+              montre (`query.folderPath`), et les photos y restent visibles, la grille d'un dossier
+              listant ses sous-dossiers.
+            - Image, sidecar et paire RAW + JPEG bougent ensemble, quelle que soit la moitié
+              choisie (contrairement à la suppression, qui suit ce que la grille montre) : une
+              paire séparée en deux dossiers ne serait plus une paire. Une photo bouge entière ou
+              pas du tout, et rien n'est écrasé : un nom pris laisse la photo en place, les autres
+              bougent, l'erreur n'est montrée que si rien n'a pu bouger.
+            - Identité vérifiée par les tests : même identifiant, mêmes décisions, toujours en
+              paire après un nouveau scan (le sidecar porte l'identifiant). Le catalogue est mis à
+              jour sur-le-champ (`CatalogStore.relocate`, colonnes de chemin seulement), sans
+              attendre le scan ; la clé de `PreviewCache` (identifiant, date de l'original,
+              recette) ne change pas.
+            - Les photos sont retrouvées dans le catalogue, pas dans le listage : le glisser part
+              aussi de Keywords, Dates ou d'un filtre enregistré. Des photos d'une autre bibliothèque
+              (Photos, un autre dossier racine) déposées sur un dossier ne bougent pas, sans
+              message. Déplacer d'un dossier racine à un autre est laissé de côté : deux catalogues
+              de dossier, deux accès sécurisés, et l'identité à faire suivre de l'un à l'autre.
+            - Vérifié : 4 tests (`FolderPhotoFilingTests`), suite LibraryKit verte, appli
+              construite. À vérifier à l'écran : le dialogue de nom, le dépôt et l'ouverture d'un
+              dossier fermé survolé dans la barre latérale.
+            - Incident en essayant cette branche : le dossier « Jonna » de Michaël a disparu de la
+              barre latérale (« Bizarrement je ne vois plus mon dossier "Jonna" que j'avais
+              ajouté »). Cause : la build de `main` (migration v13 non commitée d'une autre
+              session) puis celle du worktree (v12) partagent le même `catalog.sqlite` ; en Debug,
+              `eraseDatabaseOnSchemaChange` a pris la migration inconnue pour un schéma changé et
+              tout effacé, dossiers ajoutés compris (rien de perdu dans les sidecars ; index Photos
+              reconstruit en 43 s). Corrigé à sa demande (« fais les corrections 1 et 2 ») :
+              1. La liste des dossiers ajoutés sort du catalogue : `FolderList`, `Folders.json`
+                 d'Application Support, donnée de l'utilisateur comme les filtres enregistrés.
+                 `LibraryCatalog.load()` en remet la ligne `folder` dans un catalogue qui l'a
+                 perdue (`CatalogStore.ensure`), et les photos reviennent du dossier et des
+                 sidecars sous leurs identifiants. Sans liste encore, elle est prise une fois dans
+                 le catalogue.
+              2. Un catalogue migré plus loin par une autre build n'est plus ouvert ni effacé
+                 (`CatalogStoreError.newerSchema`, vérifié avant toute migration, en Debug comme en
+                 Release) : l'appli tourne sur un catalogue en mémoire et le dit une fois
+                 (« Catalog Not Opened »).
+              Vérifié : 3 tests (`FolderListTests`), suite LibraryKit verte (399), appli construite.
+            - Bug vu par Michaël au premier essai : « J'ai glissé déposé dans un autre dossier une
+              photo. La 1ère fois : ça n'a rien fait. La 2ème fois : l'appli est en Not
+              responding ». Échantillon (`sample`) : `dropDestination(for: PhotoDrag.self)` demande
+              les éléments du dépôt, AppKit résout aussi le fichier promis par le glisser
+              (`NSItemProvider.loadURLSynchronously`), qui s'écrit sur l'acteur principal, lequel
+              attend le dépôt. Même chemin que le dépôt sur un album, donc sans doute là depuis le
+              partage (30/11). Correctif : le glisser retient ses identifiants au départ
+              (`InAppPhotoDrag`, grille et éditeur) et la barre latérale prend les photos par un
+              `DropDelegate` (`InAppPhotoDrop`) qui ne regarde que les types annoncés, sans rien
+              lire du presse-papiers ; albums et dossiers. Leçon, à côté de celle du 30/11 : un
+              dépôt dans l'appli ne doit jamais lire les éléments d'un glisser parti de l'appli.
+              (La première fois, rien : sans doute un dépôt sur Jonna même, qui n'a pas de sous-dossier et où la photo était déjà ; à confirmer.)
+            - Michaël : « c'est normal que l'encadré du dossier vers lequel on déplace soit petit ? (peu
+              de padding) ». L'encadré épousait le libellé (coins de 5 points), loin de la forme de
+              la sélection. Option retenue (« fais la 1 ») : `listRowBackground`
+              (`DropTargetHighlight`), qui couvre toute la ligne, indentation comprise ; à 10 points
+              de chaque bord et coins de 8, il a la largeur et la hauteur de la sélection (sonde
+              hors écran, macOS 27.2). Vaut pour toutes les lignes qui prennent un dépôt : albums,
+              dossiers d'albums, mots-clés, dossiers sur disque. Écartée : la surbrillance de dépôt
+              d'AppKit, non exposée par SwiftUI pour un dépôt sur une ligne.
+            - Michaël : « si je déplace vers un dossier en relachant vite le bouton de souris plutôt
+              que d'attendre un peu sur le dossier de destination, rien ne se passe » (déjà avant
+              l'encadré). Journal de chaque étape du dépôt (`InAppPhotoDrop`) : les dépôts ratés
+              n'arrivent jamais (`performDrop` pas appelé). Cause : la ligne survolée était un
+              `@State` de la barre latérale ; l'écrire à l'entrée reconstruisait toutes les lignes,
+              donc la cible du dépôt sous le pointeur, et un relâcher pendant ce temps tombait à
+              vide. (SwiftUI dit « exited » puis « entered » sur la même ligne toutes les 8 ms
+              pendant le survol, avant comme après le correctif : c'est sa façon de faire dans une
+              `List`, pas la cause.) Vérifié par Michaël : « ça a marché à tous les coups ».
+              Correctif : la ligne
+              survolée et l'attente avant ouverture vivent dans un objet observé
+              (`SidebarDropState`) que le corps de la barre latérale ne lit pas ; seul le fond de
+              ligne (`DropTargetHighlight`) le lit. Leçon : rien de ce qui change pendant un glisser
+              ne doit être lu par la vue qui porte les cibles de dépôt.
+            - Michaël : « Au survol des dossiers pendant le glisser déposé, parfois la surbrillance
+              est claire parfois un peu plus sombre ». Sonde (glisser simulé par un `NSDraggingInfo`
+              factice sur la `NSOutlineView`) : AppKit dessine sa propre surbrillance de dépôt, de
+              la forme de la sélection, à la couleur d'accent, sur une ligne simple comme sur une
+              ligne parente, et sans rien de notre part. Elle manque, selon toute vraisemblance,
+              près des bords d'une ligne, où AppKit vise l'entre-deux-lignes alors que SwiftUI donne
+              le dépôt à la ligne : seule notre teinte (accent à 30 %, plus sombre) restait.
+              Correctif : notre teinte prend la couleur d'accent pleine, celle d'AppKit ; reste une
+              nuance possible, le texte qu'AppKit passe en blanc et pas nous. Michaël : « c'est
+              bon, la couleur est la même maintenant ».
+            - Michaël : « je ferme l'appli, je la rouvre, je tombe sur le dossier Jonna / 2021 / 04
+              […] Je clique sur Jonna / 2021 / 11 -> j'ai une double sélection dans la sidebar ».
+              Deux essais A/B (sans `listRowBackground`, puis lignes de dossiers sans cible de
+              dépôt) : toujours là, donc pas de cette branche (sans doute aussi sur main, déjà vu
+              sur sa première capture). Journal de la `NSOutlineView` : 18 `NSTableRowView` pour 17
+              lignes, l'orpheline posée sur « 04 », `isSelected`, que la liste ne suit plus ; pour
+              AppKit seule la ligne cliquée est sélectionnée. Elle naît au lancement : la sélection
+              rétablie est donnée à la `List` pendant que les lignes au-dessus s'insèrent (8, 11, 17
+              lignes : sous-dossiers listés après le scan). Bug de SwiftUI ; Michaël : « ça pourrait
+              être un bug de MacOS ?? ». Options proposées : retarder la sélection de la liste
+              (retenue : « très bonne idée. A garder en mémoire pour potentielle correction future
+              avec les mises à jour du système »), retirer les vues orphelines par AppKit, ou ne
+              rien faire et le signaler à Apple. Correctif : la `List` reçoit `listSelection` ; un
+              clic la change à l'instant, une sélection venue d'ailleurs ne lui est donnée que
+              100 ms après que sa ligne est listée, dossiers au-dessus ouverts
+              (`showSelection(once:)`, `SidebarItem.isInOutline` : Map, filtres enregistrés,
+              appareils et imports, hors des arborescences, tout de suite). La grille montre le bon
+              dossier dès l'ouverture, seule la barre latérale attend. Vérifié par Michaël (« plus
+              de double sélection !! ») et par le journal : 17 vues pour 17 lignes.
+              **À revérifier à chaque mise à jour de macOS** : retirer le délai, rouvrir sur un
+              sous-dossier, cliquer sur un autre ; si le bug a disparu, retirer `listSelection`.
       - [ ] **« All Files » en première entrée de la section Folders** : toutes les photos de
             tous les dossiers dans une grille. Ce n'est pas la mosaïque de tout abandonnée le
             13/11/2026 (voir « All Photos » réduite à la carte) : ses deux raisons ne valent pas

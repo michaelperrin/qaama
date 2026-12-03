@@ -39,6 +39,17 @@ nonisolated struct TrashedFile: Hashable, Sendable {
     var trashed: URL
 }
 
+/// A file moved, or to move, inside a library folder.
+nonisolated struct FileMove: Hashable, Sendable {
+    var from: URL
+    var to: URL
+
+    /// The same move the other way, what undoes it.
+    var reversed: FileMove {
+        FileMove(from: to, to: from)
+    }
+}
+
 /// The files of the photos of a folder, handled as photos are: an image goes with its sidecar, and
 /// a copy of a photo is a new photo with the same decisions. Every call blocks: run them off the
 /// main actor.
@@ -151,6 +162,72 @@ nonisolated enum PhotoFiles {
             }
             number += 1
         }
+    }
+
+    /// What moving photos did: the images of each photo that moved, from where to where, sidecars
+    /// left out, and the first failure. One photo failing doesn't stop the others.
+    struct MoveOutcome: Sendable {
+        var moved: [[FileMove]] = []
+        var firstError: (any Error)?
+    }
+
+    /// Moves photos, each image with its sidecar, after making `directory` when one is given. A photo
+    /// is one image, or the images of a pair: it moves whole or not at all. Nothing is overwritten: a
+    /// photo whose name is taken where it goes stays where it is.
+    static func move(_ photos: [[FileMove]], creating directory: URL?) -> MoveOutcome {
+        var outcome = MoveOutcome()
+        if let directory {
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            } catch {
+                outcome.firstError = error
+                return outcome
+            }
+        }
+        for photo in photos {
+            do {
+                try move(photo)
+                outcome.moved.append(photo)
+            } catch {
+                outcome.firstError = outcome.firstError ?? error
+            }
+        }
+        return outcome
+    }
+
+    /// Moves the images of one photo with their sidecars, every file or none: half a pair moved would
+    /// be two photos.
+    private static func move(_ images: [FileMove]) throws {
+        let files = images.flatMap { image in
+            let sidecar = FileMove(from: Sidecar.url(for: image.from), to: Sidecar.url(for: image.to))
+            return FileManager.default.fileExists(atPath: sidecar.from.path(percentEncoded: false)) ? [image, sidecar] : [image]
+        }
+        // Checked first, so a taken name leaves everything as it was. `moveItem` never overwrites either.
+        if let taken = files.first(where: { FileManager.default.fileExists(atPath: $0.to.path(percentEncoded: false)) }) {
+            throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: taken.to.path(percentEncoded: false)])
+        }
+        var done: [FileMove] = []
+        do {
+            for file in files {
+                try FileManager.default.createDirectory(at: file.to.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try FileManager.default.moveItem(at: file.from, to: file.to)
+                done.append(file)
+            }
+        } catch {
+            for file in done.reversed() {
+                try? FileManager.default.moveItem(at: file.to, to: file.from)
+            }
+            throw error
+        }
+    }
+
+    /// Removes a directory Qaama made, once a move left it with nothing in it but what the Finder
+    /// puts in any folder it shows (`.DS_Store`). A directory still holding anything else stays.
+    static func removeIfEmpty(_ directory: URL) {
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path(percentEncoded: false)),
+              names.allSatisfy({ $0 == ".DS_Store" })
+        else { return }
+        try? FileManager.default.removeItem(at: directory)
     }
 
     static func isSidecar(_ url: URL) -> Bool {

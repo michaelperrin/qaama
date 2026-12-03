@@ -18,7 +18,10 @@ Rédigé le 29/10/2026. Répond aux points 1, 2, 4 et 5 de la dette d'architectu
    Copier un dossier sur un autre Mac emporte les éditions. Format JSON lisible et versionné.
 2. **Le catalogue est un index local**, jamais la seule copie d'une décision de l'utilisateur.
    Il accélère le listage, le tri et les filtres, et retrouve les fichiers déplacés. Il peut
-   être supprimé et reconstruit depuis les dossiers et les sidecars.
+   être supprimé et reconstruit depuis les dossiers et les sidecars. La liste des dossiers
+   ajoutés, avec leurs signets, est une donnée de l'utilisateur : elle vit à part, dans
+   `Folders.json` d'Application Support (`FolderList`, depuis le 03/12/2026), et remet dans le
+   catalogue la ligne `folder` qui lui manque au lancement.
 3. **Photos reste maître chez lui.** Pour la photothèque Apple, PhotoKit fournit déjà identité
    stable, métadonnées, notes et vignettes. Le listage reste paresseux (voir §6) et le catalogue
    ne garde des photos Apple que ce que PhotoKit ne sait pas interroger (voir §10), jamais une
@@ -56,7 +59,7 @@ Tables `folder` et `item`, migrations numérotées.
 ```
 folder
   id: UUID
-  bookmark: Data                 signet sécurisé (remplace FolderBookmarkStore)
+  bookmark: Data                 signet sécurisé, recopié de `FolderList`, qui fait foi
   displayName: String
   lastScan: Date?
   → items supprimés en cascade

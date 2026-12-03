@@ -475,6 +475,10 @@ struct EditorCommands: Commands {
             Button(PhotoFilingAction.duplicateTitle(count: filing?.count ?? 1)) { filing?.duplicate?() }
                 .keyboardShortcut("d")
                 .disabled(filing?.duplicate == nil)
+            // ⌃⌘N, as in the Finder.
+            Button(PhotoFilingAction.newFolderTitle) { filing?.newFolder?() }
+                .keyboardShortcut("n", modifiers: [.command, .control])
+                .disabled(filing?.newFolder == nil)
             // No ellipsis: the confirmation that follows asks for nothing more to go on.
             Button(PhotoFilingAction.deleteTitle(count: filing?.count ?? 1)) { filing?.delete?() }
                 .keyboardShortcut(.delete, modifiers: albumsCommand?.action.remove == nil ? [] : [.command])

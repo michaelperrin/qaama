@@ -96,6 +96,17 @@ public protocol LibrarySource: AnyObject, Observable {
     /// Makes a copy of each photo in the library, next to it, with its decisions and its saved
     /// edit. A pair shown as one photo is copied as a pair. Undoing deletes the copies.
     func duplicate(_ assets: [LibraryAsset], undoManager: UndoManager?) async throws
+    /// Moves photos into a folder of the library, given by its path from the library's root ("" for
+    /// the root), as one step an undo reverts: each image with its sidecar, and a RAW + JPEG pair
+    /// whichever half was chosen, so the pair stays together. Photos already there, or not of this
+    /// library, are left alone; a file whose name is taken there stays where it is, and the failure
+    /// is thrown once nothing at all could move. Returns how many photos moved.
+    @discardableResult
+    func move(_ assetIDs: [LibraryAsset.ID], toFolder path: String, undoManager: UndoManager?) async throws -> Int
+    /// Makes a folder named `name` in the folder at `parentPath` ("" for the root) and moves the
+    /// photos into it, as one step: New Folder with Selection. Undoing moves them back, and removes
+    /// the folder when nothing else was put in it.
+    func moveToNewFolder(_ assetIDs: [LibraryAsset.ID], named name: String, in parentPath: String, undoManager: UndoManager?) async throws
 
     /// Original pixels and previously saved recipe, to open the photo in the editor.
     func editingInput(for asset: LibraryAsset) async throws -> EditingInput
@@ -330,6 +341,14 @@ public extension LibrarySource {
         throw LibrarySourceError.unsupported(.duplication)
     }
 
+    func move(_: [LibraryAsset.ID], toFolder _: String, undoManager _: UndoManager?) async throws -> Int {
+        throw LibrarySourceError.unsupported(.moving)
+    }
+
+    func moveToNewFolder(_: [LibraryAsset.ID], named _: String, in _: String, undoManager _: UndoManager?) async throws {
+        throw LibrarySourceError.unsupported(.moving)
+    }
+
     func resourceInfo(for asset: LibraryAsset) async -> AssetResourceInfo {
         AssetResourceInfo(asset)
     }
@@ -441,6 +460,8 @@ public nonisolated enum LibraryCapability: Sendable, Hashable {
     case duplication
     /// Putting deleted photos back in the library: the source that lists them.
     case restoration
+    /// Moving photos from one folder of the library to another, a new one included.
+    case moving
     /// Opening a photo in the editor, storing its edit, pasting adjustments on it and exporting it:
     /// what the photos of a library allow, and those still on a card don't.
     case editing
@@ -454,6 +475,11 @@ public nonisolated enum LibrarySourceError: Error, LocalizedError, Sendable {
     case editingFailed(String)
     case deletionFailed(String)
     case duplicationFailed(String)
+    case movingFailed(String)
+    /// A name a new folder can't take: empty, hidden, or with a slash or a colon.
+    case invalidFolderName(String)
+    /// A new folder whose name is taken where it was to be made.
+    case folderExists(String)
 
     public var errorDescription: String? {
         switch self {
@@ -469,6 +495,7 @@ public nonisolated enum LibrarySourceError: Error, LocalizedError, Sendable {
             case .deletion: "Photos can't be deleted from this library."
             case .duplication: "Photos can't be duplicated in this library."
             case .restoration: "There is nothing to restore here."
+            case .moving: "Photos can't be moved to another folder in this library."
             case .editing: "Photos can't be edited here: import them first."
             }
         case let .folderUnreadable(url):
@@ -481,6 +508,12 @@ public nonisolated enum LibrarySourceError: Error, LocalizedError, Sendable {
             "The photos couldn't be deleted: \(reason)"
         case let .duplicationFailed(reason):
             "The photos couldn't be duplicated: \(reason)"
+        case let .movingFailed(reason):
+            "The photos couldn't be moved: \(reason)"
+        case let .invalidFolderName(name):
+            name.isEmpty ? "A folder needs a name." : "“\(name)” can't be the name of a folder: it can't start with a period or hold a slash or a colon."
+        case let .folderExists(name):
+            "A folder named “\(name)” is already there. Choose another name."
         }
     }
 }

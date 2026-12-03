@@ -9,8 +9,8 @@ import OSLog
 ///
 /// Holds the security-scoped access to the folder for as long as it lives. Decisions (rating, flag,
 /// keywords, recipe) are written to the sidecar first, then mirrored into the catalog. Deleting a
-/// photo moves its file and its sidecar to the Trash, duplicating one copies them: the catalog
-/// follows what the folder then holds.
+/// photo moves its file and its sidecar to the Trash, duplicating one copies them, moving one to
+/// another folder of the library takes them there: the catalog follows what the folder then holds.
 @Observable
 public final class FolderLibrarySource: LibrarySource, Identifiable {
     public let id: UUID
@@ -30,7 +30,7 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
     public private(set) var loadError: String?
 
     public var capabilities: Set<LibraryCapability> {
-        [.favorite, .rating, .flag, .keywords, .captureDate, .location, .originalLocation, .deletion, .duplication, .editing]
+        [.favorite, .rating, .flag, .keywords, .captureDate, .location, .originalLocation, .deletion, .duplication, .moving, .editing]
     }
 
     public var queryCapabilities: Set<QueryCapability> {
@@ -90,6 +90,11 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
     public var previewRenderer: PreviewRenderer?
 
     private let folder: CatalogFolder
+    /// The folder as the catalog and the list of folders added (`FolderList`) keep it.
+    public var catalogFolder: CatalogFolder {
+        folder
+    }
+
     private let scans: Bool
     private let store: CatalogStore
     private let previewCache: PreviewCache
@@ -236,7 +241,13 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
             _ = try await FolderIndexer(store: store).index(folder: folder, at: folderURL)
             loadError = nil
             logger.notice("Scanned \(self.displayName, privacy: .public) in \((clock.now - start).formatted(.units(allowed: [.seconds, .milliseconds])), privacy: .public)")
-            subfolders = try await FolderNode.tree(fromFilePaths: store.relativePaths(inFolder: id))
+            // Only when it changed: every assignment redraws the sidebar's outline, and a scan
+            // follows each move of photos, right as the drop that made it ends, which left the drop's
+            // highlight on rows of the outline.
+            let tree = try await FolderNode.tree(fromFilePaths: store.relativePaths(inFolder: id))
+            if tree != subfolders {
+                subfolders = tree
+            }
             try await MetadataIndexer(store: store).run(folder: folder, at: folderURL) { [weak self] in
                 await self?.currentPrioritized() ?? []
             }
@@ -544,6 +555,9 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
         case restore([TrashedFile])
         /// Photos to copy: each is one image, or the images of a pair shown as one photo.
         case duplicate([[URL]])
+        /// Photos to move inside the folder, each one image or a pair, after making `creating` (New
+        /// Folder with Selection) and before removing `removing` if the move left it empty (its undo).
+        case move([[FileMove]], creating: URL?, removing: URL?)
     }
 
     @discardableResult
@@ -587,6 +601,73 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
         fileSteps.register(inverse, named: "Duplicate", with: undoManager)
     }
 
+    @discardableResult
+    public func move(_ assetIDs: [LibraryAsset.ID], toFolder path: String, undoManager: UndoManager?) async throws -> Int {
+        let destination = try directory(at: path)
+        let photos = try await moves(of: assetIDs, to: destination)
+        guard !photos.isEmpty else { return 0 }
+        let inverse = try await fileSteps.run(.move(photos, creating: nil, removing: nil))
+        let moved = inverse.map(Self.photoCount) ?? 0
+        fileSteps.register(inverse, named: moved == 1 ? "Move Photo" : "Move Photos", with: undoManager)
+        return moved
+    }
+
+    public func moveToNewFolder(_ assetIDs: [LibraryAsset.ID], named name: String, in parentPath: String, undoManager: UndoManager?) async throws {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, !name.hasPrefix("."), !name.contains("/"), !name.contains(":") else {
+            throw LibrarySourceError.invalidFolderName(name)
+        }
+        let parent = try directory(at: parentPath)
+        let destination = parent.appendingPathComponent(name, isDirectory: true)
+        guard !FileManager.default.fileExists(atPath: destination.path(percentEncoded: false)) else {
+            throw LibrarySourceError.folderExists(name)
+        }
+        let photos = try await moves(of: assetIDs, to: destination)
+        guard !photos.isEmpty else { throw LibrarySourceError.assetUnavailable }
+        let inverse = try await fileSteps.run(.move(photos, creating: destination, removing: nil))
+        fileSteps.register(inverse, named: "New Folder with Selection", with: undoManager)
+    }
+
+    /// The directory of the folder at a path from its root ("" for the root), which must stay inside it.
+    private func directory(at path: String) throws -> URL {
+        let components = path.split(separator: "/", omittingEmptySubsequences: true)
+        guard !components.contains(where: { $0 == ".." || $0 == "." }) else {
+            throw LibrarySourceError.movingFailed("“\(path)” isn't a folder of “\(displayName)”.")
+        }
+        return components.reduce(folderURL) { $0.appendingPathComponent(String($1), isDirectory: true) }
+    }
+
+    /// The files to move for these photos, one list per photo: the image, and the other half of its
+    /// pair whichever half was chosen, so a pair stays together. The catalog is asked rather than
+    /// the listing: the photos may come from a grid that shows them otherwise (a keyword, a date)
+    /// and the twin is hidden from it. Photos of other libraries are left out, and so are those
+    /// already in `destination`.
+    private func moves(of assetIDs: [LibraryAsset.ID], to destination: URL) async throws -> [[FileMove]] {
+        let chosen = try await store.items(ids: assetIDs.compactMap(UUID.init(uuidString:))).filter { $0.folderID == id && !$0.isMissing }
+        let chosenIDs = Set(chosen.map(\.id))
+        let twins = try await store.items(ids: chosen.compactMap(\.pairedItemID).filter { !chosenIDs.contains($0) })
+        let twinsByID = Dictionary(twins.filter { $0.folderID == id && !$0.isMissing }.map { ($0.id, $0) }) { first, _ in first }
+        let target = destination.standardizedFileURL.path(percentEncoded: false)
+        var taken: Set<UUID> = []
+        var photos: [[FileMove]] = []
+        for item in chosen where !taken.contains(item.id) {
+            let items = [item] + (item.pairedItemID.flatMap { twinsByID[$0] }.map { [$0] } ?? [])
+            taken.formUnion(items.map(\.id))
+            let files = items.map { folderURL.appendingPathComponent($0.relativePath) }
+            guard files[0].deletingLastPathComponent().standardizedFileURL.path(percentEncoded: false) != target else { continue }
+            photos.append(files.map { FileMove(from: $0, to: destination.appendingPathComponent($0.lastPathComponent)) })
+        }
+        return photos
+    }
+
+    /// How many photos a step moves; one for any other step.
+    private static func photoCount(of step: FileStep) -> Int {
+        if case let .move(photos, _, _) = step {
+            return photos.count
+        }
+        return 1
+    }
+
     /// Makes a change to the files and returns the step that reverts it. The Trash gives a file
     /// back as it was, sidecar included: a photo deleted then restored is the same photo, with the
     /// same identifier, since the catalog knows its file again (see `FolderIndexer`).
@@ -616,6 +697,33 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
             rescan()
             logger.notice("Duplicated \(photos.count) photos in \((clock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
             return outcome.images.isEmpty ? nil : .trash(outcome.images)
+        case let .move(photos, creating, removing):
+            let outcome = await Task.detached(priority: .userInitiated) {
+                let outcome = PhotoFiles.move(photos, creating: creating)
+                // The new folder of New Folder with Selection, once its undo took everything out.
+                if let removing {
+                    PhotoFiles.removeIfEmpty(removing)
+                }
+                return outcome
+            }.value
+            if let error = outcome.firstError {
+                logger.error("A move in \(self.displayName, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+                if outcome.moved.isEmpty {
+                    throw LibrarySourceError.movingFailed(error.localizedDescription)
+                }
+            }
+            // The listing follows at once, as for a deletion; the scan then finds the files where the catalog says.
+            var paths: [String: String] = [:]
+            for file in outcome.moved.joined() {
+                if let old = relativePath(of: file.from), let new = relativePath(of: file.to) {
+                    paths[old] = new
+                }
+            }
+            _ = try? await store.relocate(inFolder: id, paths: paths)
+            rescan()
+            logger.notice("Moved \(outcome.moved.count) photos in \((clock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
+            guard !outcome.moved.isEmpty else { return nil }
+            return .move(outcome.moved.map { $0.map(\.reversed) }, creating: removing, removing: creating)
         }
     }
 

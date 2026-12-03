@@ -17,11 +17,14 @@ struct QaamaApp: App {
     /// The catalog gets the rendering engine through a closure, so LibraryKit stays independent of it.
     private static func makeCatalog() -> LibraryCatalog {
         let store: CatalogStore
+        var storeProblem: String?
         do {
             store = try CatalogStore(url: CatalogStore.defaultURL())
         } catch {
-            // Without a catalog on disk the app still runs; folders just won't persist.
+            // Without a catalog on disk the app still runs: the folders come from their own list
+            // (`FolderList`) and are listed again into memory.
             Logger(subsystem: "fr.michaelperrin.qaama", category: "App").error("Catalog unavailable: \(error.localizedDescription, privacy: .public)")
+            storeProblem = error.localizedDescription
             store = try! CatalogStore.inMemory()
         }
         // The DETR segmentation model ships in the bundle (Apache 2.0, see Resources/Models/README.md).
@@ -30,7 +33,9 @@ struct QaamaApp: App {
                                      cameras: CameraDevices(browser: ImageCaptureBrowser(), history: ImportHistory(fileURL: ImportHistory.defaultURL())),
                                      importPresets: ImportPresetStore(fileURL: ImportPresetStore.defaultURL()),
                                      photosTrash: PhotosTrash(fileURL: PhotosTrash.defaultURL()),
-                                     keywordTree: KeywordTreeStore(fileURL: KeywordTreeStore.defaultURL()))
+                                     keywordTree: KeywordTreeStore(fileURL: KeywordTreeStore.defaultURL()),
+                                     folderList: FolderList(fileURL: FolderList.defaultURL()))
+        catalog.storeProblem = storeProblem
         // Before the first listing, so that no library is listed once the other way.
         catalog.chronologicalOrder = UserDefaults.standard.string(forKey: AppSettings.chronologicalOrderKey)
             .flatMap(ChronologicalOrder.init(rawValue:)) ?? .newestFirst

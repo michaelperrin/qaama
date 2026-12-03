@@ -27,6 +27,8 @@ public final class LibraryCatalog {
     public let keywords: KeywordList
     /// Which keyword sits under which.
     public let keywordTree: KeywordTreeStore
+    /// The folders the user added, kept apart from the catalog, which can be erased and rebuilt.
+    private let folderList: FolderList
     /// Puts keywords under others, rewriting the photos of the Photos library and of the folders,
     /// through their own sources: the folders' hold their access to the folder.
     @ObservationIgnored public private(set) lazy var keywordOrganizer = KeywordOrganizer(store: keywordTree) { [weak self] in
@@ -40,6 +42,9 @@ public final class LibraryCatalog {
     public private(set) var folders: [FolderLibrarySource] = []
     private var albumSources: [String: PhotosLibrarySource] = [:]
     public private(set) var isLoaded = false
+    /// Why the catalog on disk couldn't be opened, for the window to tell once; nil once told, or
+    /// when it opened. The app then runs on a catalog in memory.
+    public var storeProblem: String?
     /// The filters the user saved, each with the library it filters (`library(for:)`).
     public let filterPresets: FilterPresetStore
     /// The cards and cameras plugged in, to import photos from.
@@ -111,13 +116,15 @@ public final class LibraryCatalog {
     @ObservationIgnored private var importLibraries: [ImportRecord.ID: PresetLibrary] = [:]
     private let logger = Logger(subsystem: "fr.michaelperrin.qaama", category: "LibraryCatalog")
 
-    /// `filterPresets`, `photosTrash` and `keywordTree` are kept in memory unless a store with a file is handed in
+    /// `filterPresets`, `photosTrash`, `keywordTree` and `folderList` are kept in memory unless a store with a file is handed in
     /// (the app's), and no card or camera is ever listed unless `cameras` come with a browser (the
     /// app's too).
     public init(store: CatalogStore, previewCache: PreviewCache = PreviewCache(), filterPresets: FilterPresetStore = FilterPresetStore(),
                 cameras: CameraDevices = CameraDevices(), importPresets: ImportPresetStore = ImportPresetStore(),
-                photosTrash: PhotosTrash = PhotosTrash(), keywordTree: KeywordTreeStore = KeywordTreeStore())
+                photosTrash: PhotosTrash = PhotosTrash(), keywordTree: KeywordTreeStore = KeywordTreeStore(),
+                folderList: FolderList = FolderList())
     {
+        self.folderList = folderList
         self.keywordTree = keywordTree
         self.photosTrash = photosTrash
         self.importPresets = importPresets
@@ -160,7 +167,10 @@ public final class LibraryCatalog {
         source.query = source.query.ordered(chronologicalOrder)
     }
 
-    /// Restores the folders saved in the catalog. Unresolvable bookmarks are dropped.
+    /// Restores the folders the user added (`FolderList`), sorted by name, and puts back in the
+    /// catalog those it lost: their photos are then listed again from the folder and its sidecars,
+    /// under the same identifiers. Unresolvable bookmarks are dropped. Without a saved list yet, the
+    /// folders are the catalog's, where they used to be kept.
     public func load() async {
         guard !isLoaded else { return }
         cameras.start()
@@ -169,19 +179,28 @@ public final class LibraryCatalog {
         await photosTrash.load()
         await keywordTree.load()
         do {
+            let saved = await folderList.load()
+            var kept: [CatalogFolder] = []
             var restored: [FolderLibrarySource] = []
-            for var folder in try await store.folders() {
+            var listed = saved ?? []
+            if saved == nil {
+                listed = try await store.folders()
+            }
+            for var folder in listed.sorted(by: { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }) {
                 guard let (url, isStale) = try? SecurityBookmark.resolve(folder.bookmark) else {
                     logger.notice("Dropping folder \(folder.displayName, privacy: .public): its bookmark no longer resolves")
                     try await store.deleteFolder(id: folder.id)
                     continue
                 }
-                let source = makeSource(folder: folder, url: url)
                 if isStale, let fresh = try? SecurityBookmark.make(for: url) {
                     folder.bookmark = fresh
-                    try await store.save(folder)
                 }
-                restored.append(source)
+                try await store.ensure(folder)
+                restored.append(makeSource(folder: folder, url: url))
+                kept.append(folder)
+            }
+            if saved != kept {
+                await folderList.save(kept)
             }
             folders = restored
             refreshEverywhere()
@@ -209,6 +228,7 @@ public final class LibraryCatalog {
         try await store.save(folder)
         let source = makeSource(folder: folder, url: url)
         folders.append(source)
+        await saveFolderList()
         refreshEverywhere()
         return source
     }
@@ -216,10 +236,16 @@ public final class LibraryCatalog {
     public func removeFolder(_ folder: FolderLibrarySource) async throws {
         try await store.deleteFolder(id: folder.id)
         folders.removeAll { $0 === folder }
+        await saveFolderList()
         folderViews[folder.id] = nil
         dateFolderViews[folder.id] = nil
         keywordFolderViews[folder.id] = nil
         refreshEverywhere()
+    }
+
+    /// Saves the folders shown as the list of folders added.
+    private func saveFolderList() async {
+        await folderList.save(folders.map(\.catalogFolder))
     }
 
     /// The folders first: they answer from memory when asked which source holds a photo.

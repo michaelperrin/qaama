@@ -37,6 +37,8 @@ struct AssetGridView: View {
     var albums: AlbumsAction?
     /// Copies these photos in the library; nil leaves the command out.
     var onDuplicate: (([LibraryAsset.ID]) -> Void)?
+    /// Asks a name, then moves these photos into a new folder; nil leaves the command out.
+    var onNewFolder: (([LibraryAsset.ID]) -> Void)?
     /// Deletes these photos, after confirmation; nil leaves the command out.
     var onDelete: (([LibraryAsset.ID]) -> Void)?
     /// Puts these deleted photos back in the library; nil leaves the command out.
@@ -96,6 +98,7 @@ struct AssetGridView: View {
                                           canPaste: LocationClipboard.shared.canPaste)
         let canShowInFinder = source.hasFileURLs
         let canDuplicate = onDuplicate != nil && source.capabilities.contains(.duplication)
+        let canMoveToNewFolder = onNewFolder != nil && source.capabilities.contains(.moving)
         let canDelete = onDelete != nil && source.capabilities.contains(.deletion)
         let canRestore = onRestore != nil && source.capabilities.contains(.restoration)
         let canEdit = source.capabilities.contains(.editing)
@@ -129,6 +132,7 @@ struct AssetGridView: View {
                                                   menu: AssetGridCell.MenuState(count: actsOnSelection(asset) ? selection.count : 1, canEdit: canEdit,
                                                                                 canPaste: canPaste, canAdjustDate: canAdjustDate, location: location,
                                                                                 canShowInFinder: canShowInFinder, canDuplicate: canDuplicate,
+                                                                                canMoveToNewFolder: canMoveToNewFolder,
                                                                                 canDelete: canDelete, canRestore: canRestore, albums: albumState,
                                                                                 decisions: selectionDecisions.map { decisionState(of: asset, sharing: $0) },
                                                                                 generation: menuGeneration),
@@ -485,6 +489,7 @@ struct AssetGridView: View {
         actions.exportOriginals = { asset in originalsRequest = targets(for: asset) }
         actions.showInFinder = { asset in showInFinder(Set(targetIDs(for: asset))) }
         actions.duplicate = { asset in onDuplicate?(targetIDs(for: asset)) }
+        actions.newFolder = { asset in onNewFolder?(targetIDs(for: asset)) }
         actions.delete = { asset in onDelete?(targetIDs(for: asset)) }
         actions.restore = { asset in onRestore?(targetIDs(for: asset)) }
         actions.decide = { decision, asset in
@@ -1013,6 +1018,7 @@ final class AssetGridActions {
     var exportOriginals: (LibraryAsset) -> Void = { _ in }
     var showInFinder: (LibraryAsset) -> Void = { _ in }
     var duplicate: (LibraryAsset) -> Void = { _ in }
+    var newFolder: (LibraryAsset) -> Void = { _ in }
     var delete: (LibraryAsset) -> Void = { _ in }
     var restore: (LibraryAsset) -> Void = { _ in }
     /// Writes a favorite, a rating or a flag to the photos the menu acts on.
@@ -1081,6 +1087,8 @@ struct AssetGridCell: View, Equatable {
         /// The photo is a file of a folder, which the Finder can show.
         var canShowInFinder: Bool
         var canDuplicate: Bool
+        /// The photos are files of a folder, which can go into a new folder made inside it.
+        var canMoveToNewFolder: Bool
         var canDelete: Bool
         /// The photos are deleted ones, which can be put back in the library.
         var canRestore: Bool
@@ -1279,11 +1287,14 @@ struct AssetGridCell: View, Equatable {
                               setRating: decisions.canRate ? { actions.decide(.rating($0), asset) } : nil,
                               setFlag: decisions.canFlag ? { actions.decide(.flag($0), asset) } : nil)
         }
-        if menu.canDuplicate || menu.canEdit {
+        if menu.canDuplicate || menu.canMoveToNewFolder || menu.canEdit {
             Divider()
         }
         if menu.canDuplicate {
             Button(PhotoFilingAction.duplicateTitle(count: menu.count)) { actions.duplicate(asset) }
+        }
+        if menu.canMoveToNewFolder {
+            Button(PhotoFilingAction.newFolderTitle) { actions.newFolder(asset) }
         }
         if menu.canEdit {
             Button(menu.count > 1 ? "Export \(menu.count) Photos…" : "Export…") { actions.export(asset) }

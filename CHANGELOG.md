@@ -6,6 +6,9 @@ detail in `docs/FEATURES.md`.
 ## 2026-12-03
 
 ### Library
+- Move a folder's photos into a new folder with Image › New Folder with Selection… (⌃⌘N), as in
+  the Finder, or into another folder by dragging them onto it in the sidebar. Each photo keeps its
+  edit and decisions, a RAW + JPEG pair moves together, and Undo puts everything back.
 - Mark photos as favorites, or no longer, from Image › Favorite (period key), the context menu,
   the heart in the toolbar, or the heart that shows on a thumbnail under the pointer. Photos'
   own favorites in the Photos library; in folders, kept in the sidecar.
@@ -24,6 +27,7 @@ detail in `docs/FEATURES.md`.
 - Mark the open photo as a favorite from the toolbar, the Image menu or its context menu.
 
 ### Fixes
+- The folders you added stay in the sidebar even when the catalog has to be rebuilt.
 - Dropping photos on an album of the sidebar no longer freezes the app, and a quick drop is no
   longer lost.
 - The row of an album or a keyword something is dragged over is highlighted as the selection is.

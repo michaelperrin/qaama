@@ -248,4 +248,102 @@ struct FolderPhotoFilingTests {
         await wait { fixture.source.assets.count == 2 }
         #expect(fixture.source.asset(id: photo.id) == nil)
     }
+
+    // MARK: - Moving
+
+    @Test func aNewFolderWithSelectionTakesThePhotosWithTheirSidecarsAndUndoingRemovesIt() async throws {
+        let fixture = try await makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.base) }
+        let source = fixture.source
+        let manager = makeUndoManager()
+        let a = try #require(await fixture.asset(named: "a.png")), b = try #require(await fixture.asset(named: "b.png"))
+        try await source.setRating(4, for: a)
+
+        try await step(manager) { try await source.moveToNewFolder([a.id, b.id], named: " Trip ", in: "", undoManager: manager) }
+        await source.waitUntilFilesAreIdle()
+        let trip = fixture.root.appendingPathComponent("Trip")
+        #expect(fixture.names(in: fixture.root) == ["Trip", "c.png"])
+        #expect(fixture.names(in: trip) == ["a.png", "a.png.qaama", "b.png"])
+        #expect(manager.undoActionName == "New Folder with Selection")
+        // The same photos, listed at once where they now are, with their decisions.
+        await wait { source.fileURL(for: a)?.deletingLastPathComponent().lastPathComponent == "Trip" }
+        #expect(source.fileURL(for: a)?.lastPathComponent == "a.png")
+        #expect(source.asset(id: a.id)?.rating == 4 && source.assets.count == 3)
+        await wait { source.subfolders.map(\.path) == ["Trip"] && !source.isScanning }
+        #expect(source.subfolders.map(\.path) == ["Trip"])
+        #expect(source.asset(id: a.id)?.rating == 4, "a scan finds the same photo where the catalog says")
+
+        manager.undo()
+        await source.waitUntilFilesAreIdle()
+        #expect(fixture.names(in: fixture.root) == ["a.png", "a.png.qaama", "b.png", "c.png"], "the folder made is gone")
+        await wait { source.subfolders.isEmpty && !source.isScanning }
+        #expect(source.asset(id: b.id) != nil && source.fileURL(for: b)?.deletingLastPathComponent().lastPathComponent == "Photos")
+
+        manager.redo()
+        await source.waitUntilFilesAreIdle()
+        #expect(fixture.names(in: trip) == ["a.png", "a.png.qaama", "b.png"])
+    }
+
+    @Test func aNewFolderNeedsAFreeAndProperName() async throws {
+        let fixture = try await makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.base) }
+        let source = fixture.source
+        let ids = try [#require(source.assets.first).id]
+        for name in ["", "  ", ".hidden", "a/b", "a:b"] {
+            await #expect(throws: LibrarySourceError.self) { try await source.moveToNewFolder(ids, named: name, in: "", undoManager: nil) }
+        }
+        try FileManager.default.createDirectory(at: fixture.root.appendingPathComponent("Taken"), withIntermediateDirectories: true)
+        await #expect(throws: LibrarySourceError.self) { try await source.moveToNewFolder(ids, named: "Taken", in: "", undoManager: nil) }
+        await #expect(throws: LibrarySourceError.self) { try await source.move(ids, toFolder: "../Elsewhere", undoManager: nil) }
+        #expect(fixture.names(in: fixture.root) == ["Taken", "a.png", "b.png", "c.png"])
+    }
+
+    @Test func aPairMovesTogetherWhicheverHalfIsChosen() async throws {
+        let fixture = try await makeFixture(images: ["DSCF0001.jpg", "other.png"], rawTwinOf: "DSCF0001.jpg")
+        defer { try? FileManager.default.removeItem(at: fixture.base) }
+        let source = fixture.source
+        let manager = makeUndoManager()
+        let raw = try #require(source.assets.first { $0.isRAW })
+        let jpeg = try #require(raw.pairedAssetID)
+        let other = try #require(await fixture.asset(named: "other.png"))
+        try await source.moveToNewFolder([other.id], named: "Picked", in: "", undoManager: nil)
+        await source.waitUntilFilesAreIdle()
+
+        // The JPEG alone, as a grid showing the twins would give it: the RAW comes along.
+        let moved = try await step(manager) { try await source.move([jpeg], toFolder: "Picked", undoManager: manager) }
+        await source.waitUntilFilesAreIdle()
+        #expect(moved == 1)
+        #expect(fixture.names(in: fixture.root) == ["Picked"])
+        #expect(fixture.names(in: fixture.root.appendingPathComponent("Picked")) == ["DSCF0001.RAF", "DSCF0001.jpg", "other.png"])
+        #expect(manager.undoActionName == "Move Photo")
+        await wait { !source.isScanning && source.asset(id: raw.id)?.pairedAssetID == jpeg }
+        #expect(source.asset(id: raw.id)?.pairedAssetID == jpeg, "still a pair, under the same identifiers")
+
+        manager.undo()
+        await source.waitUntilFilesAreIdle()
+        #expect(fixture.names(in: fixture.root) == ["DSCF0001.RAF", "DSCF0001.jpg", "Picked"], "the folder made by another step stays")
+    }
+
+    @Test func aPhotoWhoseNameIsTakenStaysAndPhotosAlreadyThereAreLeftAlone() async throws {
+        let fixture = try await makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.base) }
+        let source = fixture.source
+        let a = try #require(await fixture.asset(named: "a.png")), b = try #require(await fixture.asset(named: "b.png"))
+        let picked = fixture.root.appendingPathComponent("Picked")
+        try FileManager.default.createDirectory(at: picked, withIntermediateDirectories: true)
+        try Data([1]).write(to: picked.appendingPathComponent("a.png.qaama"))
+
+        // a's sidecar name is taken there: a stays, whole; b moves.
+        try await source.setRating(2, for: a)
+        #expect(try await source.move([a.id, b.id], toFolder: "Picked", undoManager: nil) == 1)
+        await source.waitUntilFilesAreIdle()
+        #expect(fixture.names(in: fixture.root) == ["Picked", "a.png", "a.png.qaama", "c.png"])
+        #expect(fixture.names(in: picked) == ["a.png.qaama", "b.png"])
+
+        // Nothing left that can move: the failure is told.
+        await #expect(throws: LibrarySourceError.self) { try await source.move([a.id], toFolder: "Picked", undoManager: nil) }
+        // Already where they are asked to go, or not of this library: nothing happens.
+        #expect(try await source.move([b.id], toFolder: "Picked", undoManager: nil) == 0)
+        #expect(try await source.move([UUID().uuidString], toFolder: "", undoManager: nil) == 0)
+    }
 }
