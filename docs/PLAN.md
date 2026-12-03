@@ -4192,6 +4192,20 @@ Interface
             annulation. Limite : une copie, pas une retouche sur place ; une retouche ponctuelle
             sans import (éditeur seul, puis export) pourrait venir plus tard. Pas encore tranché
             par Michaël.
+            - Premier pas fait le 3/12/2026, demandé par Michaël : « Déjà ça serait bien de pouvoir
+              glisser depuis le finder (ou autre) une image et déposer vers un dossier dans
+              Qaama ». Une image déposée d'une autre appli sur un dossier ou un sous-dossier de la
+              barre latérale y est copiée (`FolderLibrarySource.add(_:toFolder:undoManager:)`,
+              `PhotoFiles.copy`), avec la règle de l'import d'une carte
+              (`CameraImportFiles.placement` : même nom et même taille, rien ; nom pris,
+              « IMG_1 2.jpg ») ; l'annulation met les copies à la Corbeille. Côté barre latérale,
+              `PhotoDrop` (ex-`InAppPhotoDrop`) garde les photos de l'appli d'abord, sans lire le
+              presse-papiers, et ne lit les éléments que d'un glisser venu d'ailleurs ;
+              `DroppedImages` prend le fichier lui-même quand le glisser donne son emplacement (le
+              Finder), sinon une copie dans un dossier temporaire (navigateur, Photos), retirée
+              ensuite. Le sidecar d'une image glissée du Finder n'est pas copié : le bac à sable
+              ne donne accès qu'aux fichiers glissés. Reste ouvert : déposer sur la grille d'un
+              dossier, un dossier entier, et l'import par la feuille d'import.
       - [ ] **Étudier des collections virtuelles pour les photos des dossiers** (piste 2,
             Michaël : « intéressante à étudier pour la suite (avantage / défauts, etc.) »), à la
             façon des collections de Lightroom. Questions à trancher : stockage (fichier JSON

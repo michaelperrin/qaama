@@ -476,6 +476,7 @@ public nonisolated enum LibrarySourceError: Error, LocalizedError, Sendable {
     case deletionFailed(String)
     case duplicationFailed(String)
     case movingFailed(String)
+    case addingFailed(String)
     /// A name a new folder can't take: empty, hidden, or with a slash or a colon.
     case invalidFolderName(String)
     /// A new folder whose name is taken where it was to be made.
@@ -510,6 +511,8 @@ public nonisolated enum LibrarySourceError: Error, LocalizedError, Sendable {
             "The photos couldn't be duplicated: \(reason)"
         case let .movingFailed(reason):
             "The photos couldn't be moved: \(reason)"
+        case let .addingFailed(reason):
+            "The photos couldn't be added: \(reason)"
         case let .invalidFolderName(name):
             name.isEmpty ? "A folder needs a name." : "“\(name)” can't be the name of a folder: it can't start with a period or hold a slash or a colon."
         case let .folderExists(name):

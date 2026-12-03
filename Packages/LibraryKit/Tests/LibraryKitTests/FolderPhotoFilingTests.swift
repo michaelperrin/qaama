@@ -346,4 +346,43 @@ struct FolderPhotoFilingTests {
         #expect(try await source.move([b.id], toFolder: "Picked", undoManager: nil) == 0)
         #expect(try await source.move([UUID().uuidString], toFolder: "", undoManager: nil) == 0)
     }
+
+    // MARK: - Adding files from elsewhere
+
+    @Test func filesDroppedFromElsewhereAreCopiedInAndUndoingTrashesTheCopies() async throws {
+        let fixture = try await makeFixture(images: ["a.png"])
+        defer { try? FileManager.default.removeItem(at: fixture.base) }
+        let source = fixture.source
+        let manager = makeUndoManager()
+        // Elsewhere on the disk: a photo of the same name and size as one there, one of the same name
+        // but another size, a new one, and a file that isn't an image.
+        let elsewhere = fixture.base.appendingPathComponent("Elsewhere")
+        let other = fixture.base.appendingPathComponent("Other")
+        for directory in [elsewhere, other] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+        try FileManager.default.copyItem(at: fixture.root.appendingPathComponent("a.png"), to: elsewhere.appendingPathComponent("a.png"))
+        try FileManager.default.copyItem(at: fixture.root.appendingPathComponent("a.png"), to: elsewhere.appendingPathComponent("b.png"))
+        let bigger = try Data(contentsOf: fixture.root.appendingPathComponent("a.png")) + Data(repeating: 0, count: 10)
+        try bigger.write(to: other.appendingPathComponent("a.png"))
+        try Data("notes".utf8).write(to: elsewhere.appendingPathComponent("notes.txt"))
+        let files = ["a.png", "b.png", "notes.txt"].map { elsewhere.appendingPathComponent($0) } + [other.appendingPathComponent("a.png")]
+
+        let added = try await step(manager) { try await source.add(files, toFolder: "", undoManager: manager) }
+        #expect(added == 2)
+        #expect(fixture.names(in: fixture.root) == ["a 2.png", "a.png", "b.png"])
+        #expect(fixture.names(in: elsewhere) == ["a.png", "b.png", "notes.txt"], "the files dropped stay where they were")
+        #expect(manager.undoActionName == "Add Photos")
+        await wait { source.assets.count == 3 && !source.isScanning }
+        #expect(source.assets.count == 3)
+
+        manager.undo()
+        await source.waitUntilFilesAreIdle()
+        await wait { source.assets.count == 1 }
+        #expect(fixture.names(in: fixture.root) == ["a.png"])
+        #expect(fixture.names(in: fixture.trash) == ["a 2.png", "b.png"])
+
+        // Nothing but what isn't an image: nothing added, nothing to undo.
+        #expect(try await source.add([elsewhere.appendingPathComponent("notes.txt")], toFolder: "", undoManager: nil) == 0)
+    }
 }

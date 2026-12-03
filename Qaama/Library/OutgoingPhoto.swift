@@ -36,19 +36,37 @@ enum InAppPhotoDrag {
 }
 
 /// Takes the photos dragged inside the app (`InAppPhotoDrag`), checking only the types the drag
-/// announces, without reading any of its items.
-struct InAppPhotoDrop: DropDelegate {
+/// announces, without reading any of its items; and, where `takeFiles` is given (a folder), image
+/// files dragged from another app (the Finder, a browser), whose items are read then: they are
+/// written by that app, not on this one's main actor.
+struct PhotoDrop: DropDelegate {
     /// What the row stands for, for the log.
     let target: String
-    /// Copy for an album, which the photos join; move for a folder, which they leave theirs for.
+    /// For photos of the app: copy for an album, which the photos join; move for a folder, which
+    /// they leave theirs for. Files from elsewhere are always copied.
     let operation: DropOperation
     let isTargeted: (Bool) -> Void
     /// Returns whether the drop was taken.
     let perform: ([LibraryAsset.ID]) -> Bool
-    private static let logger = Logger(subsystem: "fr.michaelperrin.qaama", category: "InAppPhotoDrop")
+    /// Takes the items of a drop from another app, whose images are in `DroppedImages`; returns
+    /// whether it was taken. Nil where only the app's own photos can be dropped.
+    var takeFiles: (([NSItemProvider]) -> Bool)?
+    private static let logger = Logger(subsystem: "fr.michaelperrin.qaama", category: "PhotoDrop")
+
+    /// What a drop from another app is read as.
+    static let fileTypes: [UTType] = [.fileURL, .image]
+
+    /// The types to give `onDrop(of:delegate:)` for this delegate.
+    var types: [UTType] {
+        takeFiles == nil ? [.qaamaPhotos] : [.qaamaPhotos] + Self.fileTypes
+    }
+
+    private func isFromApp(_ info: DropInfo) -> Bool {
+        info.hasItemsConforming(to: [.qaamaPhotos])
+    }
 
     func validateDrop(info: DropInfo) -> Bool {
-        let isValid = info.hasItemsConforming(to: [.qaamaPhotos])
+        let isValid = isFromApp(info) || takeFiles != nil && info.hasItemsConforming(to: Self.fileTypes)
         Self.logger.debug("Validate drop on \(target, privacy: .public): \(isValid)")
         return isValid
     }
@@ -63,15 +81,22 @@ struct InAppPhotoDrop: DropDelegate {
         isTargeted(false)
     }
 
-    func dropUpdated(info _: DropInfo) -> DropProposal? {
-        DropProposal(operation: operation)
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: isFromApp(info) ? operation : .copy)
     }
 
-    func performDrop(info _: DropInfo) -> Bool {
+    func performDrop(info: DropInfo) -> Bool {
         isTargeted(false)
-        let taken = perform(InAppPhotoDrag.assetIDs)
-        Self.logger.notice("Drop of \(InAppPhotoDrag.assetIDs.count) photos on \(target, privacy: .public): \(taken ? "taken" : "refused", privacy: .public)")
-        return taken
+        // The app's own photos first: their items are never read (see `InAppPhotoDrag`).
+        if isFromApp(info) {
+            let taken = perform(InAppPhotoDrag.assetIDs)
+            Self.logger.notice("Drop of \(InAppPhotoDrag.assetIDs.count) photos on \(target, privacy: .public): \(taken ? "taken" : "refused", privacy: .public)")
+            return taken
+        }
+        guard let takeFiles else { return false }
+        let providers = info.itemProviders(for: Self.fileTypes)
+        Self.logger.notice("Drop of \(providers.count) items from another app on \(target, privacy: .public)")
+        return takeFiles(providers)
     }
 }
 

@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 
 /// Where deleted files go: the system's Trash in the app, a folder in tests, which must leave the
 /// user's Trash alone.
@@ -162,6 +163,29 @@ nonisolated enum PhotoFiles {
             }
             number += 1
         }
+    }
+
+    /// Copies image files from elsewhere (dropped from the Finder or another app) into `directory`,
+    /// as an import from a card does (`CameraImportFiles.placement`): a file of the same name and
+    /// size there already isn't copied again, a name taken gives "IMG_1 2.jpg". Files that aren't
+    /// images are left out. Gives the copies made, one per image.
+    static func copy(_ files: [URL], into directory: URL) -> Outcome {
+        var outcome = Outcome()
+        for file in files {
+            do {
+                let values = try file.resourceValues(forKeys: [.contentTypeKey, .fileSizeKey, .isRegularFileKey])
+                guard values.isRegularFile == true, values.contentType?.conforms(to: .image) == true else { continue }
+                guard case let .copy(destination) = CameraImportFiles.placement(name: file.lastPathComponent, byteSize: Int64(values.fileSize ?? 0),
+                                                                                in: directory)
+                else { continue }
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                try FileManager.default.copyItem(at: file, to: destination)
+                outcome.images.append(destination)
+            } catch {
+                outcome.firstError = outcome.firstError ?? error
+            }
+        }
+        return outcome
     }
 
     /// What moving photos did: the images of each photo that moved, from where to where, sidecars

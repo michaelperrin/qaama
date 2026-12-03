@@ -628,6 +628,27 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
         fileSteps.register(inverse, named: "New Folder with Selection", with: undoManager)
     }
 
+    /// Copies image files from elsewhere (dropped from the Finder or another app) into the folder at
+    /// `path` from its root ("" for the root), as one step an undo reverts by moving the copies to
+    /// the Trash. Files of the same name and size there already aren't copied again, and files that
+    /// aren't images are left out. Returns how many were copied; throws when none could be.
+    @discardableResult
+    public func add(_ files: [URL], toFolder path: String, undoManager: UndoManager?) async throws -> Int {
+        let destination = try directory(at: path)
+        let outcome = await Task.detached(priority: .userInitiated) { PhotoFiles.copy(files, into: destination) }.value
+        if let error = outcome.firstError {
+            logger.error("Adding files to \(self.displayName, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+            if outcome.images.isEmpty {
+                throw LibrarySourceError.addingFailed(error.localizedDescription)
+            }
+        }
+        guard !outcome.images.isEmpty else { return 0 }
+        logger.notice("Added \(outcome.images.count) of \(files.count) files to \(self.displayName, privacy: .public)")
+        rescan()
+        fileSteps.register(.trash(outcome.images), named: outcome.images.count == 1 ? "Add Photo" : "Add Photos", with: undoManager)
+        return outcome.images.count
+    }
+
     /// The directory of the folder at a path from its root ("" for the root), which must stay inside it.
     private func directory(at path: String) throws -> URL {
         let components = path.split(separator: "/", omittingEmptySubsequences: true)

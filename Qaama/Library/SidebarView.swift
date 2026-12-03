@@ -128,7 +128,7 @@ struct SidebarView: View {
         } message: { _ in
             Text("Leave the name empty to list the import under its date.")
         }
-        .alert("Couldn't Move the Photos", isPresented: Binding(get: { moveError != nil }, set: {
+        .alert("Couldn't Update the Folder", isPresented: Binding(get: { moveError != nil }, set: {
             if !$0 {
                 moveError = nil
             }
@@ -419,13 +419,13 @@ struct SidebarView: View {
 
     /// The row's label. An album's takes the photos dragged from the grid, over the whole row; a
     /// folder's and the Albums row take the albums and folders dragged onto them. A folder on disk
-    /// takes the photos of its library, which move there.
+    /// takes the photos of its library, which move there, and images from other apps, copied in.
     @ViewBuilder
     private func label(_ item: SidebarItem) -> some View {
         switch item.role {
         case let .album(album):
             dropTarget(item)
-                .onDrop(of: [.qaamaPhotos], delegate: InAppPhotoDrop(target: "album \(album.title)", operation: .copy, isTargeted: { targeted(item, $0) }) { ids in
+                .onDrop(of: [.qaamaPhotos], delegate: PhotoDrop(target: "album \(album.title)", operation: .copy, isTargeted: { targeted(item, $0) }) { ids in
                     add(ids, to: album)
                     return true
                 })
@@ -456,13 +456,16 @@ struct SidebarView: View {
                     drags.first.map { moveKeyword($0.name, under: nil) } ?? false
                 } isTargeted: { targeted(item, $0) }
         case let .folder(folder, path):
+            let drop = PhotoDrop(target: "folder \(folder.displayName)/\(path)", operation: .move, isTargeted: { isTargeted in
+                targeted(item, isTargeted)
+                springLoad(item, isTargeted)
+            }, perform: { ids in
+                move(ids, into: path, of: folder)
+            }, takeFiles: { providers in
+                add(providers, into: path, of: folder)
+            })
             dropTarget(item)
-                .onDrop(of: [.qaamaPhotos], delegate: InAppPhotoDrop(target: "folder \(folder.displayName)/\(path)", operation: .move, isTargeted: { isTargeted in
-                    targeted(item, isTargeted)
-                    springLoad(item, isTargeted)
-                }) { ids in
-                    move(ids, into: path, of: folder)
-                })
+                .onDrop(of: drop.types, delegate: drop)
         case .plain:
             Label(item.title, systemImage: item.symbol)
         }
@@ -571,6 +574,22 @@ struct SidebarView: View {
                 try await organizer.move(keyword, under: parent, undoManager: undoManager)
             } catch {
                 keywordError = error.localizedDescription
+            }
+        }
+        return true
+    }
+
+    /// Copies the images dropped from another app on a folder on disk into it, or into its
+    /// subfolder at `path`, as one undoable step.
+    private func add(_ providers: [NSItemProvider], into path: String, of folder: FolderLibrarySource) -> Bool {
+        guard !providers.isEmpty else { return false }
+        Task {
+            let dropped = await DroppedImages.load(from: providers)
+            defer { dropped.discard() }
+            do {
+                try await folder.add(dropped.files, toFolder: path, undoManager: undoManager)
+            } catch {
+                moveError = error.localizedDescription
             }
         }
         return true
