@@ -3971,6 +3971,64 @@ Interface
         proposées : accepter, caler l'échelle sur les tons centraux, échelle absolue. Décision
         de Michaël : « On garde l'option 1 » (accepter l'écart) ; journal de diagnostic retiré.
 
+- [ ] **Ranger après coup les photos des dossiers** (réflexion du 3/12/2026, rien de démarré).
+      Point de départ : une question d'un utilisateur de Photomator lue par Michaël. Il avait
+      ouvert une quarantaine de fichiers un par un, les avait retouchés, puis voulait « pack
+      those images up into an album/collection/folder » sans trouver comment (« I'm aware that if
+      I had uploaded a folder in the first place the images would be contained in that folder
+      […] But do I have a choice? »). Vérifié par Michaël dans Photomator : on peut y ajouter
+      des fichiers du disque un par un, qui apparaissent dans « All files » et dans un dossier
+      virtuel « Imports » de la barre latérale ; les albums n'y existent que pour Photos. Le
+      besoin est donc un regroupement après coup, indépendant de l'emplacement des fichiers.
+      Dans Qaama aujourd'hui : albums de Photos (Add to Album › New Album… depuis la sélection) ;
+      pour les dossiers, seulement un mot-clé (son entrée de la barre latérale montre ces photos,
+      tous dossiers confondus) ou un filtre enregistré, limité à une bibliothèque ; rien pour
+      déplacer des photos ou créer un sous-dossier depuis l'appli.
+      Michaël retient trois fonctions (« 2 fonctions qui peuvent être utiles ») :
+      - [ ] **New Folder with Selection** (la piste 1 proposée) : crée un sous-dossier dans le
+            dossier affiché et y déplace les photos choisies avec leur sidecar et la paire
+            RAW + JPEG, comme la suppression déplace déjà image et sidecar ; annulable par
+            `UndoableSteps` (le retour remet chaque fichier à sa place). Prolongement proposé :
+            déplacer des photos en les glissant sur un dossier de la barre latérale, comme sur un
+            album. À vérifier : identité dans le catalogue et clé de `PreviewCache` après un
+            déplacement (l'identifiant est dans le sidecar, il devrait suivre).
+      - [ ] **« All Files » en première entrée de la section Folders** : toutes les photos de
+            tous les dossiers dans une grille. Ce n'est pas la mosaïque de tout abandonnée le
+            13/11/2026 (voir « All Photos » réduite à la carte) : ses deux raisons ne valent pas
+            ici, les dossiers ont tous les mêmes fonctions, et les dates viennent du catalogue
+            SQLite, pas de PhotoKit (1,3 s pour 74 000 photos). Mécanique à choisir : celle de
+            `CombinedLibrarySource` limitée aux dossiers, ou une seule requête du catalogue sur
+            toutes les racines. À mesurer (Benchmarks) avant de trancher.
+      - [ ] **Recherche sur le nom des dossiers**, « comme on a la recherche des noms d'albums
+            pour Apple Photos » : le champ Filter Albums repris pour la section Folders (sans
+            casse ni accents, chaque mot compte, sous-dossiers ouverts le temps de la recherche,
+            identifiants propres aux lignes filtrées, voir `SidebarItem.filteredID`). Rendre
+            générique ce qui a été fait pour les albums (`PhotosAlbumSearch.tree`) plutôt que le
+            dupliquer.
+      - [ ] **Importer des fichiers du Finder** (question de Michaël : « Tu penses que c'est une
+            fonction utile de pouvoir importer individuellement des fichiers ? »). Le besoin est
+            réel (photo reçue par Mail ou AirDrop, « Ouvrir avec », dépôt sur l'icône du Dock),
+            mais le modèle de Photomator (des fichiers dispersés référencés sur place) est ce qui
+            a perdu cet utilisateur, et il heurterait le bac à sable : l'accès à un fichier choisi
+            ne donne pas son dossier, donc ni sidecar à côté ni surveillance (les « related
+            items » d'Apple ne couvrent que le même nom avec une autre extension, `IMG.qaama`,
+            pas `IMG.jpg.qaama` ; à vérifier). Recommandation : traiter les fichiers du Finder
+            comme une source d'import, à la façon d'une carte. Dépôt sur l'appli ou
+            File › Import Files…, puis la feuille d'import existante les copie dans un dossier
+            de la bibliothèque ou dans Photos, avec album, mots-clés, Last Imports et
+            annulation. Limite : une copie, pas une retouche sur place ; une retouche ponctuelle
+            sans import (éditeur seul, puis export) pourrait venir plus tard. Pas encore tranché
+            par Michaël.
+      - [ ] **Étudier des collections virtuelles pour les photos des dossiers** (piste 2,
+            Michaël : « intéressante à étudier pour la suite (avantage / défauts, etc.) »), à la
+            façon des collections de Lightroom. Questions à trancher : stockage (fichier JSON
+            d'Application Support comme `FilterPresetStore`, jamais le catalogue, qui doit rester
+            reconstructible ; ou une entrée dans le sidecar, portable) ; mélange ou non de photos
+            de Photos et de dossiers dans une même collection ; sort d'une photo déplacée ou
+            renommée hors de l'appli ; recouvrement avec les mots-clés hiérarchiques et les
+            filtres enregistrés, qui répondent déjà en partie au besoin ; positionnement (Qaama
+            deviendrait un vrai gestionnaire de catalogue).
+
 - [ ] Extension d'édition pour Photos (`PHEditingExtension`) et extension de partage.
 - [ ] HDR (gain map, EDR sur écran compatible), vidéo courte peut‑être.
 - [ ] iCloud (si compte développeur), puis déclinaison iPad si le cœur reste portable.
