@@ -46,6 +46,23 @@ struct CombinedLibrarySourceTests {
         #expect(library.assets.isEmpty && library.timeline == nil && a.assets.count == 4)
     }
 
+    /// All Files: every photo of the members at once, without a group, and never New Folder with
+    /// Selection, which would have no folder to make the folder in.
+    @Test func aLibraryOfEverythingListsWithoutAGroup() async {
+        let a = SampleLibrarySource(displayName: "A", count: 4, idPrefix: "a")
+        let b = SampleLibrarySource(displayName: "B", count: 3, daysApart: 2, idPrefix: "b")
+        let library = CombinedLibrarySource(displayName: "All Files", members: [a, b], listsEverything: true)
+        await library.load()
+        await library.waitUntilWoven()
+
+        #expect(library.assets.map(\.id) == ["a-0", "b-0", "a-1", "a-2", "b-1", "a-3", "b-2"])
+        #expect(!library.capabilities.contains(.moving))
+
+        library.setMembers([a])
+        await library.waitUntilWoven()
+        #expect(library.assets.count == 4)
+    }
+
     @Test func weavesTheMembersByDate() async {
         let (library, _, _) = await makeLibrary()
         await open(in: library)

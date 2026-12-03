@@ -9,7 +9,8 @@ import OSLog
 ///
 /// It holds no photo itself, and lists none until a group is picked on the map
 /// (`LibraryQuery.onlyAssetIDs`), a period is opened under Dates (`LibraryQuery.capturePeriod`) or a
-/// keyword under Keywords (`LibraryQuery.keywordScope`): each member then lists its photos of the
+/// keyword under Keywords (`LibraryQuery.keywordScope`), unless it `listsEverything` (All Files, the
+/// folders alone, whose dates are in memory): each member then lists its photos of the
 /// group, of the period or with the keyword, their listings are woven by
 /// date (`ListingMerge`), and everything asked about a photo goes to the member that holds it.
 /// Identifiers are the members' own, so a photo is the same photo here and in its library.
@@ -24,6 +25,9 @@ import OSLog
 @Observable
 public final class CombinedLibrarySource: LibrarySource {
     public let displayName: String
+    /// Lists every photo of its members without a group, a period or keywords: for members whose
+    /// dates cost nothing to read (folders, from the catalog), never the Photos library.
+    public let listsEverything: Bool
     /// The photos of the group picked on the map; empty without one.
     public private(set) var assets: AssetCollection = .empty
     public private(set) var timeline: DateTimeline?
@@ -65,9 +69,10 @@ public final class CombinedLibrarySource: LibrarySource {
     private var membersVersion = 0
     private let logger = Logger(subsystem: "fr.michaelperrin.qaama", category: "CombinedLibrarySource")
 
-    public init(displayName: String, members: [any LibrarySource] = []) {
+    public init(displayName: String, members: [any LibrarySource] = [], listsEverything: Bool = false) {
         self.displayName = displayName
         self.members = members
+        self.listsEverything = listsEverything
         applyQuery(to: members)
     }
 
@@ -80,6 +85,7 @@ public final class CombinedLibrarySource: LibrarySource {
     /// Replaces the members (a folder was added or removed). New ones are loaded when the library
     /// already is.
     public func setMembers(_ members: [any LibrarySource]) {
+        logger.notice("\(self.displayName, privacy: .public): members \(members.map(\.displayName).joined(separator: ", "), privacy: .public), started \(self.isStarted)")
         self.members = members
         owners = [:]
         membersVersion += 1
@@ -151,9 +157,9 @@ public final class CombinedLibrarySource: LibrarySource {
         weaving = Task { [weak self] in await self?.weave(number: number) }
     }
 
-    /// Whether there is something to list: a group, a period or keywords.
+    /// Whether there is something to list: everything, a group, a period or keywords.
     private var isScoped: Bool {
-        query.onlyAssetIDs != nil || query.capturePeriod != nil || query.keywordScope != nil
+        listsEverything || query.onlyAssetIDs != nil || query.capturePeriod != nil || query.keywordScope != nil
     }
 
     /// Reads the dates of every member's listing of the group or the period, weaves them off the
@@ -212,7 +218,7 @@ public final class CombinedLibrarySource: LibrarySource {
             listedKeywords = keywords
         }
         isLoaded = true
-        logger.notice("Wove \(entries.count) photos of \(members.count) sources in \((clock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
+        logger.notice("\(self.displayName, privacy: .public): wove \(entries.count) photos of \(members.count) sources (\(members.map(\.displayName).joined(separator: ", "), privacy: .public)) in \((clock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
     }
 
     // MARK: - Finding a photo's member
@@ -243,9 +249,11 @@ public final class CombinedLibrarySource: LibrarySource {
 
     // MARK: - What the library can do
 
-    /// What every member can store: a decision one of them can't keep isn't offered.
+    /// What every member can store: a decision one of them can't keep isn't offered. Nor moving
+    /// photos to a new folder, which would have no folder to be made in.
     public var capabilities: Set<LibraryCapability> {
         members.dropFirst().reduce(members.first?.capabilities ?? []) { $0.intersection($1.capabilities) }
+            .subtracting([.moving])
     }
 
     /// The filters every member honors. No other order than the two by date: listings sorted by
@@ -434,8 +442,12 @@ public final class CombinedLibrarySource: LibrarySource {
         await owner(of: asset.id)?.source.albumIDs(containing: asset) ?? []
     }
 
-    /// Answers for the photos of members that have files; `hasFileURLs` stays false, since not every
-    /// photo here has one.
+    /// Answers for the photos of members that have files; `hasFileURLs` is true only when every
+    /// member has them (All Files), which its members are for its whole life.
+    public var hasFileURLs: Bool {
+        members.allSatisfy(\.hasFileURLs)
+    }
+
     public func fileURL(for asset: LibraryAsset) -> URL? {
         owner(of: asset.id)?.source.fileURL(for: asset)
     }

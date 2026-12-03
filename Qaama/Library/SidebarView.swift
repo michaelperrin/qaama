@@ -293,6 +293,12 @@ struct SidebarView: View {
                 }
             }
             Section("Folders", isExpanded: isExpanded(.folders)) {
+                // Once there is a folder: every photo of them all, as one library.
+                if !folderItems.isEmpty {
+                    Label(catalog.allFiles.displayName, systemImage: "photo.stack")
+                        .help("Every photo of the folders added, together")
+                        .tag(LibrarySelection.allFiles)
+                }
                 SidebarOutline(items: folderItems, expanded: $expanded) { item in
                     row(item)
                         .contextMenu {
@@ -662,7 +668,7 @@ private enum SidebarSection: String {
         case .importRecord: self = .lastImports
         case .device: self = .devices
         case .photos, .photosAlbum, .recentlyDeleted: self = .applePhotos
-        case .folder, .subfolder: self = .folders
+        case .allFiles, .folder, .subfolder: self = .folders
         case .filterPreset: self = .savedFilters
         }
     }
@@ -906,7 +912,7 @@ private struct SidebarItem: Identifiable {
     static func isInOutline(_ selection: LibrarySelection) -> Bool {
         switch selection {
         case .capturePeriod, .keyword, .photos, .photosAlbum, .recentlyDeleted, .folder, .subfolder: true
-        case .map, .filterPreset, .device, .importRecord: false
+        case .map, .allFiles, .filterPreset, .device, .importRecord: false
         }
     }
 

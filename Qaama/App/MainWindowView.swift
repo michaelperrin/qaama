@@ -12,6 +12,7 @@ extension LibraryCatalog {
         case .photos: "Photos"
         case let .photosAlbum(id): photosAlbums.album(id: id)?.title ?? "Album"
         case .recentlyDeleted: recentlyDeleted.displayName
+        case .allFiles: allFiles.displayName
         case let .folder(id): folders.first { $0.id == id }?.displayName ?? "Folder"
         case let .subfolder(_, path): path.split(separator: "/").last.map(String.init) ?? "Folder"
         case let .filterPreset(id): filterPresets.preset(id: id)?.name ?? "Filter Preset"
@@ -173,7 +174,7 @@ struct MainWindowView: View {
         case let .folder(id): .folder(id: id, path: nil)
         case let .subfolder(id, path): .folder(id: id, path: path)
         case let .filterPreset(id): catalog.filterPresets.preset(id: id)?.library
-        case .map, .capturePeriod, .keyword, .recentlyDeleted, .device, .importRecord, nil: nil
+        case .map, .capturePeriod, .keyword, .recentlyDeleted, .allFiles, .device, .importRecord, nil: nil
         }
     }
 
@@ -213,6 +214,8 @@ struct MainWindowView: View {
             }
         case .recentlyDeleted:
             PhotosLibraryView(source: catalog.recentlyDeleted, albums: catalog.photosAlbums, albumEditor: catalog.photosAlbumEditor)
+        case .allFiles:
+            AllFilesLibraryView(source: catalog.allFiles, maps: maps)
         case let .folder(id):
             folderView(id: id, path: nil)
         case let .subfolder(id, path):

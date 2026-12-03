@@ -23,6 +23,9 @@ public final class LibraryCatalog {
     /// The photos of the Photos library and of the folders given the keyword opened under Keywords
     /// (`LibraryQuery.keywordScope`), through views of its own as for the map.
     public let byKeyword: CombinedLibrarySource
+    /// Every photo of every folder added, in one grid woven by date (All Files, at the top of the
+    /// sidebar's Folders), through views of its own as for the map.
+    public let allFiles: CombinedLibrarySource
     /// The keywords given to photos, which Keywords lists in the sidebar.
     public let keywords: KeywordList
     /// Which keyword sits under which.
@@ -59,6 +62,7 @@ public final class LibraryCatalog {
             folderViews.values.forEach { $0.previewRenderer = previewRenderer }
             dateFolderViews.values.forEach { $0.previewRenderer = previewRenderer }
             keywordFolderViews.values.forEach { $0.previewRenderer = previewRenderer }
+            allFilesFolderViews.values.forEach { $0.previewRenderer = previewRenderer }
             for case let .folder(view, _, _) in presetLibraries.values {
                 view.previewRenderer = previewRenderer
             }
@@ -109,6 +113,8 @@ public final class LibraryCatalog {
     private let photosForKeywords: PhotosLibrarySource
     /// A fourth view of each folder, for `byKeyword`.
     private var keywordFolderViews: [UUID: FolderLibrarySource] = [:]
+    /// A fifth view of each folder, for `allFiles`.
+    private var allFilesFolderViews: [UUID: FolderLibrarySource] = [:]
     /// The views made for the presets shown so far, kept for the session. Asked from views' bodies,
     /// hence not observed.
     @ObservationIgnored private var presetLibraries: [FilterPreset.ID: PresetLibrary] = [:]
@@ -143,6 +149,7 @@ public final class LibraryCatalog {
         captureYears = CaptureYearList(store: store, trash: photosTrash)
         photosForKeywords = PhotosLibrarySource(index: photosIndex, trash: photosTrash)
         byKeyword = CombinedLibrarySource(displayName: "Keywords", members: [photosForKeywords])
+        allFiles = CombinedLibrarySource(displayName: "All Files", listsEverything: true)
         keywords = KeywordList(store: store)
         photosAlbumEditor = PhotosAlbumEditor(library: PhotoKitAlbumLibrary(), list: photosAlbums)
         // Opening the map of everything or a period scans the folders, as opening each of them does.
@@ -154,12 +161,13 @@ public final class LibraryCatalog {
         everywhere.prepare = scanFolders
         byDate.prepare = scanFolders
         byKeyword.prepare = scanFolders
+        allFiles.prepare = scanFolders
     }
 
     /// The sources the sidebar shows, and those made for presets and imports. The views of the
     /// folders that the map and Dates hold take their query from them.
     private var orderedSources: [any LibrarySource] {
-        [photos, recentlyDeleted, everywhere, byDate] + folders + Array(albumSources.values)
+        [photos, recentlyDeleted, everywhere, byDate, allFiles] + folders + Array(albumSources.values)
             + presetLibraries.values.map(\.source) + importLibraries.values.map(\.source)
     }
 
@@ -240,6 +248,7 @@ public final class LibraryCatalog {
         folderViews[folder.id] = nil
         dateFolderViews[folder.id] = nil
         keywordFolderViews[folder.id] = nil
+        allFilesFolderViews[folder.id] = nil
         refreshEverywhere()
     }
 
@@ -253,6 +262,7 @@ public final class LibraryCatalog {
         everywhere.setMembers(folders.compactMap { folderViews[$0.id] } + [photosForMap])
         byDate.setMembers(folders.compactMap { dateFolderViews[$0.id] } + [photosForDates])
         byKeyword.setMembers(folders.compactMap { keywordFolderViews[$0.id] } + [photosForKeywords])
+        allFiles.setMembers(folders.compactMap { allFilesFolderViews[$0.id] })
     }
 
     /// A source scoped to a Photos album, created on first use and kept for the session.
@@ -353,6 +363,7 @@ public final class LibraryCatalog {
         folderViews[folder.id] = source.makeView()
         dateFolderViews[folder.id] = source.makeView()
         keywordFolderViews[folder.id] = source.makeView()
+        allFilesFolderViews[folder.id] = source.makeView()
         return source
     }
 }

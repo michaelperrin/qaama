@@ -10,6 +10,9 @@ can feed a website one day. Dates are when the feature landed.
   its folder hierarchy, kept in sync with Photos (2026-10-29, albums 2026-10-30).
 - Folders on disk, added with the system picker and remembered across launches; subfolders
   appear as a tree in the sidebar (2026-10-29, subfolders 2026-10-30).
+- All Files (2026-12-03), the first row of the sidebar's Folders section once a folder is added:
+  every photo of every folder, in one grid by date, to rate, edit, delete or show in the Finder as
+  in their own folder.
 - Add Folder…, the last row of the sidebar's Folders section and a command of the File menu,
   adds a folder of photos where the folders are listed (2026-12-02).
 - Live folder watching: changes made in the Finder or by an import show up within seconds

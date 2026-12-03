@@ -12,6 +12,8 @@ public nonisolated enum LibrarySelection: Hashable, Codable, Sendable {
     case photosAlbum(PhotosAlbum.ID)
     /// The photos of the Photos library deleted in Qaama.
     case recentlyDeleted
+    /// Every photo of every folder added, at the top of the sidebar's Folders.
+    case allFiles
     case folder(FolderLibrarySource.ID)
     /// A subdirectory of a folder, by relative path.
     case subfolder(FolderLibrarySource.ID, String)
@@ -36,7 +38,7 @@ public nonisolated enum LibrarySelection: Hashable, Codable, Sendable {
     /// one only passes.
     public var isRemembered: Bool {
         switch self {
-        case .map, .capturePeriod, .keyword, .photos, .photosAlbum, .folder, .subfolder, .filterPreset, .importRecord: true
+        case .map, .capturePeriod, .keyword, .photos, .photosAlbum, .allFiles, .folder, .subfolder, .filterPreset, .importRecord: true
         case .recentlyDeleted, .device: false
         }
     }
@@ -145,7 +147,7 @@ public extension LibraryCatalog {
     /// A subdirectory is as its folder: whether it still exists takes a scan of the folder.
     func holds(_ selection: LibrarySelection) -> Bool? {
         switch selection {
-        case .map, .capturePeriod, .photos, .recentlyDeleted:
+        case .map, .capturePeriod, .photos, .recentlyDeleted, .allFiles:
             true
         // A keyword no photo has any more still lists, empty, until another is picked.
         case .keyword:

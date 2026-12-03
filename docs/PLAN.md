@@ -4133,13 +4133,32 @@ Interface
               de double sélection !! ») et par le journal : 17 vues pour 17 lignes.
               **À revérifier à chaque mise à jour de macOS** : retirer le délai, rouvrir sur un
               sous-dossier, cliquer sur un autre ; si le bug a disparu, retirer `listSelection`.
-      - [ ] **« All Files » en première entrée de la section Folders** : toutes les photos de
+      - [x] **« All Files » en première entrée de la section Folders** : toutes les photos de
             tous les dossiers dans une grille. Ce n'est pas la mosaïque de tout abandonnée le
             13/11/2026 (voir « All Photos » réduite à la carte) : ses deux raisons ne valent pas
             ici, les dossiers ont tous les mêmes fonctions, et les dates viennent du catalogue
             SQLite, pas de PhotoKit (1,3 s pour 74 000 photos). Mécanique à choisir : celle de
             `CombinedLibrarySource` limitée aux dossiers, ou une seule requête du catalogue sur
             toutes les racines. À mesurer (Benchmarks) avant de trancher.
+            - Fait le 3/12/2026 à la demande de Michaël (« On passe à "All files" ? »), par la
+              source combinée : `CombinedLibrarySource(listsEverything:)` liste tout sans groupe,
+              période ni mot-clé ; `LibraryCatalog.allFiles`, une cinquième vue de chaque dossier
+              (`allFilesFolderViews`), sans la photothèque Photos. Écartée, une requête du
+              catalogue sur toutes les racines : une source de plus à écrire (accès sécurisés,
+              sidecars, aperçus de chaque dossier), là où la combinaison route déjà chaque photo
+              vers son dossier (décisions, édition, suppression, copie).
+            - Mesure (Debug, test temporaire, 3 dossiers factices de 20 000 photos) : premier
+              tissage de 60 000 photos 120 ms ; 690 ms après un changement d'ordre, tri des
+              sources factices compris, le tissage lui-même hors de l'acteur principal.
+            - Ligne « All Files » en tête de Folders dès qu'il y a un dossier, `LibrarySelection.allFiles`
+              (retenue au relancement). Ce que la grille offre : ce que tous les dossiers savent
+              faire, moins New Folder with Selection (pas de dossier où le créer) ; tris par date
+              seulement, comme toute grille tissée ; Show in Finder (`hasFileURLs` vrai quand tous
+              les membres ont des fichiers). Pas de filtre enregistré depuis All Files
+              (`FilterPreset.Library` ne le nomme pas).
+            - Vu en passant, laissé tel quel : `byKeyword` manque dans `orderedSources`
+              (`LibraryCatalog`), donc l'ordre chronologique choisi dans Settings n'atteint peut-être
+              pas la grille de Keywords. À vérifier.
       - [ ] **Recherche sur le nom des dossiers**, « comme on a la recherche des noms d'albums
             pour Apple Photos » : le champ Filter Albums repris pour la section Folders (sans
             casse ni accents, chaque mot compte, sous-dossiers ouverts le temps de la recherche,
