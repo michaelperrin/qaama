@@ -1233,9 +1233,43 @@ Bibliothèque
       Reste : tri par nom (demande un second chemin de listage, PhotoKit ne
       triant pas ainsi). Filtres EXIF (objectif,
       focale) : PhotoKit ne les expose pas et lire l'en-tête exige l'original sur le disque, or
-      ceux de Michaël sont surtout dans iCloud ; pistes à essayer : l'EXIF de l'aperçu local
-      s'il le porte, sinon une indexation au fil des ouvertures dans l'éditeur, avec une
-      couverture partielle affichée comme telle.
+      ceux de Michaël sont surtout dans iCloud. Essai du 3/12/2026, à la demande de Michaël
+      (`Experiments/photos-preview-exif`, 300 photos sur 74 334, réseau interdit) : pas d'aperçu
+      local avec métadonnées, toute demande de données vise le fichier pleine taille et échoue
+      (3164, réseau requis) quand l'original est dans iCloud ; les aperçus ne sortent que décodés,
+      sans en-tête. Originaux présents : 32 %, en-tête lu en 1 ms sur le premier morceau du
+      fichier. Reste donc une couverture partielle affichée comme telle : passe de fond sur les
+      originaux déjà sur le disque, plus chaque photo ouverte dans l'éditeur.
+      Arbitrage de Michaël le même jour, au vu de l'essai : « je pense qu'on va être obligé
+      d'abandonner pour Photos. On gardera que pour les photos de dossier ». Filtres EXIF
+      (boîtier, objectif, ouverture, vitesse, ISO) prévus pour les dossiers seulement, sur les
+      colonnes que le catalogue tient déjà ; Photos ne déclare pas la capacité de requête.
+      Fait le 3/12/2026 : lignes Camera et Lens (menus des boîtiers et objectifs du dossier,
+      `LibrarySource.cameraChoices()`), Aperture, Shutter Speed et ISO (deux valeurs d'une
+      échelle, `ExposureScale`, bornes élargies de 4 % parce que les boîtiers arrondissent et
+      les téléphones donnent 1/121 s, extrémités ouvertes). Capacité `.cameraSettings`, que la
+      carte et les dates perdent dès qu'une photothèque Photos en fait partie.
+      Filtre par type de fichier, fait le même jour, à la demande de Michaël, avec ses arbitrages
+      sur les points ouverts : une paire RAW + JPEG s'affiche quand on filtre sur JPEG (« oui on
+      affiche si on filtre sur JPEG »), les variantes d'un format sont regroupées (« oui »), et
+      le filtre RAW devient une valeur de celui-ci (« oui »). `PhotoFileType` (RAW, JPEG, HEIF,
+      PNG, TIFF, autre) remplace `rawOnly` ; le RAW vient d'`isRAW`, le reste du type UTType :
+      `item.fileType` pour les dossiers, nouvelle colonne `photosAsset.fileType` pour Photos
+      (`PHAsset.contentType`, public depuis macOS 26, lu sans requête par photo ; migration v13,
+      l'index se reconstruit). RAW seul garde l'album RAW de Photos, complet dès la première
+      seconde ; les autres types attendent l'index, avec bandeau pendant sa construction. Les
+      préréglages enregistrés avec la case RAW se relisent en File Type = RAW (décodage tolérant
+      de `LibraryFilterSettings`, qui lit aussi ceux d'avant chaque nouveau filtre).
+      Passe d'index complète avec le type lu en plus : 41,9 s pour 74 334 photos (journal).
+      Leçon, même jour, sur un retour de Michaël (« parfois le filtre est un peu long à appliquer
+      […] on n'a aucun retour visuel ») : le journal montrait 9,2 s pour 71 PNG. Pour chercher le
+      jumeau JPEG d'un RAW, SQLite prenait l'index sur `isRAW` (toutes les lignes non RAW pour
+      chaque RAW) au lieu de celui des paires : 12,3 s mesurées sur une copie du catalogue,
+      80 ms avec `INDEXED BY photosAsset_pair`. Une sous-requête corrélée sur `photosAsset` se
+      vérifie avec `EXPLAIN QUERY PLAN` sur une copie du vrai catalogue. Retour visuel ajouté
+      aussi : `LibrarySource.isApplyingQuery` (la liste en place n'est pas celle de la requête
+      courante), une roue dans l'en-tête du panneau et « Filtering… » dans le sous-titre, après
+      300 ms pour ne pas clignoter (`settled(_:into:)`).
 - [ ] Inspecteur : métadonnées EXIF, histogramme, localisation (MapKit).
       Fait le 30/10/2026 : EXIF lu sur l'original (boîtier, objectif, exposition, dimensions,
       date) et histogramme RGB (`CIAreaHistogram` sur un échantillon 512 px, comptage en sRGB,

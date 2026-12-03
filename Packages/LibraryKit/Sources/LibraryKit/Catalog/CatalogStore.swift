@@ -362,8 +362,37 @@ public final nonisolated class CatalogStore: Sendable {
         if let edits = filters.edits {
             clauses.append("item.hasEdit = \(edits == .edited ? 1 : 0)")
         }
-        if filters.rawOnly {
-            clauses.append("item.isRAW = 1")
+        if let fileTypes = filters.fileTypes {
+            let own = PhotoFileType.condition(fileTypes, table: "item")
+            if query.includesPairedJPEGs {
+                clauses.append(own.sql)
+                arguments += StatementArguments(own.arguments)
+            } else {
+                // A pair shows as its RAW, which stands for the JPEG too.
+                let twin = PhotoFileType.condition(fileTypes, table: "twin")
+                clauses.append("(\(own.sql) OR EXISTS (SELECT 1 FROM item twin WHERE twin.id = item.pairedItemID AND \(twin.sql)))")
+                arguments += StatementArguments(own.arguments + twin.arguments)
+            }
+        }
+        if let cameras = filters.cameras {
+            clauses.append("item.cameraModel IN (\(databaseQuestionMarks(count: cameras.count)))")
+            arguments += StatementArguments(cameras.sorted())
+        }
+        if let lenses = filters.lenses {
+            clauses.append("item.lens IN (\(databaseQuestionMarks(count: lenses.count)))")
+            arguments += StatementArguments(lenses.sorted())
+        }
+        for (column, range) in [("aperture", filters.aperture), ("exposureTime", filters.shutterSpeed), ("iso", filters.iso)] {
+            guard let range else { continue }
+            clauses.append("item.\(column) IS NOT NULL")
+            if range.lowerBound > 0 {
+                clauses.append("item.\(column) >= ?")
+                arguments += [range.lowerBound]
+            }
+            if range.upperBound < .infinity {
+                clauses.append("item.\(column) <= ?")
+                arguments += [range.upperBound]
+            }
         }
         if let dates = filters.captureDates {
             clauses.append("\(captureDate) >= ? AND \(captureDate) < ?")
@@ -385,6 +414,18 @@ public final nonisolated class CatalogStore: Sendable {
         case .fileName: sql += " ORDER BY item.fileName COLLATE NOCASE \(direction)"
         }
         return (sql, arguments)
+    }
+
+    /// The camera models and lens names of a folder's photos, each once: what the Filter panel
+    /// offers. A scan of the folder's rows, as the listing itself.
+    public func cameraChoices(inFolder folderID: UUID) async throws -> CameraChoices {
+        try await writer.read { db in
+            let cameras = try String.fetchAll(db, sql: "SELECT DISTINCT cameraModel FROM item WHERE folderID = ? AND isMissing = 0 AND cameraModel <> ''",
+                                              arguments: [folderID])
+            let lenses = try String.fetchAll(db, sql: "SELECT DISTINCT lens FROM item WHERE folderID = ? AND isMissing = 0 AND lens <> ''",
+                                             arguments: [folderID])
+            return CameraChoices(cameras: CameraChoices.sorted(cameras), lenses: CameraChoices.sorted(lenses))
+        }
     }
 
     /// One coordinate of where the photo was taken as `CatalogItem.effectiveLocation` tells it: the

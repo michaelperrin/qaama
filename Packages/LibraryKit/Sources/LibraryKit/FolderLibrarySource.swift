@@ -34,11 +34,18 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
     }
 
     public var queryCapabilities: Set<QueryCapability> {
-        [.sortByRating, .sortByFileName, .favorite, .rating, .flag, .edited, .raw, .pairedJPEGs, .captureDates, .place, .search]
+        [.sortByRating, .sortByFileName, .favorite, .rating, .flag, .edited, .fileType, .cameraSettings, .pairedJPEGs, .captureDates, .place, .search]
     }
 
     /// Sorting and filtering, answered by the catalog; changing it restarts the observation. A group
     /// picked on the map (`onlyAssetIDs`) is cut out of what the catalog already delivered instead.
+    /// The query the photos in place were listed for.
+    private var listedQuery = LibraryQuery.default
+
+    public var isApplyingQuery: Bool {
+        listedQuery != query
+    }
+
     public var query = LibraryQuery.default {
         didSet {
             guard query != oldValue, observation != nil else { return }
@@ -67,6 +74,16 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
     /// Already in memory: the catalog's answer for the query, the map's group left aside.
     public func locatedAssets() async -> [LocatedAsset] {
         placed
+    }
+
+    /// Every camera and lens the catalog read in the folder's headers, whatever the query.
+    public func cameraChoices() async -> CameraChoices {
+        do {
+            return try await store.cameraChoices(inFolder: folder.id)
+        } catch {
+            logger.error("Couldn't read the cameras and lenses: \(error.localizedDescription, privacy: .public)")
+            return CameraChoices()
+        }
     }
 
     /// Rebuilds the preview of an edited photo when the cache has none. Set by the catalog.
@@ -184,6 +201,10 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
                 }
             } catch {
                 self?.logger.error("Catalog observation ended: \(error.localizedDescription, privacy: .public)")
+                // Nothing else is coming for this query: the photos in place stay.
+                if let self {
+                    listedQuery = query
+                }
             }
         }
     }
@@ -235,6 +256,9 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
         guard listing.query == query else {
             apply(listing.all)
             return
+        }
+        if listedQuery != listing.query {
+            listedQuery = listing.query
         }
         delivered = listing.all
         itemsByID = listing.itemsByID

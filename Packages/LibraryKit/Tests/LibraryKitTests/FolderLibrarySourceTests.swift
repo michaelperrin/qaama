@@ -231,6 +231,27 @@ struct FolderLibrarySourceTests {
         #expect(source.placesVersion == version)
     }
 
+    @Test func tellsWhileAQueryIsBeingApplied() async throws {
+        let root = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = try makeSource(root: root)
+        await source.load()
+        await wait { source.assets.count == 2 && !source.isScanning }
+        #expect(!source.isApplyingQuery)
+
+        // The catalog answers off the main actor: until then the photos shown are the old query's.
+        source.query.filters.fileTypes = [.jpeg]
+        #expect(source.isApplyingQuery)
+        await wait { source.assets.isEmpty }
+        #expect(!source.isApplyingQuery)
+
+        // A group of the map is cut out of what the catalog delivered, at once.
+        source.query.filters.fileTypes = nil
+        await wait { source.assets.count == 2 }
+        source.query.onlyAssetIDs = [source.assets[0].id]
+        #expect(!source.isApplyingQuery && source.assets.count == 1)
+    }
+
     @Test func theMapFollowsTheFiltersOfTheFolder() async throws {
         let root = try makePlacedFolder()
         defer { try? FileManager.default.removeItem(at: root) }

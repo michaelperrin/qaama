@@ -19,7 +19,9 @@ public nonisolated struct LibraryFilterSettings: Hashable, Codable, Sendable {
     public var editedOnly = false
     /// Which photos the Edits box lists; nil, as in presets saved before the choice, is the edited ones.
     public var edits: EditsFilter?
-    public var rawOnly = false
+    public var filtersFileTypes = false
+    /// Which kinds of file the File Type box lists; none asks nothing.
+    public var fileTypes: Set<PhotoFileType> = [.raw]
     public var filtersRating = false
     public var rating = RatingFilter(.atLeast, 3)
     public var filtersFlag = false
@@ -38,11 +40,71 @@ public nonisolated struct LibraryFilterSettings: Hashable, Codable, Sendable {
     public var placeName = ""
     /// In meters.
     public var radius = 25000.0
+    public var filtersCameras = false
+    /// The camera models listed; none asks nothing.
+    public var cameras: Set<String> = []
+    public var filtersLenses = false
+    public var lenses: Set<String> = []
+    public var filtersAperture = false
+    /// Two values of `ExposureScale.aperture`, the whole scale at first.
+    public var aperture = ExposureScale.aperture.full
+    public var filtersShutterSpeed = false
+    public var shutterSpeed = ExposureScale.shutterSpeed.full
+    public var filtersISO = false
+    public var iso = ExposureScale.iso.full
 
     /// Nothing checked; the dates start as the year ending at `now`.
     public init(now: Date = .now, calendar: Calendar = .current) {
         lastDay = now
         firstDay = calendar.date(byAdding: .year, value: -1, to: now) ?? now
+    }
+
+    private enum LegacyKeys: String, CodingKey {
+        /// The RAW box, before the File Type one.
+        case rawOnly
+    }
+
+    /// Reads presets saved before a filter existed: what they don't say is left unchecked.
+    public init(from decoder: any Decoder) throws {
+        self.init()
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        func read<Value: Decodable>(_ key: CodingKeys, into value: inout Value) throws {
+            if let read = try container.decodeIfPresent(Value.self, forKey: key) {
+                value = read
+            }
+        }
+        try read(.isEnabled, into: &isEnabled)
+        try read(.favoritesOnly, into: &favoritesOnly)
+        try read(.editedOnly, into: &editedOnly)
+        edits = try container.decodeIfPresent(EditsFilter.self, forKey: .edits)
+        try read(.filtersFileTypes, into: &filtersFileTypes)
+        try read(.fileTypes, into: &fileTypes)
+        if try decoder.container(keyedBy: LegacyKeys.self).decodeIfPresent(Bool.self, forKey: .rawOnly) == true {
+            filtersFileTypes = true
+            fileTypes = [.raw]
+        }
+        try read(.filtersRating, into: &filtersRating)
+        try read(.rating, into: &rating)
+        try read(.filtersFlag, into: &filtersFlag)
+        try read(.flag, into: &flag)
+        try read(.filtersDates, into: &filtersDates)
+        try read(.firstDay, into: &firstDay)
+        try read(.lastDay, into: &lastDay)
+        relativeDates = try container.decodeIfPresent(RelativeDateSpan.self, forKey: .relativeDates)
+        try read(.filtersPlace, into: &filtersPlace)
+        place = try container.decodeIfPresent(GeoCoordinate.self, forKey: .place)
+        try read(.placeName, into: &placeName)
+        try read(.radius, into: &radius)
+        try read(.filtersCameras, into: &filtersCameras)
+        try read(.cameras, into: &cameras)
+        try read(.filtersLenses, into: &filtersLenses)
+        try read(.lenses, into: &lenses)
+        try read(.filtersAperture, into: &filtersAperture)
+        try read(.aperture, into: &aperture)
+        try read(.filtersShutterSpeed, into: &filtersShutterSpeed)
+        try read(.shutterSpeed, into: &shutterSpeed)
+        try read(.filtersISO, into: &filtersISO)
+        try read(.iso, into: &iso)
     }
 
     /// The settings that show these filters, as a panel opened on a library filtered elsewhere.
@@ -51,7 +113,10 @@ public nonisolated struct LibraryFilterSettings: Hashable, Codable, Sendable {
         favoritesOnly = filters.favoritesOnly
         editedOnly = filters.edits != nil
         edits = filters.edits
-        rawOnly = filters.rawOnly
+        if let fileTypes = filters.fileTypes {
+            filtersFileTypes = true
+            self.fileTypes = fileTypes
+        }
         if let rating = filters.rating {
             filtersRating = true
             self.rating = rating
@@ -70,6 +135,26 @@ public nonisolated struct LibraryFilterSettings: Hashable, Codable, Sendable {
             filtersPlace = true
             self.place = place.center
             radius = place.radius
+        }
+        if let cameras = filters.cameras {
+            filtersCameras = true
+            self.cameras = cameras
+        }
+        if let lenses = filters.lenses {
+            filtersLenses = true
+            self.lenses = lenses
+        }
+        if let range = filters.aperture {
+            filtersAperture = true
+            aperture = ExposureScale.aperture.chosen(for: range)
+        }
+        if let range = filters.shutterSpeed {
+            filtersShutterSpeed = true
+            shutterSpeed = ExposureScale.shutterSpeed.chosen(for: range)
+        }
+        if let range = filters.iso {
+            filtersISO = true
+            iso = ExposureScale.iso.chosen(for: range)
         }
     }
 
@@ -95,7 +180,8 @@ public nonisolated struct LibraryFilterSettings: Hashable, Codable, Sendable {
 
     /// True when a box is checked: there is something to reset.
     public var hasChoices: Bool {
-        favoritesOnly || editedOnly || rawOnly || filtersRating || filtersFlag || filtersDates || filtersPlace
+        favoritesOnly || editedOnly || filtersFileTypes || filtersRating || filtersFlag || filtersDates || filtersPlace
+            || filtersCameras || filtersLenses || filtersAperture || filtersShutterSpeed || filtersISO
     }
 
     /// True when both ask a library the same thing, today and tomorrow: the same filters, and dates
@@ -120,7 +206,9 @@ public nonisolated struct LibraryFilterSettings: Hashable, Codable, Sendable {
         if editedOnly {
             filters.edits = edits ?? .edited
         }
-        filters.rawOnly = rawOnly
+        if filtersFileTypes, !fileTypes.isEmpty {
+            filters.fileTypes = fileTypes
+        }
         if filtersRating {
             filters.rating = rating
         }
@@ -138,6 +226,21 @@ public nonisolated struct LibraryFilterSettings: Hashable, Codable, Sendable {
         if filtersPlace, let place {
             let radius = min(max(radius, Self.radiusRange.lowerBound), Self.radiusRange.upperBound)
             filters.place = PlaceFilter(center: place, radius: radius)
+        }
+        if filtersCameras, !cameras.isEmpty {
+            filters.cameras = cameras
+        }
+        if filtersLenses, !lenses.isEmpty {
+            filters.lenses = lenses
+        }
+        if filtersAperture {
+            filters.aperture = ExposureScale.aperture.accepted(aperture)
+        }
+        if filtersShutterSpeed {
+            filters.shutterSpeed = ExposureScale.shutterSpeed.accepted(shutterSpeed)
+        }
+        if filtersISO {
+            filters.iso = ExposureScale.iso.accepted(iso)
         }
         return filters
     }

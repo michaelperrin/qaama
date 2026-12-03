@@ -37,13 +37,13 @@ public final class PhotosLibrarySource: LibrarySource {
 
     /// Dates and favorite are native; rating filter and sort are too on macOS 27, confirmed by a probe at
     /// load time since PhotoKit doesn't document them. Edited isn't: the same probe found a predicate
-    /// on `hasAdjustments` refused, so it comes from the index, with what follows. RAW, the place and the search on names and
+    /// on `hasAdjustments` refused, so it comes from the index, with what follows. File types, the place and the search on names and
     /// keywords come from the local index, and so do the JPEG twins once it has found pairs stored as
     /// two photos. Flags don't exist in Photos.
     public var queryCapabilities: Set<QueryCapability> {
         var supported = nativeCapabilities
         if let index {
-            supported.formUnion([.raw, .place, .edited, .search])
+            supported.formUnion([.fileType, .place, .edited, .search])
             if !index.snapshot.twinIDs.isEmpty {
                 supported.insert(.pairedJPEGs)
             }
@@ -165,10 +165,20 @@ public final class PhotosLibrarySource: LibrarySource {
         if lookup.keywords != nil {
             return "Still indexing the Photos library: only the photos indexed so far are listed by keyword."
         }
-        if !query.filters.rawOnly, !query.includesPairedJPEGs {
+        if lookup.fileTypes != nil {
+            return "Still indexing the Photos library: the file type filter only covers the photos indexed so far."
+        }
+        if query.filters.fileTypes != [.raw], !query.includesPairedJPEGs {
             return "Still indexing the Photos library: some JPEG twins of RAW photos may show until it finishes."
         }
         return nil
+    }
+
+    /// The query the photos in place were listed for.
+    private var listedQuery = LibraryQuery.default
+
+    public var isApplyingQuery: Bool {
+        listedQuery != query
     }
 
     public var query = LibraryQuery.default {
@@ -215,9 +225,16 @@ public final class PhotosLibrarySource: LibrarySource {
         var place: PlaceFilter?
         var edits: EditsFilter?
         var keywords: Set<String>?
+        var fileTypes: Set<PhotoFileType>?
+        /// Whether a RAW stands for its JPEG twin; only told when `fileTypes` are asked.
+        var pairsShowAsOne = true
 
         var isEmpty: Bool {
-            text.isEmpty && place == nil && edits == nil && keywords == nil
+            text.isEmpty && place == nil && edits == nil && keywords == nil && fileTypes == nil
+        }
+
+        func run(on index: PhotosIndex) async throws -> [String]? {
+            try await index.search(text, within: place, edits: edits, keywords: keywords, fileTypes: fileTypes, pairsShowAsOne: pairsShowAsOne)
         }
     }
 
@@ -248,6 +265,7 @@ public final class PhotosLibrarySource: LibrarySource {
         logger.notice("Photo library access: \(String(describing: self.access), privacy: .public)")
         guard access == .authorized || access == .limited else {
             assets = .empty
+            listedQuery = query
             return
         }
 
@@ -260,7 +278,7 @@ public final class PhotosLibrarySource: LibrarySource {
         forgetMissingTrash()
         let lookup = lookup
         if let index, !lookup.isEmpty {
-            found = await (lookup, (try? index.search(lookup.text, within: lookup.place, edits: lookup.edits, keywords: lookup.keywords)) ?? [])
+            found = await (lookup, (try? lookup.run(on: index)) ?? [])
         }
         let clock = ContinuousClock()
         let start = clock.now
@@ -909,8 +927,10 @@ public final class PhotosLibrarySource: LibrarySource {
     /// place filter unsupported.
     private var lookup: IndexLookup {
         guard index != nil else { return IndexLookup() }
+        // RAW alone is the library's own RAW set, complete before the index is (`PhotosFetchPredicate`).
+        let fileTypes = query.filters.fileTypes == [.raw] ? nil : query.filters.fileTypes
         return IndexLookup(text: query.searchText.trimmingCharacters(in: .whitespaces), place: query.filters.place, edits: query.filters.edits,
-                           keywords: query.keywordScope)
+                           keywords: query.keywordScope, fileTypes: fileTypes, pairsShowAsOne: fileTypes == nil || !query.includesPairedJPEGs)
     }
 
     private func queryChanged() {
@@ -939,7 +959,7 @@ public final class PhotosLibrarySource: LibrarySource {
             do {
                 let clock = ContinuousClock()
                 let start = clock.now
-                let matches = try await index.search(lookup.text, within: lookup.place, edits: lookup.edits, keywords: lookup.keywords) ?? []
+                let matches = try await lookup.run(on: index) ?? []
                 guard let self, !Task.isCancelled else { return }
                 // An index pass that changed nothing for this search isn't worth a new listing.
                 if let found, found.lookup == lookup, found.matches == matches, index.snapshot == listedSnapshot {
@@ -956,6 +976,10 @@ public final class PhotosLibrarySource: LibrarySource {
                 logger.notice("Search: \(matches.count) matches in \((asked - start).formatted(.units(allowed: [.milliseconds])), privacy: .public), \(self.assets.count) photos listed in \((clock.now - asked).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
             } catch {
                 self?.logger.error("Search failed: \(error.localizedDescription, privacy: .public)")
+                // Nothing else is coming for this query: the photos in place stay.
+                if let self, !Task.isCancelled {
+                    listedQuery = query
+                }
             }
         }
     }
@@ -1087,6 +1111,9 @@ public final class PhotosLibrarySource: LibrarySource {
     }
 
     private func apply(_ result: PHFetchResult<PHAsset>, for listing: PhotosListing, showingFirstRows: Bool = true) {
+        if listedQuery != listing.query {
+            listedQuery = listing.query
+        }
         listedSnapshot = listing.index ?? PhotosIndexSnapshot()
         listedTrashVersion = listing.trashVersion
         listingDatesCache = nil

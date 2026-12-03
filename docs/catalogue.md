@@ -237,6 +237,9 @@ photosAsset
   captureSecond: Int?            date de prise de vue, en secondes entières
   isRAW: Bool                    copie de l'album intelligent RAW, pour la jointure des paires
   latitude, longitude: Double?   position (`PHAsset.location`), nulle sans position ; pour la carte
+  hasAdjustments: Bool           retouchée par une app quelconque, pour le filtre Edits
+  fileType: String               identifiant UTType de l'original (`PHAsset.contentType`), celui du
+                                 JPEG pour une paire RAW + JPEG en un seul asset ; filtre File Type
 
 photosAssetKeyword               une ligne par photo et mot-clé, supprimée avec la photo
   assetID: String
@@ -257,6 +260,16 @@ plutôt qu'une table à part, puisque même lecture et même péremption. La mig
 qui se reconstruit. `PhotosIndexStore.locatedAssets()` rend toutes les photos placées en un seul
 parcours de la table ; le regroupement pour la carte se fait en mémoire (`PhotoMapIndex`), sans
 requête par région.
+
+**Type de fichier (3/12/2026, migration v13).** `PHAsset.contentType` (public depuis macOS 26) lu
+dans la même passe que le reste, sans requête par photo ; la migration vide l'index, qui se
+reconstruit. Le filtre File Type compare ces identifiants à ceux de chaque format
+(`PhotoFileType`), dans les deux tables : `item.fileType` pour les dossiers, `photosAsset.fileType`
+pour Photos, le RAW venant d'`isRAW`. Une paire montrée comme une seule photo est des deux types :
+sa ligne RAW répond aussi pour le JPEG (par `pairedItemID` dans les dossiers, par nom et seconde
+dans Photos). Les réglages de prise de vue (boîtier, objectif, ouverture, vitesse, ISO) ne se
+filtrent que dans les dossiers : Photos ne les donne qu'avec l'original, le plus souvent dans
+iCloud (essai `Experiments/photos-preview-exif`).
 
 **Pour la suite : une table par source de données, pas une table qui s'élargit.** `photosAsset`
 garde ce qui est lu ensemble dans la même passe et périmé ensemble. Ce qui a plusieurs valeurs

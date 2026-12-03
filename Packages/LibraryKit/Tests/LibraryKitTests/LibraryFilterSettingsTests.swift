@@ -37,11 +37,11 @@ struct LibraryFilterSettingsTests {
     @Test func theSwitchKeepsTheChoicesButAsksNothing() {
         var settings = LibraryFilterSettings(now: day(2026, 11, 19), calendar: calendar)
         settings.filtersFlag = true
-        settings.rawOnly = true
+        settings.filtersFileTypes = true
         settings.isEnabled = false
         #expect(settings.filters(calendar: calendar).isEmpty && settings.hasChoices)
         settings.isEnabled = true
-        #expect(settings.filters(calendar: calendar).flag == .picked && settings.filters(calendar: calendar).rawOnly)
+        #expect(settings.filters(calendar: calendar).flag == .picked && settings.filters(calendar: calendar).fileTypes == [.raw])
     }
 
     @Test func datesAreWholeDaysOfTheCalendar() {
@@ -109,8 +109,8 @@ struct LibraryFilterSettingsTests {
 
         source.query = source.query.clearingFilters
         #expect(!panels.settings(for: source).hasChoices)
-        source.query.filters.rawOnly = true
-        #expect(panels.settings(for: source).rawOnly && !panels.settings(for: source).favoritesOnly)
+        source.query.filters.fileTypes = [.raw]
+        #expect(panels.settings(for: source).filtersFileTypes && !panels.settings(for: source).favoritesOnly)
     }
 
     @Test func aSpanOfTimeEndsTodayAndStartsThatLongAgo() {

@@ -123,8 +123,17 @@ can feed a website one day. Dates are when the feature landed.
   (2026-10-30).
 - Filters: rating, flag, edited only, RAW only, favorites only (2026-10-30).
 - Filter panel, from the toolbar's Filter button (2026-11-19):
-  - One row per filter with a checkbox: Favorites, Edits, RAW, Rating, Flag, Date, Location.
-    A checked row shows what it asks; unchecking it keeps the value for the next time.
+  - One row per filter with a checkbox: Favorites, Edits, File Type, Rating, Flag, Date,
+    Location, and in folders Camera, Lens, Aperture, Shutter Speed and ISO. A checked row shows
+    what it asks; unchecking it keeps the value for the next time.
+  - File Type: RAW, JPEG, HEIF, PNG, TIFF or other images, any number of them; the variants of a
+    format count as one (JPG and JPEG, HEIC and HEIF), and a RAW + JPEG pair shown as one photo
+    is both. Replaces the RAW row (2026-12-03).
+  - Camera and Lens, in folders: the cameras and lenses the folder's photos were taken with, any
+    number of them. Aperture, Shutter Speed and ISO, in folders: a range between two values
+    (f/1.4 to f/8, 1/8000 s to 1/125 s), the ends of the scale reaching beyond. Photos whose
+    header doesn't tell are left out. Not in the Apple Photos library, which only gives these
+    from originals stored on the Mac (2026-12-03).
   - Edits: the edited photos or the ones not edited yet (2026-11-19). In folders an edit is
     Qaama's; in the Apple Photos library and its albums it is any app's, as the badge on
     thumbnails tells.
@@ -138,6 +147,9 @@ can feed a website one day. Dates are when the feature landed.
   - A switch turns every filter off without losing them, and an arrow unchecks them all. The
     panel of each library comes back as it was left; the toolbar button is filled while filters
     apply.
+  - While filters take a moment to apply, a spinner shows next to the panel's title and the
+    window's subtitle says "Filtering…" instead of counts that are still the earlier ones; a
+    search or a sort says "Updating…" (2026-12-03).
   - Works in folders, in the Apple Photos library and its albums (flag aside, which Photos
     doesn't know), and narrows the map of every library.
 - Saved filters (2026-11-19): Save as Preset…, at the bottom of the Filter panel, keeps the
@@ -169,7 +181,7 @@ can feed a website one day. Dates are when the feature landed.
   are edited.
 - RAW only in the Apple Photos library and in its albums too, complete from the first second
   and combinable with the favorites and rating filters; stepping through photos in the editor
-  follows it (2026-11-05).
+  follows it (2026-11-05). The other file types there come from the local index (2026-12-03).
 - RAW + JPEG pairs shot together show as one photo with a RAW+JPG badge; the JPEG twin can be
   shown on demand (2026-10-30). In Photos this also covers pairs imported as two separate
   photos (2026-11-05).

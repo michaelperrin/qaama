@@ -57,6 +57,10 @@ struct FilterPanel: View {
     @State private var named: (place: GeoCoordinate, name: String)?
     /// The span of time last chosen, for the Date row to come back to after two days were shown.
     @State private var lastSpan = RelativeDateSpan(30, .days)
+    /// The cameras and lenses of the library, read when the panel opens.
+    @State private var cameraChoices = CameraChoices()
+    /// True while the library has been applying the filters for a moment.
+    @State private var showsProgress = false
 
     private static let width: CGFloat = 320
 
@@ -95,8 +99,10 @@ struct FilterPanel: View {
                         .fixedSize()
                     }
                 }
-                if supports.contains(.raw) {
-                    FilterRow("RAW", symbol: "r.square", isOn: settings.rawOnly)
+                if supports.contains(.fileType) {
+                    FilterRow("File Type", symbol: "doc", isOn: settings.filtersFileTypes) {
+                        fileTypeMenu(settings.fileTypes)
+                    }
                 }
                 if supports.contains(.rating) {
                     FilterRow("Rating", symbol: "star", isOn: settings.filtersRating) {
@@ -122,6 +128,9 @@ struct FilterPanel: View {
                         place(settings)
                     }
                 }
+                if supports.contains(.cameraSettings) {
+                    cameraSettingRows(settings)
+                }
             }
             .disabled(!settings.wrappedValue.isEnabled)
             if supports.contains(.pairedJPEGs) {
@@ -145,6 +154,10 @@ struct FilterPanel: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .frame(width: Self.width)
+        .task {
+            guard supports.contains(.cameraSettings) else { return }
+            cameraChoices = await source.cameraChoices()
+        }
         .task(id: settings.wrappedValue.place) {
             guard let place = settings.wrappedValue.place, settings.wrappedValue.placeName.isEmpty,
                   let name = await PlaceNames.apple.name(for: place), !Task.isCancelled else { return }
@@ -164,6 +177,11 @@ struct FilterPanel: View {
         HStack(spacing: 10) {
             Text("Filter")
                 .font(.headline)
+            if showsProgress {
+                ProgressView()
+                    .controlSize(.small)
+                    .help("Applying the filters")
+            }
             Spacer()
             Button("Reset Filters", systemImage: "arrow.counterclockwise") {
                 places.query = ""
@@ -181,6 +199,7 @@ struct FilterPanel: View {
                 .help(settings.wrappedValue.isEnabled ? "Turn the filters off, keeping them as they are" : "Turn the filters back on")
         }
         .padding(.vertical, FilterRow<EmptyView, EmptyView>.padding)
+        .settled(source.isApplyingQuery, into: $showsProgress)
     }
 
     // MARK: - Presets
@@ -207,6 +226,95 @@ struct FilterPanel: View {
                 .disabled(filtersNothing)
                 .help("Keep these filters in the sidebar, for this library")
         }
+    }
+
+    // MARK: - File type
+
+    private func fileTypeMenu(_ kinds: Binding<Set<PhotoFileType>>) -> some View {
+        let names = PhotoFileType.allCases.filter(kinds.wrappedValue.contains).map(\.name)
+        return checklistMenu(PhotoFileType.allCases, chosen: kinds, name: \.name,
+                             summary: names.count <= 3 ? names.joined(separator: ", ") : "\(names.count) Types",
+                             empty: "None")
+            .help("The kinds of file listed; a RAW + JPEG pair is both")
+    }
+
+    // MARK: - Camera settings
+
+    @ViewBuilder
+    private func cameraSettingRows(_ settings: Binding<LibraryFilterSettings>) -> some View {
+        FilterRow("Camera", symbol: "camera", isOn: settings.filtersCameras) {
+            namesMenu(cameraChoices.cameras, chosen: settings.cameras, plural: "Cameras")
+                .help("The cameras the photos were taken with")
+        }
+        FilterRow("Lens", symbol: "circle.circle", isOn: settings.filtersLenses) {
+            namesMenu(cameraChoices.lenses, chosen: settings.lenses, plural: "Lenses")
+                .help("The lenses the photos were taken through")
+        }
+        FilterRow("Aperture", symbol: "camera.aperture", isOn: settings.filtersAperture, accessory: { EmptyView() }) {
+            rangePickers(settings.aperture, scale: .aperture)
+        }
+        FilterRow("Shutter Speed", symbol: "timer", isOn: settings.filtersShutterSpeed, accessory: { EmptyView() }) {
+            rangePickers(settings.shutterSpeed, scale: .shutterSpeed)
+        }
+        FilterRow("ISO", symbol: "sun.max", isOn: settings.filtersISO, accessory: { EmptyView() }) {
+            rangePickers(settings.iso, scale: .iso)
+        }
+    }
+
+    /// The names the library holds, and those chosen before that it no longer does, to uncheck.
+    private func namesMenu(_ found: [String], chosen: Binding<Set<String>>, plural: String) -> some View {
+        let names = CameraChoices.sorted(found + chosen.wrappedValue)
+        let picked = names.filter(chosen.wrappedValue.contains)
+        return checklistMenu(names, chosen: chosen, name: \.self,
+                             summary: picked.count == 1 ? picked[0] : "\(picked.count) \(plural)",
+                             empty: names.isEmpty ? "None Found" : "Choose")
+    }
+
+    /// A menu of items to check, titled by what is checked.
+    private func checklistMenu<Item: Hashable>(_ items: [Item], chosen: Binding<Set<Item>>, name: @escaping (Item) -> String,
+                                               summary: String, empty: String) -> some View
+    {
+        Menu {
+            ForEach(items, id: \.self) { item in
+                Toggle(name(item), isOn: Binding(get: { chosen.wrappedValue.contains(item) }, set: { isOn in
+                    if isOn {
+                        chosen.wrappedValue.insert(item)
+                    } else {
+                        chosen.wrappedValue.remove(item)
+                    }
+                }))
+            }
+        } label: {
+            Text(chosen.wrappedValue.isEmpty ? empty : summary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        .frame(maxWidth: 170, alignment: .trailing)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Two values of the scale; choosing one beyond the other moves the other along.
+    private func rangePickers(_ range: Binding<ClosedRange<Double>>, scale: ExposureScale) -> some View {
+        HStack(spacing: 6) {
+            Picker("From", selection: Binding(get: { range.wrappedValue.lowerBound }, set: { value in
+                range.wrappedValue = value ... max(value, range.wrappedValue.upperBound)
+            })) {
+                ForEach(scale.values, id: \.self) { value in
+                    Text(scale.label(for: value)).tag(value)
+                }
+            }
+            Text("to")
+                .foregroundStyle(.secondary)
+            Picker("To", selection: Binding(get: { range.wrappedValue.upperBound }, set: { value in
+                range.wrappedValue = min(value, range.wrappedValue.lowerBound) ... value
+            })) {
+                ForEach(scale.values, id: \.self) { value in
+                    Text(scale.label(for: value)).tag(value)
+                }
+            }
+        }
+        .labelsHidden()
+        .fixedSize()
     }
 
     // MARK: - Rating and flag
@@ -382,6 +490,19 @@ struct FilterPanel: View {
         self.draftRadius = nil
         if settings.wrappedValue.radius != draftRadius {
             settings.wrappedValue.radius = draftRadius
+        }
+    }
+}
+
+private extension PhotoFileType {
+    var name: String {
+        switch self {
+        case .raw: "RAW"
+        case .jpeg: "JPEG"
+        case .heif: "HEIF"
+        case .png: "PNG"
+        case .tiff: "TIFF"
+        case .other: "Other"
         }
     }
 }

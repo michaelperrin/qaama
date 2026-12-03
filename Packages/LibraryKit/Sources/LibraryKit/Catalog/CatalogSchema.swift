@@ -209,6 +209,18 @@ nonisolated enum CatalogSchema {
             }
             try db.create(index: "item_isFavorite", on: "item", columns: ["isFavorite"])
         }
+
+        migrator.registerMigration("v13-photos-file-type") { db in
+            // The type of each photo of the Photos library (`PHAsset.contentType`), for the File Type
+            // filter, as `item.fileType` holds a folder's. Read with the rest in the same pass; the
+            // index starts over to fill it.
+            try db.execute(sql: "DELETE FROM photosAssetKeyword")
+            try db.execute(sql: "DELETE FROM photosAsset")
+            try db.execute(sql: "DELETE FROM photosIndexState")
+            try db.alter(table: "photosAsset") { t in
+                t.add(column: "fileType", .text).notNull().defaults(to: "")
+            }
+        }
         return migrator
     }
 }

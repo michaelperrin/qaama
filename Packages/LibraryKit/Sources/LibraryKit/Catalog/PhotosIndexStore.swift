@@ -21,9 +21,15 @@ public nonisolated struct PhotosAssetEntry: Codable, Hashable, Sendable, Identif
     public var longitude: Double?
     /// True when the photo was edited, by any app.
     public var hasAdjustments: Bool
+    /// The type identifier of the original (`PHAsset.contentType`): the JPEG's for a RAW + JPEG
+    /// pair held as one asset, which `isRAW` tells apart.
+    public var fileType: String
 
-    public init(id: String, fileName: String?, captureDate: Date?, isRAW: Bool, location: GeoCoordinate? = nil, hasAdjustments: Bool = false) {
+    public init(id: String, fileName: String?, captureDate: Date?, isRAW: Bool, location: GeoCoordinate? = nil, hasAdjustments: Bool = false,
+                fileType: String = "")
+    {
         self.hasAdjustments = hasAdjustments
+        self.fileType = fileType
         self.id = id
         self.fileName = fileName
         nameStem = Self.stem(of: fileName)
@@ -178,18 +184,20 @@ public final nonisolated class PhotosIndexStore: Sendable {
 
     /// The assets whose file name or keywords hold every word of `text`, as substrings and whatever the
     /// case and accents ("1234 lapland" finds `DSCF1234.RAF` tagged "Lapland"), and that were taken
-    /// within `place`, were edited or not as `edits` says, and were given one of `keywords` (whole
-    /// keywords, folded), when those are given. Nil when `text` has no word and none of the others
-    /// is given: nothing is asked. An empty set of keywords finds nothing.
+    /// within `place`, were edited or not as `edits` says, were given one of `keywords` (whole
+    /// keywords, folded) and are of one of `fileTypes`, when those are given. With
+    /// `pairsShowAsOne`, a RAW whose JPEG twin is a separate asset is of the twin's type too, as
+    /// it stands for the pair. Nil when `text` has no word and none of the others is given:
+    /// nothing is asked. An empty set of keywords finds nothing.
     ///
     /// A scan of folded text rather than a full-text index (see `SearchText`): a pass over 74,000 short
     /// names takes a few milliseconds. For a place, SQLite keeps the positions of the box around the
     /// disc and the distances are measured here.
     public func search(_ text: String, within place: PlaceFilter? = nil, edits: EditsFilter? = nil,
-                       keywords: Set<String>? = nil) async throws -> [String]?
+                       keywords: Set<String>? = nil, fileTypes: Set<PhotoFileType>? = nil, pairsShowAsOne: Bool = true) async throws -> [String]?
     {
         let words = SearchText.words(in: text)
-        guard !words.isEmpty || place != nil || edits != nil || keywords != nil else { return nil }
+        guard !words.isEmpty || place != nil || edits != nil || keywords != nil || fileTypes != nil else { return nil }
         var clauses: [String] = []
         var arguments = StatementArguments()
         for word in words {
@@ -204,6 +212,22 @@ public final nonisolated class PhotosIndexStore: Sendable {
             let folded = Set(keywords.map(SearchText.fold))
             clauses.append("id IN (SELECT assetID FROM photosAssetKeyword WHERE folded IN (\(databaseQuestionMarks(count: folded.count))))")
             arguments += StatementArguments(Array(folded))
+        }
+        if let fileTypes {
+            let own = PhotoFileType.condition(fileTypes, table: "photosAsset")
+            if pairsShowAsOne {
+                let twin = PhotoFileType.condition(fileTypes, table: "twin")
+                // Left to itself, SQLite looks for the twin through the index on `isRAW`, every
+                // non-RAW row for each RAW: 12 s for 74,000 photos, against 80 ms through the pairs'.
+                clauses.append("""
+                (\(own.sql) OR (isRAW = 1 AND nameStem <> '' AND EXISTS (SELECT 1 FROM photosAsset twin INDEXED BY photosAsset_pair
+                    WHERE twin.nameStem = photosAsset.nameStem AND twin.captureSecond = photosAsset.captureSecond AND twin.isRAW = 0 AND \(twin.sql))))
+                """)
+                arguments += StatementArguments(own.arguments + twin.arguments)
+            } else {
+                clauses.append(own.sql)
+                arguments += StatementArguments(own.arguments)
+            }
         }
         guard let place else {
             let sql = "SELECT id FROM photosAsset WHERE " + clauses.joined(separator: " AND ")

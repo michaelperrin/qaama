@@ -815,14 +815,21 @@ private struct GridSubtitle: View {
     let navigator: TimelineNavigator
     let source: any LibrarySource
     @Binding var selection: Set<LibraryAsset.ID>
+    /// True while the library has been applying a filter, a search or a sort for a moment: the
+    /// counts are still the earlier listing's.
+    @State private var isApplying = false
 
     var body: some View {
         let details = details
         Color.clear
             .navigationSubtitle([navigator.visibleDates, details.isEmpty ? nil : details].compactMap(\.self).joined(separator: " · "))
+            .settled(source.isApplyingQuery, into: $isApplying)
     }
 
     private var details: String {
+        if isApplying {
+            return source.query.isUnfiltered ? "Updating…" : "Filtering…"
+        }
         guard !source.assets.isEmpty else { return source.query.isUnfiltered ? "" : "No matches" }
         var text = source.query.isUnfiltered ? "\(source.assets.count) photos" : "\(source.assets.count) matching photos"
         if !selection.isEmpty {

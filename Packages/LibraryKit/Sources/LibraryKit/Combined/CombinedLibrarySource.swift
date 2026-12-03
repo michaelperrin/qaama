@@ -263,6 +263,10 @@ public final class CombinedLibrarySource: LibrarySource {
         members.lazy.compactMap(\.indexingNotice).first
     }
 
+    public var isApplyingQuery: Bool {
+        members.contains { $0.isApplyingQuery }
+    }
+
     // MARK: - Places
 
     public var hasPlaces: Bool {
@@ -279,6 +283,14 @@ public final class CombinedLibrarySource: LibrarySource {
             await located.append(contentsOf: member.locatedAssets())
         }
         return located
+    }
+
+    public func cameraChoices() async -> CameraChoices {
+        var choices = CameraChoices()
+        for member in members {
+            choices = await choices.merged(with: member.cameraChoices())
+        }
+        return choices
     }
 
     // MARK: - One photo, asked of its member

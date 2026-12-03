@@ -90,7 +90,7 @@ struct LibraryQueryTests {
         #expect(try await store.items(inFolder: folder.id, query: query).map(\.fileName) == ["b-sky.jpg"])
         query = LibraryQuery(); query.filters.flag = .notRejected
         #expect(try await store.items(inFolder: folder.id, query: query).map(\.fileName) == ["b-sky.jpg"])
-        query = LibraryQuery(); query.filters.edits = .edited; query.filters.rawOnly = true
+        query = LibraryQuery(); query.filters.edits = .edited; query.filters.fileTypes = [.raw]
         #expect(try await store.items(inFolder: folder.id, query: query).count == 1)
         query = LibraryQuery(); query.filters.edits = .notEdited
         #expect(try await store.items(inFolder: folder.id, query: query).map(\.fileName) == ["a-sea.jpg"])

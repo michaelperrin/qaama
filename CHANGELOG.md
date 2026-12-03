@@ -13,6 +13,12 @@ detail in `docs/FEATURES.md`.
 - A favorite's heart now sits in the bottom left corner of its thumbnail, as in Photos.
 - The context menu rates photos from a Rating submenu, with the five ratings as stars and
   Remove Rating, as in the Image menu.
+- Filter photos by file type (RAW, JPEG, HEIF, PNG, TIFF, other), several at once, in folders and
+  in the Photos library. It replaces the RAW filter; saved filters that used it keep working. A
+  RAW + JPEG pair shown as one photo counts as both.
+- Filter a folder's photos by camera, lens, aperture, shutter speed and ISO.
+- While a filter, a search or a sort takes a moment to apply, the Filter panel shows a spinner and
+  the window's subtitle says so.
 
 ### Editor
 - Mark the open photo as a favorite from the toolbar, the Image menu or its context menu.

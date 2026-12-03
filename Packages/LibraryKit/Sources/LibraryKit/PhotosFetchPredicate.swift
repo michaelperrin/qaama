@@ -2,16 +2,16 @@ import Foundation
 import Photos
 
 /// Translates a `LibraryQuery` into the predicate PhotoKit applies to a listing: its native filters,
-/// plus one identifier list for what it can't query: the local index's answers (RAW, JPEG twins, search,
-/// place, edits) and the photos of a group picked on the map.
+/// plus one identifier list for what it can't query: the local index's answers (file types, JPEG twins,
+/// search, place, edits) and the photos of a group picked on the map.
 ///
 /// An identifier list keeps the listing a plain fetch result (lazy rows, native sort, album scope, change
 /// tracking). Measured on 74,000 photos with 1,546 RAW: 47 ms for `IN`, 80 ms for `NOT IN`, against
 /// 59 ms unfiltered; exact in each of 787 albums.
 nonisolated enum PhotosFetchPredicate {
     /// `native` is what PhotoKit accepts on this system; `index` is nil when the source has no index;
-    /// `indexMatches` are the assets the index found for the search text, the place and the edits filters
-    /// (`PhotosIndexStore.search`), nil when neither is asked. `trash` are the photos deleted in Qaama
+    /// `indexMatches` are the assets the index found for the search text, the place, the edits and the file
+    /// type filters (`PhotosIndexStore.search`), nil when none is asked. `trash` are the photos deleted in Qaama
     /// (`PhotosTrash`): left out, or the only ones listed when `listsTrash` is true.
     /// Returns nil when the lists leave nothing to show: there is no fetch to run.
     static func make(query: LibraryQuery, native: Set<QueryCapability>, index: PhotosIndexSnapshot?, indexMatches: [String]? = nil,
@@ -40,8 +40,9 @@ nonisolated enum PhotosFetchPredicate {
             if let indexMatches {
                 allowed = allowed?.intersection(indexMatches) ?? Set(indexMatches)
             }
-            if filters.rawOnly {
-                // The JPEG twins aren't RAW: nothing more to exclude.
+            if filters.fileTypes == [.raw] {
+                // The library's RAW set, complete before the index is; other file types are among
+                // `indexMatches`. The JPEG twins aren't RAW: nothing more to exclude.
                 allowed = allowed?.intersection(index.rawIDs) ?? index.rawIDs
             } else if !query.includesPairedJPEGs {
                 excluded.formUnion(listsTrash ? index.twins(hiddenAmong: trash) : index.twinIDs)

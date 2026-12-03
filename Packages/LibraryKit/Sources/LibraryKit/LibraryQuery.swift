@@ -88,11 +88,11 @@ public nonisolated struct LibraryQuery: Hashable, Sendable {
     }
 
     /// In-memory evaluation, for sources that hold their assets in an array (and for tests).
-    public func matches(_ asset: LibraryAsset, isRAW: Bool = false) -> Bool {
+    public func matches(_ asset: LibraryAsset) -> Bool {
         if let scopedAssetIDs, !scopedAssetIDs.contains(asset.id) {
             return false
         }
-        guard filters.matches(asset, isRAW: isRAW) else { return false }
+        guard filters.matches(asset) else { return false }
         if let keywordScope {
             let folded = Set(keywordScope.map(SearchText.fold))
             guard asset.keywords.contains(where: { folded.contains(SearchText.fold($0)) }) else { return false }
@@ -128,7 +128,10 @@ public nonisolated enum QueryCapability: Sendable, Hashable {
     case rating
     case flag
     case edited
-    case raw
+    /// Photos of some kinds of file (`PhotoFileType`).
+    case fileType
+    /// Photos taken with some cameras and lenses, and some apertures, shutter speeds and ISO speeds.
+    case cameraSettings
     /// RAW + JPEG pairs exist as two photos here, so the JPEG twins can be hidden or shown.
     case pairedJPEGs
     case favorite

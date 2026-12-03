@@ -156,6 +156,33 @@ public protocol LibrarySource: AnyObject, Observable {
     /// A sentence to show with the photos while indexing makes the current listing provisional, or nil
     /// when what is shown is final.
     var indexingNotice: String? { get }
+    /// True while the photos shown are still those of an earlier query: a filter, a search or a sort
+    /// is being applied. Observable, for the window to say so.
+    var isApplyingQuery: Bool { get }
+    /// The cameras and lenses the photos of the library were taken with, for the Filter panel to
+    /// offer: empty where the source has no `.cameraSettings`. Read off the main actor.
+    func cameraChoices() async -> CameraChoices
+}
+
+/// The camera models and lens names found in a library's photos, each once, sorted for a menu.
+public nonisolated struct CameraChoices: Hashable, Sendable {
+    public var cameras: [String]
+    public var lenses: [String]
+
+    public init(cameras: [String] = [], lenses: [String] = []) {
+        self.cameras = cameras
+        self.lenses = lenses
+    }
+
+    /// The names of both, each once, in the order a menu lists them.
+    public func merged(with other: CameraChoices) -> CameraChoices {
+        CameraChoices(cameras: Self.sorted(cameras + other.cameras), lenses: Self.sorted(lenses + other.lenses))
+    }
+
+    /// Each name once, in the order of the Finder.
+    public static func sorted(_ names: some Sequence<String>) -> [String] {
+        Set(names).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
 }
 
 /// Progress of a background indexing pass.
@@ -355,6 +382,14 @@ public extension LibrarySource {
 
     func locatedAssets() async -> [LocatedAsset] {
         []
+    }
+
+    func cameraChoices() async -> CameraChoices {
+        CameraChoices()
+    }
+
+    var isApplyingQuery: Bool {
+        false
     }
 
     var placesVersion: Int {

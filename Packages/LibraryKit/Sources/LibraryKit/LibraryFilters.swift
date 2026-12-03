@@ -8,7 +8,8 @@ public nonisolated struct LibraryFilters: Hashable, Sendable {
     public var flag: FlagFilter?
     /// Photos with an edit, or without one.
     public var edits: EditsFilter?
-    public var rawOnly = false
+    /// Photos of one of these kinds of file. A RAW + JPEG pair shown as one photo is of both kinds.
+    public var fileTypes: Set<PhotoFileType>?
     /// Photos' hearts.
     public var favoritesOnly = false
     /// Photos taken from the lower bound up to, but not at, the upper one. A photo that says no
@@ -16,6 +17,15 @@ public nonisolated struct LibraryFilters: Hashable, Sendable {
     public var captureDates: Range<Date>?
     /// Photos taken within a distance of a place. A photo without a location isn't listed.
     public var place: PlaceFilter?
+    /// Photos taken with one of these cameras (the model their header names).
+    public var cameras: Set<String>?
+    /// Photos taken through one of these lenses (the name their header gives).
+    public var lenses: Set<String>?
+    /// Photos whose f-number, exposure time in seconds or ISO speed is within these ranges
+    /// (`ExposureScale.accepted`). A photo whose header doesn't say isn't listed.
+    public var aperture: ClosedRange<Double>?
+    public var shutterSpeed: ClosedRange<Double>?
+    public var iso: ClosedRange<Double>?
 
     public init() {}
 
@@ -24,8 +34,9 @@ public nonisolated struct LibraryFilters: Hashable, Sendable {
         self == LibraryFilters()
     }
 
-    /// In-memory evaluation, for sources that hold their assets in an array (and for tests).
-    public func matches(_ asset: LibraryAsset, isRAW: Bool = false) -> Bool {
+    /// In-memory evaluation, for sources that hold their assets in an array (and for tests). The
+    /// file type and the camera settings aren't part of an asset: such sources don't offer them.
+    public func matches(_ asset: LibraryAsset) -> Bool {
         if let rating, !rating.matches(asset.rating) {
             return false
         }
@@ -33,9 +44,6 @@ public nonisolated struct LibraryFilters: Hashable, Sendable {
             return false
         }
         if let edits, !edits.matches(hasEdit: asset.hasEdit) {
-            return false
-        }
-        if rawOnly, !isRAW {
             return false
         }
         if favoritesOnly, !asset.isFavorite {

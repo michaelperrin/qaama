@@ -31,9 +31,9 @@ struct PhotosFetchPredicateTests {
         #expect(matches(query, index: index) == ["raw", "pair-raw", "pair-jpeg", "jpeg"])
     }
 
-    @Test func rawOnlyKeepsTheLibrarysRAWSet() {
+    @Test func rawAloneKeepsTheLibrarysRAWSet() {
         var query = LibraryQuery()
-        query.filters.rawOnly = true
+        query.filters.fileTypes = [.raw]
         #expect(matches(query, index: index) == ["raw", "pair-raw"])
 
         // The twins aren't RAW, shown or not.
@@ -43,7 +43,7 @@ struct PhotosFetchPredicateTests {
 
     @Test func combinesWithTheNativeFilters() {
         var query = LibraryQuery()
-        query.filters.rawOnly = true
+        query.filters.fileTypes = [.raw]
         query.filters.favoritesOnly = true
         query.filters.rating = .atLeast(3)
         #expect(matches(query, index: index) == ["raw"])
@@ -87,10 +87,10 @@ struct PhotosFetchPredicateTests {
     @Test func searchCombinesWithRAWOnlyAndNativeFilters() {
         var query = LibraryQuery()
         query.searchText = "anything"
-        query.filters.rawOnly = true
+        query.filters.fileTypes = [.raw]
         #expect(matches(query, index: index, search: ["raw", "jpeg", "pair-jpeg"]) == ["raw"])
 
-        query.filters.rawOnly = false
+        query.filters.fileTypes = nil
         query.filters.favoritesOnly = true
         #expect(matches(query, index: index, search: ["raw", "pair-raw"]) == ["raw"])
     }
@@ -100,7 +100,7 @@ struct PhotosFetchPredicateTests {
         query.searchText = "anything"
         #expect(PhotosFetchPredicate.make(query: query, native: [], index: index, indexMatches: []) == nil)
         // Found photos, none of them RAW.
-        query.filters.rawOnly = true
+        query.filters.fileTypes = [.raw]
         #expect(PhotosFetchPredicate.make(query: query, native: [], index: index, indexMatches: ["jpeg"]) == nil)
         // No RAW in the library at all.
         #expect(PhotosFetchPredicate.make(query: query, native: [], index: PhotosIndexSnapshot()) == nil)
@@ -114,9 +114,9 @@ struct PhotosFetchPredicateTests {
         // Without an index too: the group doesn't come from it.
         #expect(matches(query, index: nil) == ["raw", "pair-jpeg", "jpeg"])
 
-        query.filters.rawOnly = true
+        query.filters.fileTypes = [.raw]
         #expect(matches(query, index: index) == ["raw"])
-        query.filters.rawOnly = false
+        query.filters.fileTypes = nil
         query.searchText = "anything"
         #expect(matches(query, index: index, search: ["jpeg", "pair-raw"]) == ["jpeg"])
         #expect(PhotosFetchPredicate.make(query: query, native: [], index: index, indexMatches: ["pair-raw"]) == nil)
@@ -124,7 +124,7 @@ struct PhotosFetchPredicateTests {
 
     @Test func withoutAnIndexOnlyNativeFiltersApply() {
         var query = LibraryQuery()
-        query.filters.rawOnly = true
+        query.filters.fileTypes = [.raw]
         #expect(matches(query, index: nil) == ["raw", "pair-raw", "pair-jpeg", "jpeg"])
     }
 
@@ -135,9 +135,9 @@ struct PhotosFetchPredicateTests {
         #expect(matches(query, index: nil, trash: ["raw"]) == ["pair-raw", "pair-jpeg", "jpeg"])
 
         // Whatever else narrows the listing.
-        query.filters.rawOnly = true
+        query.filters.fileTypes = [.raw]
         #expect(matches(query, index: index, trash: ["raw"]) == ["pair-raw"])
-        query.filters.rawOnly = false
+        query.filters.fileTypes = nil
         query.searchText = "anything"
         #expect(matches(query, index: index, search: ["raw", "jpeg"], trash: ["jpeg"]) == ["raw"])
         query.onlyAssetIDs = ["jpeg"]
