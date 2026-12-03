@@ -4219,6 +4219,16 @@ Interface
               grid), avant et après sur la même machine, Qaama ouvert à côté : égal au bruit près
               (ex. `grid-only/select-one` 24,9 contre 23,5 ms) ; `grid/toggle-sidebar` instable
               dans les deux passages (p95 1,3 et 1,5 s), sans conclusion possible.
+      - [ ] **Déposer des images d'une autre appli dans la photothèque Photos** (Michaël, le
+            3/12/2026 : « Il faudra peut-être faire la même chose pour importer des photos vers
+            Apple Photos (vers un album (ou all photos) dans la barre latérale ou la grid (all
+            photos ou album)) »). Sur la ligne Photos ou un album de la barre latérale, et sur la
+            grille de Photos ou d'un album : création des photos dans Photos, ajoutées à l'album
+            visé. À reprendre de l'import d'une carte vers Photos, qui sait déjà créer des photos
+            depuis des fichiers, les ranger dans un album, réunir RAW + JPEG en une photo, ne pas
+            réimporter et annuler (`CameraImport`, `PhotosLibrarySource.registerImport`). Même
+            `LibrarySource.add`, avec un album à la place d'un chemin, ou une méthode à part : à
+            trancher.
       - [ ] **Étudier des collections virtuelles pour les photos des dossiers** (piste 2,
             Michaël : « intéressante à étudier pour la suite (avantage / défauts, etc.) »), à la
             façon des collections de Lightroom. Questions à trancher : stockage (fichier JSON
