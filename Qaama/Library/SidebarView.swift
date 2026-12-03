@@ -26,10 +26,8 @@ struct SidebarView: View {
     /// The import being named, and what is typed for it.
     @State private var renamedImport: ImportRecord?
     @State private var importName = ""
-    /// The row photos, an album or a folder are being dragged over.
-    @State private var dropTargetID: String?
-    /// The closed folder of albums an album is held over, and the wait before it opens.
-    @State private var springLoading: (id: SidebarItem.ID, task: Task<Void, Never>)?
+    /// The row a drag is over, and the wait before a closed one opens: read by the row's tint alone.
+    @State private var drops = SidebarDropState()
     /// The rows of the outlines that are open, by identifier: as the app was left, to begin with.
     @State private var expanded: Set<SidebarItem.ID> = SidebarExpansion().rows
     /// The sections collapsed from their header, by `SidebarSection`: as the app was left, too.
@@ -41,6 +39,9 @@ struct SidebarView: View {
     /// Whether the sidebar scrolled to the selected row once already: the first time is the app
     /// opening on it.
     @State private var hasShownSelection = false
+    /// What the list shows as selected: `selection`, given to it once its row is listed (see
+    /// `showSelection(once:)`).
+    @State private var listSelection: LibrarySelection?
     @Environment(\.undoManager) private var undoManager
 
     var body: some View {
@@ -62,6 +63,7 @@ struct SidebarView: View {
                     guard let row = path?.last else { return }
                     expanded.formUnion(path?.dropLast() ?? [])
                     show(row, with: scroll)
+                    showSelection(once: row)
                 }
                 // A saved filter has no row above it, but sits below every album and folder.
                 .onChange(of: shownPresetID.flatMap { id in catalog.filterPresets.preset(id: id)?.id }, initial: true) { _, id in
@@ -71,6 +73,15 @@ struct SidebarView: View {
                 }
         }
         .onChange(of: expanded) { SidebarExpansion().rows = expanded }
+        // Selected from elsewhere: shown in the list at once where no outline row stands for it, and
+        // once its row is listed otherwise (`showSelection(once:)`).
+        .onChange(of: selection, initial: true) { _, new in
+            if let new, !SidebarItem.isInOutline(new) {
+                listSelection = new
+            } else if listSelection != new {
+                listSelection = nil
+            }
+        }
         .onChange(of: albumFilter) { collapsedWhileFiltering = [] }
         .onChange(of: collapsedSections) { SidebarExpansion().collapsedSections = collapsedSections }
         // A library selected from elsewhere (the app opening on it, an import just done, a card
@@ -157,6 +168,25 @@ struct SidebarView: View {
         return nil
     }
 
+    /// Gives the list the selection once the row standing for it had the time to be listed, with the
+    /// rows above it open.
+    ///
+    /// Not at once: given while the rows above it were being inserted (the app opening on a
+    /// subfolder, listed only once the folder is scanned), the list kept a row view of its own, drawn
+    /// selected, which it no longer tracked; a click on another row then showed two selections, the
+    /// orphan out of reach (an `NSTableRowView` more than the outline's rows, seen in its log,
+    /// macOS 27.2). A bug of SwiftUI's outline: check with each system update whether this wait is
+    /// still needed (see docs/PLAN.md).
+    private func showSelection(once _: SidebarItem.ID) {
+        guard listSelection != selection, let wanted = selection else { return }
+        Task {
+            try? await Task.sleep(for: .milliseconds(100))
+            // Selected elsewhere meanwhile: that selection gives itself to the list.
+            guard selection == wanted else { return }
+            listSelection = wanted
+        }
+    }
+
     /// Scrolls the sidebar to a row, once the rows above it had the time to open.
     private func show(_ row: some Hashable & Sendable, with scroll: ScrollViewProxy) {
         let anchor: UnitPoint? = hasShownSelection ? nil : .center
@@ -192,7 +222,12 @@ struct SidebarView: View {
     private func list(photosItems: [SidebarItem], albumFolders: Set<SidebarItem.ID>, folderItems: [SidebarItem], datesItem: SidebarItem,
                       keywordsItem: SidebarItem) -> some View
     {
-        List(selection: $selection) {
+        // A click selects at once; a selection from elsewhere reaches the list once its row is
+        // there (`showSelection(once:)`).
+        List(selection: Binding(get: { listSelection }, set: { new in
+            listSelection = new
+            selection = new
+        })) {
             // Above the sections: it shows what both of them list.
             Label("Map", systemImage: "map")
                 .help("Every photo of the Photos library and of the folders, where it was taken")
@@ -315,6 +350,9 @@ struct SidebarView: View {
         let label = label(item)
             .badge(item.badge ?? 0)
             .help(item.help ?? "")
+            // The row as the selection draws it, indentation included: drawn by the label alone, it
+            // was a small box around the icon and the name.
+            .listRowBackground(DropTargetHighlight(id: item.id, drops: drops))
         if let selection = item.selection {
             label.tag(selection)
         } else {
@@ -329,10 +367,10 @@ struct SidebarView: View {
         switch item.role {
         case let .album(album):
             dropTarget(item)
-                .dropDestination(for: PhotoDrag.self) { drags, _ in
-                    add(drags.flatMap(\.assetIDs), to: album)
+                .onDrop(of: [.qaamaPhotos], delegate: InAppPhotoDrop(target: "album \(album.title)", operation: .copy, isTargeted: { targeted(item, $0) }) { ids in
+                    add(ids, to: album)
                     return true
-                } isTargeted: { targeted(item, $0) }
+                })
         case let .albumFolder(id):
             dropTarget(item)
                 .dropDestination(for: AlbumDrag.self) { drags, _ in
@@ -364,19 +402,19 @@ struct SidebarView: View {
         }
     }
 
-    /// A label that takes drops over the whole row, tinted while something is dragged over it.
+    /// A label that takes drops over the whole row; the row is tinted while something is dragged
+    /// over it (`DropTargetHighlight`).
     private func dropTarget(_ item: SidebarItem) -> some View {
         Label(item.title, systemImage: item.symbol)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(.rect)
-            .background(dropTargetID == item.id ? AnyShapeStyle(.tint.opacity(0.3)) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 5))
     }
 
     private func targeted(_ item: SidebarItem, _ isTargeted: Bool) {
         if isTargeted {
-            dropTargetID = item.id
-        } else if dropTargetID == item.id {
-            dropTargetID = nil
+            drops.targetID = item.id
+        } else if drops.targetID == item.id {
+            drops.targetID = nil
         }
     }
 
@@ -411,14 +449,14 @@ struct SidebarView: View {
     private func springLoad(_ item: SidebarItem, _ isTargeted: Bool) {
         guard isTargeted else {
             // Another row may have been entered before this one was left: only this row's wait ends.
-            if springLoading?.id == item.id {
-                springLoading?.task.cancel()
-                springLoading = nil
+            if drops.springLoading?.id == item.id {
+                drops.springLoading?.task.cancel()
+                drops.springLoading = nil
             }
             return
         }
-        springLoading?.task.cancel()
-        springLoading = nil
+        drops.springLoading?.task.cancel()
+        drops.springLoading = nil
         // Filtered, the folders found show open already, and their rows aren't the ones kept open.
         let isKeyword = if case .keyword = item.role {
             true
@@ -430,9 +468,9 @@ struct SidebarView: View {
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled else { return }
             expanded.insert(item.id)
-            springLoading = nil
+            drops.springLoading = nil
         }
-        springLoading = (item.id, task)
+        drops.springLoading = (item.id, task)
     }
 
     /// Moves an album or a folder dropped in the albums: between two rows of a folder (nil: the top
@@ -598,6 +636,38 @@ private extension CameraDeviceKind {
         case .phone: "iphone"
         case .camera: "camera"
         }
+    }
+}
+
+/// What a drag over the sidebar is doing: the row it is over, and the wait before a closed row
+/// opens (spring-loading).
+///
+/// An object rather than state of the sidebar, which never reads it in its body: set there as a
+/// drag entered a row, the row's identifier had every row built again, which made the drop's
+/// target under the pointer anew; SwiftUI then told it exited and entered again, every frame, and
+/// a drop released in between was lost (seen in the log: no drop for a quick release).
+@Observable
+final class SidebarDropState {
+    var targetID: String?
+    @ObservationIgnored var springLoading: (id: String, task: Task<Void, Never>)?
+}
+
+/// The tint of the row something is dragged over, the shape and the color of the outline's own
+/// drop highlight: the row's background spans the whole row, indentation included, and the
+/// highlight sits 10 points in from either side, filled with the accent color (measured against it
+/// with a probe, macOS 27.2). AppKit draws its highlight only while it aims at the row itself, not
+/// near its top or bottom edge, where it aims between two rows, though SwiftUI still gives the drop
+/// to the row: this one stands in for it there. Lighter, it showed which of the two was drawn.
+/// Reads which row is targeted itself, so that only the tints change during a drag (see
+/// `SidebarDropState`).
+private struct DropTargetHighlight: View {
+    let id: String
+    let drops: SidebarDropState
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 8)
+            .fill(drops.targetID == id ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.clear))
+            .padding(.horizontal, 10)
     }
 }
 
@@ -786,6 +856,16 @@ private struct SidebarItem: Identifiable {
         self.folder = folder
         self.role = role
         self.children = children
+    }
+
+    /// Whether a row of an outline (Dates, Keywords, Apple Photos, Folders) stands for the
+    /// selection, which may then be listed only later (a subfolder, once its folder is scanned);
+    /// the others are rows of their own, there as soon as they are selected.
+    static func isInOutline(_ selection: LibrarySelection) -> Bool {
+        switch selection {
+        case .capturePeriod, .keyword, .photos, .photosAlbum, .recentlyDeleted, .folder, .subfolder: true
+        case .map, .filterPreset, .device, .importRecord: false
+        }
     }
 
     /// The first row that can be selected, depth first: the album Return opens in a filtered list.

@@ -23,6 +23,12 @@ detail in `docs/FEATURES.md`.
 ### Editor
 - Mark the open photo as a favorite from the toolbar, the Image menu or its context menu.
 
+### Fixes
+- Dropping photos on an album of the sidebar no longer freezes the app, and a quick drop is no
+  longer lost.
+- The row of an album or a keyword something is dragged over is highlighted as the selection is.
+- The sidebar no longer shows two selections after the app reopens on a subfolder.
+
 ## 2026-12-02
 
 ### Library

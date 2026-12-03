@@ -2,6 +2,7 @@ import CoreTransferable
 import EditorKit
 import ImageIO
 import LibraryKit
+import OSLog
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -10,13 +11,67 @@ nonisolated extension UTType {
     static let qaamaPhotos = UTType(exportedAs: "fr.michaelperrin.qaama.photos")
 }
 
-/// What an album of the sidebar takes from a drag: photos by identifier, which mean nothing outside
-/// Qaama. A drag of several photos brings one per photo.
+/// What says, on the pasteboard, that photos of Qaama are dragged: photos by identifier, which
+/// mean nothing outside Qaama. A drag of several photos brings one per photo. A drop inside the app
+/// reads the identifiers from `InAppPhotoDrag`, never from the pasteboard (see there).
 nonisolated struct PhotoDrag: Codable, Transferable {
     let assetIDs: [LibraryAsset.ID]
 
     static var transferRepresentation: some TransferRepresentation {
         CodableRepresentation(contentType: .qaamaPhotos)
+    }
+}
+
+/// The photos of the drag under way, by identifier, set when a drag starts in the grid or the
+/// editor: what a drop on the sidebar (an album, a folder) takes.
+///
+/// Not read from the pasteboard: asking SwiftUI for the drop's items (`dropDestination(for:)`)
+/// made AppKit resolve the photo's file too, a promise written on the main actor, which was
+/// waiting for the drop: the app hung (`NSItemProvider.loadURLSynchronously`, seen with `sample`
+/// on a drop onto a folder). A drop that says it carries `UTType.qaamaPhotos` comes from this
+/// app, whose last drag is this one.
+@MainActor
+enum InAppPhotoDrag {
+    static var assetIDs: [LibraryAsset.ID] = []
+}
+
+/// Takes the photos dragged inside the app (`InAppPhotoDrag`), checking only the types the drag
+/// announces, without reading any of its items.
+struct InAppPhotoDrop: DropDelegate {
+    /// What the row stands for, for the log.
+    let target: String
+    /// Copy for an album, which the photos join; move for a folder, which they leave theirs for.
+    let operation: DropOperation
+    let isTargeted: (Bool) -> Void
+    /// Returns whether the drop was taken.
+    let perform: ([LibraryAsset.ID]) -> Bool
+    private static let logger = Logger(subsystem: "fr.michaelperrin.qaama", category: "InAppPhotoDrop")
+
+    func validateDrop(info: DropInfo) -> Bool {
+        let isValid = info.hasItemsConforming(to: [.qaamaPhotos])
+        Self.logger.debug("Validate drop on \(target, privacy: .public): \(isValid)")
+        return isValid
+    }
+
+    func dropEntered(info _: DropInfo) {
+        Self.logger.debug("Drop entered \(target, privacy: .public)")
+        isTargeted(true)
+    }
+
+    func dropExited(info _: DropInfo) {
+        Self.logger.debug("Drop exited \(target, privacy: .public)")
+        isTargeted(false)
+    }
+
+    func dropUpdated(info _: DropInfo) -> DropProposal? {
+        DropProposal(operation: operation)
+    }
+
+    func performDrop(info _: DropInfo) -> Bool {
+        isTargeted(false)
+        let taken = perform(InAppPhotoDrag.assetIDs)
+        Self.logger.notice("Drop of \(InAppPhotoDrag.assetIDs.count) photos on \(target, privacy: .public): \(taken ? "taken" : "refused", privacy: .public)")
+        return taken
     }
 }
 
@@ -92,6 +147,7 @@ nonisolated struct OutgoingPhoto: Transferable, Identifiable {
     /// The photo open in the editor, named, for a drag from the canvas.
     @MainActor
     static func dragged(editing editor: EditorModel) -> OutgoingPhoto {
+        InAppPhotoDrag.assetIDs = [editor.assetID]
         var photo = make(editing: editor)
         photo.fileName = OutgoingPhotoFile.fileName(for: editor)
         return photo

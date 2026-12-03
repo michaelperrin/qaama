@@ -656,6 +656,7 @@ struct AssetGridView: View {
     private func draggedPhotos(_ ids: [LibraryAsset.ID]) -> [OutgoingPhoto] {
         let clock = ContinuousClock()
         let start = clock.now
+        InAppPhotoDrag.assetIDs = ids
         let photos = ids.map { OutgoingPhoto.dragged(id: $0, in: source) }
         Self.logger.notice("Drag of \(photos.count) photos prepared in \(clock.now - start, privacy: .public)")
         return photos
