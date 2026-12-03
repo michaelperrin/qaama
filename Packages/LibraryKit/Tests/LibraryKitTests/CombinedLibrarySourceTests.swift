@@ -56,7 +56,7 @@ struct CombinedLibrarySourceTests {
         await library.waitUntilWoven()
 
         #expect(library.assets.map(\.id) == ["a-0", "b-0", "a-1", "a-2", "b-1", "a-3", "b-2"])
-        #expect(!library.capabilities.contains(.moving))
+        #expect(library.capabilities.isDisjoint(with: [.moving, .adding]))
 
         library.setMembers([a])
         await library.waitUntilWoven()

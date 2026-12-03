@@ -4204,8 +4204,21 @@ Interface
               `DroppedImages` prend le fichier lui-même quand le glisser donne son emplacement (le
               Finder), sinon une copie dans un dossier temporaire (navigateur, Photos), retirée
               ensuite. Le sidecar d'une image glissée du Finder n'est pas copié : le bac à sable
-              ne donne accès qu'aux fichiers glissés. Reste ouvert : déposer sur la grille d'un
-              dossier, un dossier entier, et l'import par la feuille d'import.
+              ne donne accès qu'aux fichiers glissés. Reste ouvert : un dossier entier, et l'import
+              par la feuille d'import.
+            - Dépôt sur la grille du dossier affiché, demandé par Michaël le même jour (« il faudra
+              gérer un déposer sur la mosaïque en cours (si on est dans un dossier) ») : capacité
+              `.adding` et `LibrarySource.add(_:toFolder:undoManager:)` (dossiers seulement ; All
+              Files ne l'a pas, faute de dossier où copier), copie dans le sous-dossier montré
+              (`query.folderPath`). Le dépôt est posé sur le contenu de la grille, à l'intérieur de
+              la vue de défilement (autour, elle perdrait le fondu sous la barre d'outils) ; ce
+              contenu fait au moins la hauteur visible. Les photos de la grille elle-même sont
+              refusées sans rien lire (`PhotoDrop` sans `perform`). Liseré d'accent pendant le
+              survol, lu par une feuille seule (`GridDropState`), pour ne rien reconstruire de la
+              grille pendant un glisser (leçon de la barre latérale). Benchmark des vues (filtre
+              grid), avant et après sur la même machine, Qaama ouvert à côté : égal au bruit près
+              (ex. `grid-only/select-one` 24,9 contre 23,5 ms) ; `grid/toggle-sidebar` instable
+              dans les deux passages (p95 1,3 et 1,5 s), sans conclusion possible.
       - [ ] **Étudier des collections virtuelles pour les photos des dossiers** (piste 2,
             Michaël : « intéressante à étudier pour la suite (avantage / défauts, etc.) »), à la
             façon des collections de Lightroom. Questions à trancher : stockage (fichier JSON

@@ -39,6 +39,9 @@ struct AssetGridView: View {
     var onDuplicate: (([LibraryAsset.ID]) -> Void)?
     /// Asks a name, then moves these photos into a new folder; nil leaves the command out.
     var onNewFolder: (([LibraryAsset.ID]) -> Void)?
+    /// Takes the items of images dropped from another app on the grid (the folder shown copies
+    /// them in); returns whether the drop was taken. Nil where nothing can be dropped.
+    var onDropFiles: (([NSItemProvider]) -> Bool)?
     /// Deletes these photos, after confirmation; nil leaves the command out.
     var onDelete: (([LibraryAsset.ID]) -> Void)?
     /// Puts these deleted photos back in the library; nil leaves the command out.
@@ -79,6 +82,8 @@ struct AssetGridView: View {
     /// A plain object: it changes on every scroll frame and must not rebuild the grid.
     @State private var viewport = GridViewport()
     @State private var marquee = GridMarquee()
+    /// Whether images from another app are dragged over the grid, for its tint alone.
+    @State private var drops = GridDropState()
     /// The height of the visible area, which the content fills at least: the rectangle of selection
     /// can then start below the last row.
     @State private var visibleHeight: CGFloat = 0
@@ -160,6 +165,12 @@ struct AssetGridView: View {
             .contentShape(.rect)
             .simultaneousGesture(marqueeGesture)
             .overlay(alignment: .topLeading) { GridMarqueeRectangle(marquee: marquee) }
+            // Inside the scroll view, as the content is: around it, the scroll view would lose the
+            // toolbar's soft edge. The content is at least as tall as the view, so it takes a drop
+            // anywhere; the tint reads the drop alone (`GridDropState`), so that nothing of the
+            // grid is built again while a drag goes over it.
+            .overlay { GridDropHighlight(drops: drops) }
+            .modifier(GridFileDrop(drops: drops, takeFiles: onDropFiles))
             .coordinateSpace(.named(GridMarquee.space))
         }
         .scrollPosition($scrollPosition)
@@ -1409,6 +1420,42 @@ private extension GridMove {
         case .rightArrow: .right
         case .upArrow: .up
         default: .down
+        }
+    }
+}
+
+/// Whether images from another app are dragged over the grid: read by its tint alone
+/// (`GridDropHighlight`), never by the grid's body, which a drag would otherwise build again at
+/// every row it crosses.
+@Observable
+final class GridDropState {
+    var isTargeted = false
+}
+
+/// A line of the accent color around the grid while images from another app are dragged over it,
+/// as the Finder marks a window that takes a drop.
+private struct GridDropHighlight: View {
+    let drops: GridDropState
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 6)
+            .strokeBorder(Color.accentColor, lineWidth: drops.isTargeted ? 3 : 0)
+            .allowsHitTesting(false)
+    }
+}
+
+/// Takes images dropped from another app on the grid, where `takeFiles` is given; the grid's own
+/// photos are refused without reading anything (`PhotoDrop`).
+private struct GridFileDrop: ViewModifier {
+    let drops: GridDropState
+    let takeFiles: (([NSItemProvider]) -> Bool)?
+
+    func body(content: Content) -> some View {
+        if let takeFiles {
+            let drop = PhotoDrop(target: "grid", operation: .copy, isTargeted: { drops.isTargeted = $0 }, perform: nil, takeFiles: takeFiles)
+            content.onDrop(of: drop.types, delegate: drop)
+        } else {
+            content
         }
     }
 }

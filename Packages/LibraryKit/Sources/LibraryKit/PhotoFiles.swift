@@ -174,9 +174,8 @@ nonisolated enum PhotoFiles {
         for file in files {
             do {
                 let values = try file.resourceValues(forKeys: [.contentTypeKey, .fileSizeKey, .isRegularFileKey])
-                guard values.isRegularFile == true, values.contentType?.conforms(to: .image) == true else { continue }
-                guard case let .copy(destination) = CameraImportFiles.placement(name: file.lastPathComponent, byteSize: Int64(values.fileSize ?? 0),
-                                                                                in: directory)
+                guard values.isRegularFile == true, values.contentType?.conforms(to: .image) == true, case let .copy(destination) = CameraImportFiles.placement(name: file.lastPathComponent, byteSize: Int64(values.fileSize ?? 0),
+                                                                                                                                                                in: directory)
                 else { continue }
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
                 try FileManager.default.copyItem(at: file, to: destination)

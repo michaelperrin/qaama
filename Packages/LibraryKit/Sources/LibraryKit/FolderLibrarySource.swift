@@ -30,7 +30,7 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
     public private(set) var loadError: String?
 
     public var capabilities: Set<LibraryCapability> {
-        [.favorite, .rating, .flag, .keywords, .captureDate, .location, .originalLocation, .deletion, .duplication, .moving, .editing]
+        [.favorite, .rating, .flag, .keywords, .captureDate, .location, .originalLocation, .deletion, .duplication, .moving, .adding, .editing]
     }
 
     public var queryCapabilities: Set<QueryCapability> {
@@ -628,10 +628,8 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
         fileSteps.register(inverse, named: "New Folder with Selection", with: undoManager)
     }
 
-    /// Copies image files from elsewhere (dropped from the Finder or another app) into the folder at
-    /// `path` from its root ("" for the root), as one step an undo reverts by moving the copies to
-    /// the Trash. Files of the same name and size there already aren't copied again, and files that
-    /// aren't images are left out. Returns how many were copied; throws when none could be.
+    /// The undo moves the copies to the Trash. The folder is scanned again by the source that scans
+    /// it: a view that doesn't (a preset's) lists the copies once its watcher has seen them.
     @discardableResult
     public func add(_ files: [URL], toFolder path: String, undoManager: UndoManager?) async throws -> Int {
         let destination = try directory(at: path)

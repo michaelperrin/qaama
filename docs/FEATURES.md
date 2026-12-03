@@ -416,7 +416,8 @@ can feed a website one day. Dates are when the feature landed.
   - Nothing is overwritten: a photo whose name is taken in the folder stays where it is, and the
     others move.
 - Add images from the Finder or another app (2026-12-03) by dropping them onto a folder or a
-  subfolder in the sidebar: they are copied in, as from a card, a file of the same name and size
+  subfolder in the sidebar, or onto the grid of the folder shown, which a line of the accent
+  color marks while they are over it: they are copied in, as from a card, a file of the same name and size
   already there being left out and a name taken giving "IMG_1 2.jpg". Undo moves the copies to
   the Trash.
 

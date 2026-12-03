@@ -198,7 +198,7 @@ struct LibraryContentView: View {
                     SettledWidth(trailingColumnWidth: EditorInspector.width) {
                         AssetGridView(source: source, selection: $selection, onOpen: openEditor,
                                       onAdjustDate: adjustDate, onLocation: runLocation, albums: albumsAction, onDuplicate: duplicate,
-                                      onNewFolder: askNewFolder, onDelete: askToDelete, onRestore: restore,
+                                      onNewFolder: askNewFolder, onDropFiles: dropFilesAction, onDelete: askToDelete, onRestore: restore,
                                       navigator: navigator, place: gridPlace, openings: gridOpenings, landing: photoLanding)
                             .safeAreaInset(edge: .top, spacing: 0) {
                                 GridNotice(source: source, notice: notice, deleteAll: deleteAllAction)
@@ -659,6 +659,26 @@ struct LibraryContentView: View {
                                  restore: capabilities.contains(.restoration) ? { restore(targets()) } : nil,
                                  // The grid's alone: the photo open in the editor stays in its folder.
                                  newFolder: capabilities.contains(.moving) && editorSession == nil ? { askNewFolder(targets()) } : nil)
+    }
+
+    /// Images dropped from another app on the grid of a folder: copied into the folder it shows, as
+    /// one undoable step. Nil where the library takes no files.
+    private var dropFilesAction: (([NSItemProvider]) -> Bool)? {
+        guard source.capabilities.contains(.adding) else { return nil }
+        return { providers in
+            guard !providers.isEmpty else { return false }
+            let path = source.query.folderPath ?? ""
+            Task {
+                let dropped = await DroppedImages.load(from: providers)
+                defer { dropped.discard() }
+                do {
+                    try await source.add(dropped.files, toFolder: path, undoManager: undoManager)
+                } catch {
+                    decisionError = error.localizedDescription
+                }
+            }
+            return true
+        }
     }
 
     /// New Folder with Selection: asks the name of the folder to make in the one the grid shows.

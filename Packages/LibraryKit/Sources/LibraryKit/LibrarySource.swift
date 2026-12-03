@@ -107,6 +107,12 @@ public protocol LibrarySource: AnyObject, Observable {
     /// photos into it, as one step: New Folder with Selection. Undoing moves them back, and removes
     /// the folder when nothing else was put in it.
     func moveToNewFolder(_ assetIDs: [LibraryAsset.ID], named name: String, in parentPath: String, undoManager: UndoManager?) async throws
+    /// Copies image files from elsewhere (a drop from the Finder or another app) into the folder at
+    /// `path` from the library's root ("" for the root), as one step an undo reverts. Files of the
+    /// same name and size there already aren't copied again, files that aren't images are left out.
+    /// Returns how many were copied; throws when none could be.
+    @discardableResult
+    func add(_ files: [URL], toFolder path: String, undoManager: UndoManager?) async throws -> Int
 
     /// Original pixels and previously saved recipe, to open the photo in the editor.
     func editingInput(for asset: LibraryAsset) async throws -> EditingInput
@@ -349,6 +355,10 @@ public extension LibrarySource {
         throw LibrarySourceError.unsupported(.moving)
     }
 
+    func add(_: [URL], toFolder _: String, undoManager _: UndoManager?) async throws -> Int {
+        throw LibrarySourceError.unsupported(.adding)
+    }
+
     func resourceInfo(for asset: LibraryAsset) async -> AssetResourceInfo {
         AssetResourceInfo(asset)
     }
@@ -462,6 +472,8 @@ public nonisolated enum LibraryCapability: Sendable, Hashable {
     case restoration
     /// Moving photos from one folder of the library to another, a new one included.
     case moving
+    /// Copying image files from elsewhere into a folder of the library (a drop from the Finder).
+    case adding
     /// Opening a photo in the editor, storing its edit, pasting adjustments on it and exporting it:
     /// what the photos of a library allow, and those still on a card don't.
     case editing
@@ -497,6 +509,7 @@ public nonisolated enum LibrarySourceError: Error, LocalizedError, Sendable {
             case .duplication: "Photos can't be duplicated in this library."
             case .restoration: "There is nothing to restore here."
             case .moving: "Photos can't be moved to another folder in this library."
+            case .adding: "Files can't be added to this library."
             case .editing: "Photos can't be edited here: import them first."
             }
         case let .folderUnreadable(url):

@@ -46,8 +46,9 @@ struct PhotoDrop: DropDelegate {
     /// they leave theirs for. Files from elsewhere are always copied.
     let operation: DropOperation
     let isTargeted: (Bool) -> Void
-    /// Returns whether the drop was taken.
-    let perform: ([LibraryAsset.ID]) -> Bool
+    /// Takes the app's own photos; returns whether the drop was taken. Nil where they can't be
+    /// dropped (the grid they come from), which then refuses them without reading anything.
+    let perform: (([LibraryAsset.ID]) -> Bool)?
     /// Takes the items of a drop from another app, whose images are in `DroppedImages`; returns
     /// whether it was taken. Nil where only the app's own photos can be dropped.
     var takeFiles: (([NSItemProvider]) -> Bool)?
@@ -58,7 +59,7 @@ struct PhotoDrop: DropDelegate {
 
     /// The types to give `onDrop(of:delegate:)` for this delegate.
     var types: [UTType] {
-        takeFiles == nil ? [.qaamaPhotos] : [.qaamaPhotos] + Self.fileTypes
+        (perform == nil ? [] : [.qaamaPhotos]) + (takeFiles == nil ? [] : Self.fileTypes)
     }
 
     private func isFromApp(_ info: DropInfo) -> Bool {
@@ -66,7 +67,7 @@ struct PhotoDrop: DropDelegate {
     }
 
     func validateDrop(info: DropInfo) -> Bool {
-        let isValid = isFromApp(info) || takeFiles != nil && info.hasItemsConforming(to: Self.fileTypes)
+        let isValid = isFromApp(info) ? perform != nil : takeFiles != nil && info.hasItemsConforming(to: Self.fileTypes)
         Self.logger.debug("Validate drop on \(target, privacy: .public): \(isValid)")
         return isValid
     }
@@ -89,6 +90,7 @@ struct PhotoDrop: DropDelegate {
         isTargeted(false)
         // The app's own photos first: their items are never read (see `InAppPhotoDrag`).
         if isFromApp(info) {
+            guard let perform else { return false }
             let taken = perform(InAppPhotoDrag.assetIDs)
             Self.logger.notice("Drop of \(InAppPhotoDrag.assetIDs.count) photos on \(target, privacy: .public): \(taken ? "taken" : "refused", privacy: .public)")
             return taken

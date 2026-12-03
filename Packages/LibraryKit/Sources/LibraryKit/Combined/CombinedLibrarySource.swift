@@ -250,10 +250,10 @@ public final class CombinedLibrarySource: LibrarySource {
     // MARK: - What the library can do
 
     /// What every member can store: a decision one of them can't keep isn't offered. Nor moving
-    /// photos to a new folder, which would have no folder to be made in.
+    /// photos to a new folder, nor adding files, which would have no folder to go to.
     public var capabilities: Set<LibraryCapability> {
         members.dropFirst().reduce(members.first?.capabilities ?? []) { $0.intersection($1.capabilities) }
-            .subtracting([.moving])
+            .subtracting([.moving, .adding])
     }
 
     /// The filters every member honors. No other order than the two by date: listings sorted by
