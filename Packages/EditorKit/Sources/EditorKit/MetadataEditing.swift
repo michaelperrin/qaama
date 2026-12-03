@@ -3,8 +3,10 @@ import ImageIOKit
 import LibraryKit
 import OSLog
 
-/// What the user decides about a photo: its rating, its pick / reject flag, its keywords.
+/// What the user decides about a photo: whether it is a favorite, its rating, its pick / reject
+/// flag, its keywords.
 public nonisolated enum LibraryDecision: Hashable, Sendable {
+    case favorite(Bool)
     case rating(Int)
     case flag(ItemFlag)
     case keywords([String])
@@ -12,6 +14,7 @@ public nonisolated enum LibraryDecision: Hashable, Sendable {
     /// The name the Edit menu gives to undoing it.
     public var actionName: String {
         switch self {
+        case .favorite: "Favorite"
         case .rating: "Rating"
         case .flag: "Flag"
         case .keywords: "Keywords"
@@ -21,6 +24,7 @@ public nonisolated enum LibraryDecision: Hashable, Sendable {
     /// What the source writes for it.
     var change: AssetChange {
         switch self {
+        case let .favorite(isFavorite): .favorite(isFavorite)
         case let .rating(rating): .rating(rating)
         case let .flag(flag): .flag(flag)
         case let .keywords(keywords): .keywords(keywords)
@@ -34,6 +38,7 @@ public extension LibrarySource {
     func current(_ decision: LibraryDecision, of asset: LibraryAsset) async -> LibraryDecision {
         let now = self.asset(id: asset.id) ?? asset
         switch decision {
+        case .favorite: return .favorite(now.isFavorite)
         case .rating: return .rating(now.rating)
         case .flag: return .flag(now.flag)
         case .keywords: return await .keywords(keywords(for: now))

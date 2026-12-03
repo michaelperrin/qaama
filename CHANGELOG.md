@@ -3,6 +3,20 @@
 What changed in Qaama for its users, day by day. Newest first. Each feature is described in more
 detail in `docs/FEATURES.md`.
 
+## 2026-12-03
+
+### Library
+- Mark photos as favorites, or no longer, from Image › Favorite (period key), the context menu,
+  the heart in the toolbar, or the heart that shows on a thumbnail under the pointer. Photos'
+  own favorites in the Photos library; in folders, kept in the sidecar.
+- Filter a folder's photos to its favorites.
+- A favorite's heart now sits in the bottom left corner of its thumbnail, as in Photos.
+- The context menu rates photos from a Rating submenu, with the five ratings as stars and
+  Remove Rating, as in the Image menu.
+
+### Editor
+- Mark the open photo as a favorite from the toolbar, the Image menu or its context menu.
+
 ## 2026-12-02
 
 ### Library

@@ -136,6 +136,26 @@ struct MetadataEditingTests {
         #expect(!idle.canUndo)
     }
 
+    @Test func favoritesAreOneUndoableStepThatGivesBackEachPhotosOwn() async throws {
+        let source = SampleLibrarySource(count: 2)
+        // The first sample photo is a favorite, the second isn't.
+        let assets = Array(source.assets.prefix(2))
+        #expect(assets.map(\.isFavorite) == [true, false])
+        let manager = UndoManager()
+        manager.groupsByEvent = false
+
+        manager.beginUndoGrouping()
+        let written = try await MetadataEditing.apply(assets.map { ($0, .favorite(true)) }, in: source, undoManager: manager)
+        manager.endUndoGrouping()
+        #expect(written == 1)
+        #expect(assets.allSatisfy { source.asset(id: $0.id)?.isFavorite == true })
+        #expect(manager.undoActionName == "Favorite")
+
+        manager.undo()
+        await wait { assets.map { source.asset(id: $0.id)?.isFavorite } == [true, false] }
+        #expect(assets.map { source.asset(id: $0.id)?.isFavorite } == [true, false])
+    }
+
     @Test func aSourceThatCannotStoreDatesReportsItAndLeavesNothingToUndo() async {
         let source = SampleLibrarySource(count: 1)
         source.capabilities = [.rating]

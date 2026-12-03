@@ -490,6 +490,9 @@ struct AssetGridView: View {
         actions.decide = { decision, asset in
             run { try await MetadataEditing.apply(targets(for: asset).map { ($0, decision) }, in: source, undoManager: undoManager) }
         }
+        actions.toggleFavorite = { asset in
+            run { try await MetadataEditing.apply([(asset, .favorite(!asset.isFavorite))], in: source, undoManager: undoManager) }
+        }
         actions.targetIDs = targetIDs(for:)
         actions.albums = albums
     }
@@ -610,17 +613,20 @@ struct AssetGridView: View {
         selection.contains(asset.id) ? Array(selection) : [asset.id]
     }
 
-    /// The rating rows of the context menus as the selected photos share them: nil values when they
+    /// The decision rows of the context menus as the selected photos share them: nil values when they
     /// differ, or when the selection is too large to look up on every update. Nil where the library
-    /// stores neither rating nor flag.
+    /// stores no favorite, rating nor flag.
     private func sharedDecisions() -> AssetGridCell.DecisionState? {
+        let canFavorite = source.capabilities.contains(.favorite)
         let canRate = source.capabilities.contains(.rating)
         let canFlag = source.capabilities.contains(.flag)
-        guard canRate || canFlag else { return nil }
-        // Too many to look up: Remove Rating and Remove Flag are offered, in case.
-        var state = AssetGridCell.DecisionState(rating: nil, flag: nil, hasRating: true, hasFlag: true, canRate: canRate, canFlag: canFlag)
+        guard canFavorite || canRate || canFlag else { return nil }
+        // Too many to look up: Favorite (not Unfavorite), Remove Rating and Remove Flag are offered, in case.
+        var state = AssetGridCell.DecisionState(isFavorite: nil, rating: nil, flag: nil, hasRating: true, hasFlag: true,
+                                                canFavorite: canFavorite, canRate: canRate, canFlag: canFlag)
         if selection.count > 1, selection.count <= AssetInfoModel.selectionLimit {
             let assets = selection.compactMap { source.asset(id: $0) }
+            state.isFavorite = AssetInfoModel.shared(assets.map(\.isFavorite))
             state.rating = AssetInfoModel.shared(assets.map(\.rating))
             state.flag = AssetInfoModel.shared(assets.map(\.flag))
             state.hasRating = assets.contains { $0.rating > 0 }
@@ -633,6 +639,7 @@ struct AssetGridView: View {
     private func decisionState(of asset: LibraryAsset, sharing shared: AssetGridCell.DecisionState) -> AssetGridCell.DecisionState {
         guard !actsOnSelection(asset) else { return shared }
         var state = shared
+        state.isFavorite = asset.isFavorite
         state.rating = asset.rating
         state.flag = asset.flag
         state.hasRating = asset.rating > 0
@@ -1007,8 +1014,10 @@ final class AssetGridActions {
     var duplicate: (LibraryAsset) -> Void = { _ in }
     var delete: (LibraryAsset) -> Void = { _ in }
     var restore: (LibraryAsset) -> Void = { _ in }
-    /// Writes a rating or a flag to the photos the menu acts on.
+    /// Writes a favorite, a rating or a flag to the photos the menu acts on.
     var decide: (LibraryDecision, LibraryAsset) -> Void = { _, _ in }
+    /// The heart on a photo: that photo alone, selected or not, as in Photos.
+    var toggleFavorite: (LibraryAsset) -> Void = { _ in }
     /// The photos a context menu acts on, by identifier: the selection when the photo is part of it.
     var targetIDs: (LibraryAsset) -> [LibraryAsset.ID] = { [$0.id] }
     var albums: AlbumsAction?
@@ -1075,7 +1084,7 @@ struct AssetGridCell: View, Equatable {
         /// The photos are deleted ones, which can be put back in the library.
         var canRestore: Bool
         var albums: AlbumState?
-        /// Nil where the library stores neither rating nor flag: the rows are left out.
+        /// Nil where the library stores no favorite, rating nor flag: the rows are left out.
         var decisions: DecisionState?
         /// Changes after each menu closed, so the menu is built anew the next time it opens.
         var generation = 0
@@ -1089,14 +1098,17 @@ struct AssetGridCell: View, Equatable {
         var canPaste: Bool
     }
 
-    /// What the rating and flag rows show and offer.
+    /// What the favorite, rating and flag rows show and offer.
     nonisolated struct DecisionState: Equatable {
+        /// True when every photo acted on is a favorite; nil when they differ, or too many are selected to tell.
+        var isFavorite: Bool?
         /// The rating of the photos acted on; nil when they differ, or too many are selected to tell.
         var rating: Int?
         var flag: ItemFlag?
         /// Some photo acted on has a rating, or a flag: Remove Rating and Remove Flag are offered.
         var hasRating: Bool
         var hasFlag: Bool
+        var canFavorite: Bool
         var canRate: Bool
         var canFlag: Bool
     }
@@ -1126,6 +1138,8 @@ struct AssetGridCell: View, Equatable {
     private nonisolated let identities: [ObjectIdentifier]
     /// Not read by `body`: where the cell is, to tell it again when it comes back on screen.
     @State private var place = GridCellPlace()
+    /// The pointer is over the photo: its heart shows, to make it a favorite.
+    @State private var isHovered = false
 
     init(asset: LibraryAsset, index: Int, side: CGFloat, fit: ThumbnailFit, isSelected: Bool, menu: MenuState,
          source: any LibrarySource, actions: AssetGridActions)
@@ -1142,7 +1156,7 @@ struct AssetGridCell: View, Equatable {
     }
 
     var body: some View {
-        AssetThumbnailView(asset: asset, source: source, side: side, fit: fit, isSelected: isSelected,
+        AssetThumbnailView(asset: asset, source: source, side: side, fit: fit, isSelected: isSelected, leavesFavoriteToCell: showsHeart,
                            onShow: { [actions, index, id = asset.id] image in actions.show(index, id, image) })
             .gesture(TapGesture(count: 2).onEnded { actions.open(asset.id) })
             // One tap gesture, dispatched on the modifiers held at the time: a plain TapGesture
@@ -1152,6 +1166,9 @@ struct AssetGridCell: View, Equatable {
             // To an album of the sidebar, or out of Qaama as a file; with the selection when the photo is
             // part of it (the grid's `dragContainer`).
             .modifier(GridDragItem(id: asset.id, isEnabled: menu.canEdit || menu.albums != nil))
+            // Over the gestures, not under them: a click on the heart is the button's alone, and
+            // neither selects the photo nor opens it.
+            .overlay { heart }
             // Observed by every cell on screen, but it changes only as the editor closes, and back.
             .opacity(actions.landing?.hiddenAssetID == asset.id ? 0 : 1)
             .onAppear {
@@ -1176,6 +1193,26 @@ struct AssetGridCell: View, Equatable {
             // Only the photo answers the pointer, not the square around it: measured with a probe, a
             // cell otherwise took presses well beyond its photo, unevenly from row to row.
             .contentShape(CenteredRectangle(size: photoSize))
+            .onHover { isHovered = $0 }
+    }
+
+    /// A favorite's heart, and the empty one of the photo under the pointer, where the thumbnail draws
+    /// its marks: the photo's bottom leading corner. Only where the library stores favorites.
+    private var showsHeart: Bool {
+        menu.decisions?.canFavorite == true && (asset.isFavorite || isHovered)
+    }
+
+    private var heart: some View {
+        ZStack(alignment: .bottomLeading) {
+            Color.clear
+                .allowsHitTesting(false)
+            if showsHeart {
+                FavoriteHeartButton(isFavorite: asset.isFavorite) { actions.toggleFavorite(asset) }
+                    .padding(AssetThumbnailView.marksPadding)
+            }
+        }
+        // The thumbnail's marks are laid out around the photo and its selection ring.
+        .frame(width: photoSize.width + 2 * SelectionRing.width, height: photoSize.height + 2 * SelectionRing.width)
     }
 
     private func tellContentFrame() {
@@ -1235,8 +1272,9 @@ struct AssetGridCell: View, Equatable {
         }
         if let decisions = menu.decisions {
             Divider()
-            DecisionMenuItems(placement: .contextMenu, rating: decisions.rating, flag: decisions.flag,
+            DecisionMenuItems(placement: .contextMenu, isFavorite: decisions.isFavorite, rating: decisions.rating, flag: decisions.flag,
                               hasRating: decisions.hasRating, hasFlag: decisions.hasFlag,
+                              setFavorite: decisions.canFavorite ? { actions.decide(.favorite($0), asset) } : nil,
                               setRating: decisions.canRate ? { actions.decide(.rating($0), asset) } : nil,
                               setFlag: decisions.canFlag ? { actions.decide(.flag($0), asset) } : nil)
         }

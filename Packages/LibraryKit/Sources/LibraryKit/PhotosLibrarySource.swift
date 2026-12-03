@@ -32,7 +32,7 @@ public final class PhotosLibrarySource: LibrarySource {
 
     /// A deleted photo is only restored or deleted for good, as in Photos' own Recently Deleted.
     public var capabilities: Set<LibraryCapability> {
-        listsTrash ? [.deletion, .restoration] : [.rating, .keywords, .captureDate, .location, .deletion, .duplication, .editing]
+        listsTrash ? [.deletion, .restoration] : [.favorite, .rating, .keywords, .captureDate, .location, .deletion, .duplication, .editing]
     }
 
     /// Dates and favorite are native; rating filter and sort are too on macOS 27, confirmed by a probe at
@@ -280,6 +280,11 @@ public final class PhotosLibrarySource: LibrarySource {
         }
     }
 
+    /// Photos' own favorite, the heart its library and Favorites album show.
+    public func setFavorite(_ isFavorite: Bool, for asset: LibraryAsset) async throws {
+        try await writeBatched(.favorite(isFavorite), to: asset)
+    }
+
     /// Sets the star rating (0 to 5) of a photo, stored natively by Photos (macOS 27). The list is
     /// refreshed through the change observer once Photos commits the change.
     public func setRating(_ rating: Int, for asset: LibraryAsset) async throws {
@@ -321,6 +326,8 @@ public final class PhotosLibrarySource: LibrarySource {
                 continue
             }
             switch request.change {
+            case let .favorite(isFavorite):
+                edits.append((index, PhotoEdit(asset: phAsset, kind: .favorite(isFavorite))))
             case let .rating(rating):
                 guard let value = PHAsset.Rating(rawValue: min(max(rating, 0), 5)) else {
                     failures[index] = LibrarySourceError.editingFailed("No such rating")
@@ -396,6 +403,7 @@ public final class PhotosLibrarySource: LibrarySource {
     /// immutable, Sendable snapshot, and CLLocation is immutable and Sendable: both are safe to hand over.
     private nonisolated struct PhotoEdit: Sendable {
         enum Kind: Sendable {
+            case favorite(Bool)
             case rating(PHAsset.Rating)
             case keywords(added: [String], removed: [String])
             case captureDate(Date)
@@ -409,7 +417,7 @@ public final class PhotosLibrarySource: LibrarySource {
         var changesListedValues: Bool {
             switch kind {
             case .captureDate, .location: true
-            case .rating, .keywords: false
+            case .favorite, .rating, .keywords: false
             }
         }
 
@@ -417,6 +425,7 @@ public final class PhotosLibrarySource: LibrarySource {
         func perform() {
             let request = PHAssetChangeRequest(for: asset)
             switch kind {
+            case let .favorite(isFavorite): request.isFavorite = isFavorite
             case let .rating(rating): request.rating = rating
             case let .keywords(added, removed):
                 added.forEach { request.addKeyword($0) }

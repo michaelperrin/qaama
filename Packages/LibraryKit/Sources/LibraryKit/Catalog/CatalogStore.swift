@@ -345,6 +345,9 @@ public final nonisolated class CatalogStore: Sendable {
         // The date the user corrected counts before the header's.
         let captureDate = "COALESCE(item.captureDateOverride, item.captureDate)"
         let filters = query.filters
+        if filters.favoritesOnly {
+            clauses.append("item.isFavorite = 1")
+        }
         if let rating = filters.rating {
             clauses.append("item.rating \(rating.comparisonOperator) ?")
             arguments += [rating.stars]

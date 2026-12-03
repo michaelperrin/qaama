@@ -30,11 +30,11 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
     public private(set) var loadError: String?
 
     public var capabilities: Set<LibraryCapability> {
-        [.rating, .flag, .keywords, .captureDate, .location, .originalLocation, .deletion, .duplication, .editing]
+        [.favorite, .rating, .flag, .keywords, .captureDate, .location, .originalLocation, .deletion, .duplication, .editing]
     }
 
     public var queryCapabilities: Set<QueryCapability> {
-        [.sortByRating, .sortByFileName, .rating, .flag, .edited, .raw, .pairedJPEGs, .captureDates, .place, .search]
+        [.sortByRating, .sortByFileName, .favorite, .rating, .flag, .edited, .raw, .pairedJPEGs, .captureDates, .place, .search]
     }
 
     /// Sorting and filtering, answered by the catalog; changing it restarts the observation. A group
@@ -306,6 +306,10 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
 
     // MARK: - Decisions (sidecar first, catalog second)
 
+    public func setFavorite(_ isFavorite: Bool, for asset: LibraryAsset) async throws {
+        try await writeBatched(.favorite(isFavorite), to: asset)
+    }
+
     public func setRating(_ rating: Int, for asset: LibraryAsset) async throws {
         try await writeBatched(.rating(rating), to: asset)
     }
@@ -420,6 +424,9 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
     /// none even when its header has one.
     private nonisolated static func apply(_ change: AssetChange, to sidecar: inout Sidecar, item: inout CatalogItem) {
         switch change {
+        case let .favorite(isFavorite):
+            sidecar.isFavorite = isFavorite
+            item.isFavorite = isFavorite
         case let .rating(rating):
             sidecar.rating = rating
             item.rating = sidecar.rating
@@ -756,7 +763,7 @@ nonisolated extension LibraryAsset {
             pixelWidth: item.pixelWidth ?? 0,
             pixelHeight: item.pixelHeight ?? 0,
             creationDate: item.effectiveCaptureDate ?? item.contentModified,
-            isFavorite: false,
+            isFavorite: item.isFavorite,
             rating: item.rating,
             flag: item.flag,
             keywords: item.keywords,

@@ -1,11 +1,12 @@
 import Foundation
 import ImageIOKit
 
-/// One value written about a photo: a decision (rating, flag, keywords) or a correction of what it
+/// One value written about a photo: a decision (favorite, rating, flag, keywords) or a correction of what it
 /// says about itself (capture date, location). Sources write many at once (`LibrarySource.write(_:)`),
 /// which a command on a large selection needs: Photos costs one transaction per write and a folder
 /// one catalog write, whatever the number of photos they hold.
 public nonisolated enum AssetChange: Hashable, Sendable {
+    case favorite(Bool)
     case rating(Int)
     case flag(ItemFlag)
     case keywords([String])
@@ -31,6 +32,7 @@ public extension LibrarySource {
     /// after the other, for a source that has nothing to gain from writing many at once.
     func writeOne(_ change: AssetChange, to asset: LibraryAsset) async throws {
         switch change {
+        case let .favorite(isFavorite): try await setFavorite(isFavorite, for: asset)
         case let .rating(rating): try await setRating(rating, for: asset)
         case let .flag(flag): try await setFlag(flag, for: asset)
         case let .keywords(keywords): try await setKeywords(keywords, for: asset)

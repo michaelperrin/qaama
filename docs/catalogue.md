@@ -85,6 +85,7 @@ item
   metadataRead: Date?            nil = à lire
 
   -- décisions de l'utilisateur (miroir du sidecar)
+  isFavorite: Bool               favori (3/12/2026, migration v12), filtre Favorites des dossiers
   rating: Int                    0 à 5
   flag: Int                      0 aucun, 1 retenue, -1 rejetée
   keywords: [String]
@@ -132,6 +133,7 @@ une `DatabaseQueue` en mémoire.
 {
   "version": 2,
   "id": "6F0E…-UUID Qaama",
+  "favorite": true,
   "rating": 3,
   "flag": "pick",
   "keywords": ["lapland", "winter"],
@@ -141,6 +143,7 @@ une `DatabaseQueue` en mémoire.
 }
 ```
 
+- `favorite` (3/12/2026) : `true` pour un favori, absente sinon, comme le cœur de Photos.
 - `captureDate` (6/11/2026) : la date de prise de vue corrigée par l'utilisateur, à la seconde,
   en instant UTC. Absente tant que rien n'est corrigé. L'image n'est jamais réécrite : la
   correction est appliquée à l'EXIF des exports. Remettre la date de l'en-tête retire la clé.

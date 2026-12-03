@@ -127,6 +127,13 @@ struct EditorView: View {
                     PhotoShareLink(photos: model.canExport ? [OutgoingPhoto.make(editing: model)] : [])
                         .help("Share the photo with its edit")
                 }
+                if model.source.capabilities.contains(.favorite), let asset = model.asset {
+                    ToolbarItem(placement: .primaryAction) {
+                        FavoriteToolbarButton(isFavorite: asset.isFavorite) {
+                            Task { await model.setFavorite(!asset.isFavorite) }
+                        }
+                    }
+                }
                 ToolbarItem(placement: .primaryAction) {
                     RotateLeftButton { model.apply(.rotateLeft) }
                         .disabled(!model.isOpen)
@@ -205,8 +212,9 @@ struct EditorView: View {
         if let asset = model.asset {
             let capabilities = model.source.capabilities
             let model = model
-            DecisionMenuItems(placement: .contextMenu, rating: asset.rating, flag: asset.flag,
+            DecisionMenuItems(placement: .contextMenu, isFavorite: asset.isFavorite, rating: asset.rating, flag: asset.flag,
                               hasRating: asset.rating > 0, hasFlag: asset.flag != .none,
+                              setFavorite: capabilities.contains(.favorite) ? { isFavorite in Task { await model.setFavorite(isFavorite) } } : nil,
                               setRating: capabilities.contains(.rating) ? { rating in Task { await model.setRating(rating) } } : nil,
                               setFlag: capabilities.contains(.flag) ? { flag in Task { await model.setFlag(flag) } } : nil)
             Divider()

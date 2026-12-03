@@ -29,6 +29,19 @@ struct SidecarTests {
         #expect(recipeObject?["saturation"] as? Double == -0.2)
     }
 
+    @Test func aFavoriteIsWrittenOnlyWhenThePhotoIsOne() throws {
+        let favorite = Sidecar(isFavorite: true)
+        #expect(!favorite.isEmpty)
+        let text = try String(decoding: favorite.jsonData(), as: UTF8.self)
+        #expect(text.contains("\"favorite\" : true"))
+        #expect(try Sidecar(data: favorite.jsonData()).isFavorite)
+
+        let plain = Sidecar(rating: 2)
+        #expect(try !String(decoding: plain.jsonData(), as: UTF8.self).contains("favorite"))
+        #expect(try !Sidecar(data: plain.jsonData()).isFavorite)
+        #expect(Sidecar().isEmpty)
+    }
+
     /// The preview cache is keyed by the digest: the recipe the editor hands over and the one read back
     /// from the file must give the same, and the decisions none of it.
     @Test func theRecipeDigestFollowsTheRecipeAlone() throws {

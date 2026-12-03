@@ -1,23 +1,22 @@
-import AppKit
 import LibraryKit
 import SwiftUI
 
-/// The rating and the flag in a menu, with the system's own items only. Choosing the current flag
-/// again clears it, and so does clicking the current star, as in the inspector; the 1 to 5 keys always
-/// give their rating. Used by the grid's and the editor's
-/// context menus and by the Image menu.
+/// Favorite, the rating and the flag in a menu, with the system's own items only. Favorite reads
+/// Unfavorite once every photo acted on is one, as in Photos. Choosing the current flag again
+/// clears it, as in the inspector; a rating is given even again, and Remove Rating clears it. Used
+/// by the grid's and the editor's context menus and by the Image menu.
 ///
-/// - In a context menu: a row of five stars filled up to the rating, the system's palette (as the
-///   Finder's tags), and Remove Rating; then Pick, Reject and Remove Flag. What doesn't apply is left
-///   out: the flags where the library stores none (Photos), Remove Rating and Remove Flag when no
-///   photo has one.
-/// - In the menu bar: Rating and Flag submenus, which stay in place, disabled when there is nothing
-///   to act on, and hold the keys (1 to 5 and 0 to remove the rating; P, X and U). A key without a
-///   modifier only reaches the menu when no text field took it.
+/// - In a context menu: Favorite; a Rating submenu (five ratings drawn as stars, Remove Rating);
+///   then Pick, Reject and Remove Flag. What doesn't apply is left out: the flags where the library
+///   stores none (Photos), Remove Flag when no photo has one.
+/// - In the menu bar: Favorite, then Rating and Flag submenus, which stay in place, disabled when
+///   there is nothing to act on, and hold the keys (period for Favorite, as in Photos; 1 to 5 and 0
+///   to remove the rating; P, X and U). A key without a modifier only reaches the menu when no text
+///   field took it.
 ///
-/// A row of stars drawn by the app, filled up to the star under the pointer as Photos does, was tried
-/// and dropped: SwiftUI can't put a view of our own in a menu, and handing one to AppKit meant finding
-/// SwiftUI's items by their titles and hard-coding the menu's layout (see docs/PLAN.md).
+/// The stars were a row of the system's palette in the context menu (as the Finder's tags), and a
+/// row drawn by the app, filled up to the star under the pointer as Photos does, was tried before
+/// that: see docs/PLAN.md.
 struct DecisionMenuItems: View {
     /// Where the items are, which decides their form, what is left out and who holds the keys.
     enum Placement {
@@ -26,12 +25,16 @@ struct DecisionMenuItems: View {
     }
 
     let placement: Placement
+    /// True when every photo acted on is a favorite; nil when they differ or there are too many to tell.
+    let isFavorite: Bool?
     /// The rating of the photos acted on; nil when they differ.
     let rating: Int?
     let flag: ItemFlag?
     /// Some photo acted on has a rating, or a flag: Remove Rating and Remove Flag do something.
     let hasRating: Bool
     let hasFlag: Bool
+    /// Nil where the library stores no favorite, or there is no photo to mark.
+    let setFavorite: ((Bool) -> Void)?
     /// Nil where the library stores no rating, or there is no photo to rate.
     let setRating: ((Int) -> Void)?
     /// Nil where the library stores no flag, or there is no photo to flag.
@@ -40,16 +43,19 @@ struct DecisionMenuItems: View {
     var body: some View {
         switch placement {
         case .menuBar:
-            Menu("Rating") { menuBarRatingItems }
+            favoriteButton
+                .keyboardShortcut(".", modifiers: [])
+                .disabled(setFavorite == nil)
+            Menu("Rating") { ratingItems }
                 .disabled(setRating == nil)
             Menu("Flag") { flagItems }
                 .disabled(setFlag == nil)
         case .contextMenu:
+            if setFavorite != nil {
+                favoriteButton
+            }
             if setRating != nil {
-                starRow
-                if hasRating {
-                    removeRating
-                }
+                Menu("Rating") { ratingItems }
             }
             if setFlag != nil {
                 Divider()
@@ -58,54 +64,25 @@ struct DecisionMenuItems: View {
         }
     }
 
-    /// The stars as one row of symbols, filled up to the rating, about as tall as the menu's text. The
-    /// palette draws a symbol given by name or in a Label at a size of its own, larger, and ignores
-    /// the font and the image scale; it keeps the size of an image given alone, enlarged by about a
-    /// fifth (seen in an open menu, by a probe).
-    private var starRow: some View {
-        ControlGroup {
-            ForEach(1 ... 5, id: \.self) { stars in
-                Button {
-                    setRating?(stars == rating ? 0 : stars)
-                } label: {
-                    // The image alone: with a Label, the palette draws the symbol at its own size.
-                    Image(nsImage: Self.starImage(filled: stars <= (rating ?? 0)))
-                        .accessibilityLabel(Text(Self.ratingTitle(stars)))
-                }
-            }
-        }
-        .controlGroupStyle(.palette)
+    /// Favorite, or Unfavorite when every photo acted on is one: a mixed selection becomes favorites.
+    private var favoriteButton: some View {
+        let isFavorite = isFavorite == true
+        return Button(isFavorite ? "Unfavorite" : "Favorite") { setFavorite?(!isFavorite) }
     }
 
-    /// 11 points: stars a little taller than the text's capitals, in an open menu.
-    private static let starPointSize: CGFloat = 11
-    private static let filledStar = symbol("star.fill")
-    private static let emptyStar = symbol("star")
-
-    private static func starImage(filled: Bool) -> NSImage {
-        filled ? filledStar : emptyStar
-    }
-
-    private static func symbol(_ name: String) -> NSImage {
-        let image = NSImage(systemSymbolName: name, accessibilityDescription: nil) ?? NSImage()
-        return image.withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: starPointSize, weight: .regular)) ?? image
-    }
-
+    /// The five ratings, checked at the current one, then Remove Rating, disabled without a rating
+    /// to remove. The keys are the menu bar's alone, as for the flags.
     @ViewBuilder
-    private var menuBarRatingItems: some View {
-        // A key gives its rating, even again: pressing 3 twice doesn't clear it, 0 does.
+    private var ratingItems: some View {
+        // A rating is given even again: choosing 3 twice, or pressing 3 twice, doesn't clear it; Remove Rating does.
         ForEach(1 ... 5, id: \.self) { stars in
             Toggle(Self.starsTitle(stars), isOn: Binding(get: { rating == stars }, set: { _ in setRating?(stars) }))
-                .keyboardShortcut(KeyEquivalent(Character("\(stars)")), modifiers: [])
+                .keyboardShortcut(placement == .menuBar ? KeyboardShortcut(KeyEquivalent(Character("\(stars)")), modifiers: []) : nil)
         }
         Divider()
-        removeRating
-            .keyboardShortcut("0", modifiers: [])
-            .disabled(!hasRating)
-    }
-
-    private var removeRating: some View {
         Button("Remove Rating") { setRating?(0) }
+            .keyboardShortcut(placement == .menuBar ? KeyboardShortcut("0", modifiers: []) : nil)
+            .disabled(!hasRating)
     }
 
     @ViewBuilder
@@ -132,9 +109,5 @@ struct DecisionMenuItems: View {
     /// on the toggle doesn't reach the menu item (checked by a probe).
     private static func starsTitle(_ stars: Int) -> String {
         String(repeating: "★", count: stars) + String(repeating: "☆", count: 5 - stars)
-    }
-
-    private static func ratingTitle(_ stars: Int) -> LocalizedStringKey {
-        stars == 1 ? "1 Star" : "\(stars) Stars"
     }
 }

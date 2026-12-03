@@ -507,7 +507,7 @@ struct FolderLibrarySourceTests {
         await source.load()
         await wait { source.assets.count == 2 && !source.isScanning }
         let asset = try #require(source.assets.first)
-        #expect(source.capabilities == [.rating, .flag, .keywords, .captureDate, .location, .originalLocation, .deletion, .duplication, .editing])
+        #expect(source.capabilities == [.favorite, .rating, .flag, .keywords, .captureDate, .location, .originalLocation, .deletion, .duplication, .editing])
 
         try await source.setFlag(.rejected, for: asset)
         try await source.setKeywords([" lapland", "", "winter "], for: asset)
@@ -519,6 +519,30 @@ struct FolderLibrarySourceTests {
         let sidecarName = try #require(try FileManager.default.contentsOfDirectory(atPath: root.path).first { $0.hasSuffix(".qaama") })
         let sidecar = try #require(try Sidecar.read(forImageAt: root.appendingPathComponent(String(sidecarName.dropLast(6)))))
         #expect(sidecar.flag == .rejected && sidecar.keywords == ["lapland", "winter"])
+    }
+
+    /// A folder's favorite lives in the sidecar, as Photos' lives in its library, and filters the folder.
+    @Test func aFavoriteGoesIntoTheSidecarAndFiltersTheFolder() async throws {
+        let root = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = try makeSource(root: root)
+        #expect(source.queryCapabilities.contains(.favorite))
+        await source.load()
+        await wait { source.assets.count == 2 && !source.isScanning }
+        let asset = try #require(source.assets.first)
+        let image = try #require(source.fileURL(for: asset))
+
+        try await source.setFavorite(true, for: asset)
+        await wait { source.asset(id: asset.id)?.isFavorite == true }
+        #expect(try Sidecar.read(forImageAt: image)?.isFavorite == true)
+        source.query.filters.favoritesOnly = true
+        await wait { source.assets.count == 1 }
+        #expect(source.assets.map(\.id) == [asset.id])
+
+        // Nothing else to keep: the sidecar goes.
+        try await source.setFavorite(false, for: asset)
+        await wait { source.assets.isEmpty }
+        #expect(try Sidecar.read(forImageAt: image) == nil)
     }
 
     @Test func savingAnEditMarksTheAssetAndKeepsTheRating() async throws {

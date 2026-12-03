@@ -291,6 +291,10 @@ public final class CombinedLibrarySource: LibrarySource {
         await owner(of: asset.id)?.source.fullSizeImage(for: asset)
     }
 
+    public func setFavorite(_ isFavorite: Bool, for asset: LibraryAsset) async throws {
+        try await source(of: asset).setFavorite(isFavorite, for: asset)
+    }
+
     public func setRating(_ rating: Int, for asset: LibraryAsset) async throws {
         try await source(of: asset).setRating(rating, for: asset)
     }

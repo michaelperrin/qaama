@@ -48,6 +48,8 @@ public protocol LibrarySource: AnyObject, Observable {
     func quickThumbnail(for asset: LibraryAsset) async -> CGImage?
     /// Full-resolution image, oriented for display.
     func fullSizeImage(for asset: LibraryAsset) async -> CGImage?
+    /// Marks a photo as a favorite, or no longer.
+    func setFavorite(_ isFavorite: Bool, for asset: LibraryAsset) async throws
     /// Sets the star rating (0 to 5) of a photo.
     func setRating(_ rating: Int, for asset: LibraryAsset) async throws
     func setFlag(_ flag: ItemFlag, for asset: LibraryAsset) async throws
@@ -237,6 +239,10 @@ public extension LibrarySource {
 
     func endEditing(_: LibraryAsset) {}
     func prioritize(_: LibraryAsset) {}
+    func setFavorite(_: Bool, for _: LibraryAsset) async throws {
+        throw LibrarySourceError.unsupported(.favorite)
+    }
+
     func setFlag(_: ItemFlag, for _: LibraryAsset) async throws {
         throw LibrarySourceError.unsupported(.flag)
     }
@@ -384,6 +390,7 @@ public nonisolated struct OriginalLocation: Hashable, Sendable {
 
 /// What a source can store about a photo, and what it can do with the photo itself.
 public nonisolated enum LibraryCapability: Sendable, Hashable {
+    case favorite
     case rating
     case flag
     case keywords
@@ -417,6 +424,7 @@ public nonisolated enum LibrarySourceError: Error, LocalizedError, Sendable {
         switch self {
         case let .unsupported(capability):
             switch capability {
+            case .favorite: "This library doesn't store favorites."
             case .rating: "This library doesn't store ratings."
             case .flag: "This library doesn't store flags."
             case .keywords: "This library doesn't store keywords."

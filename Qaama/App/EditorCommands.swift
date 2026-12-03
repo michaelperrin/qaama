@@ -186,9 +186,12 @@ extension FocusedValues {
     }
 }
 
-/// What Image › Rating and Image › Flag act on in the key window: the photo open in the editor, or
+/// What Image › Favorite, Image › Rating and Image › Flag act on in the key window: the photo open in the editor, or
 /// the grid's selection.
 struct DecisionsAction {
+    /// True when the photo, or every selected photo, is a favorite; nil when they differ or the
+    /// selection is too large to tell.
+    let isFavorite: Bool?
     /// The rating of the photo, or the one every selected photo has; nil when they differ or the
     /// selection is too large to tell. The menu checks it.
     let rating: Int?
@@ -197,6 +200,8 @@ struct DecisionsAction {
     /// is too large to tell.
     let hasRating: Bool
     let hasFlag: Bool
+    /// Nil where the library stores no favorite: the item is disabled.
+    let setFavorite: ((Bool) -> Void)?
     /// Nil where the library stores no rating: the items are disabled.
     let setRating: ((Int) -> Void)?
     /// Nil where the library stores no flag (Photos).
@@ -460,9 +465,9 @@ struct EditorCommands: Commands {
             }
             .disabled(locationAction == nil)
             Divider()
-            DecisionMenuItems(placement: .menuBar, rating: decisions?.rating, flag: decisions?.flag,
+            DecisionMenuItems(placement: .menuBar, isFavorite: decisions?.isFavorite, rating: decisions?.rating, flag: decisions?.flag,
                               hasRating: decisions?.hasRating ?? false, hasFlag: decisions?.hasFlag ?? false,
-                              setRating: decisions?.setRating, setFlag: decisions?.setFlag)
+                              setFavorite: decisions?.setFavorite, setRating: decisions?.setRating, setFlag: decisions?.setFlag)
             Divider()
             AlbumMenuItems(albums: albumsCommand?.action, placement: .menuBar, targets: albumsCommand?.targets ?? { [] })
             Divider()

@@ -200,6 +200,15 @@ nonisolated enum CatalogSchema {
             }
             try db.execute(sql: "UPDATE item SET sidecarModified = NULL WHERE hasEdit")
         }
+
+        migrator.registerMigration("v12-favorite") { db in
+            // A folder's photo can be a favorite, as one of Photos is: mirrored from the sidecar with
+            // the other decisions. Sidecars written before hold none, so nothing needs reading again.
+            try db.alter(table: "item") { t in
+                t.add(column: "isFavorite", .boolean).notNull().defaults(to: false)
+            }
+            try db.create(index: "item_isFavorite", on: "item", columns: ["isFavorite"])
+        }
         return migrator
     }
 }

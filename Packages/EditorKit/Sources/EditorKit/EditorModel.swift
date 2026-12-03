@@ -1198,6 +1198,11 @@ public final class EditorModel {
     // grid, whose undos are registered on the source and outlive this model, closed when the editor
     // moves to another photo.
 
+    public func setFavorite(_ isFavorite: Bool) async {
+        guard let asset else { return }
+        await decide(.favorite(isFavorite), about: asset)
+    }
+
     public func setRating(_ rating: Int) async {
         guard let asset else { return }
         await decide(.rating(rating), about: asset)

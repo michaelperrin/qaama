@@ -259,10 +259,15 @@ struct LibraryContentView: View {
             }
             LibraryQueryToolbar(source: source, panels: filterPanels ?? ownFilterPanels, presets: presetSaving, showsSort: !showsMap)
             if source.capabilities.contains(.editing) {
-                // Share and Rotate Left share a capsule, as in Photos and in the editor.
+                // Share, Favorite and Rotate Left share a capsule, as in Photos and in the editor.
                 ToolbarSpacer(.fixed, placement: .primaryAction)
                 ToolbarItem(placement: .primaryAction) {
                     SelectionShareLink(source: source, selection: $selection)
+                }
+                if source.capabilities.contains(.favorite) {
+                    ToolbarItem(placement: .primaryAction) {
+                        SelectionFavoriteButton(source: source, selection: $selection) { decide(.favorite($0)) }
+                    }
                 }
                 ToolbarItem(placement: .primaryAction) {
                     SelectionRotateButton(selection: $selection) { geometryChangeAction(selection)?.run(.rotateLeft) }
@@ -330,16 +335,20 @@ struct LibraryContentView: View {
         if let editorSession {
             let model = editorSession.model
             guard let asset = model.asset else { return nil }
-            return DecisionsAction(rating: asset.rating, flag: asset.flag, hasRating: asset.rating > 0, hasFlag: asset.flag != .none,
+            return DecisionsAction(isFavorite: asset.isFavorite, rating: asset.rating, flag: asset.flag,
+                                   hasRating: asset.rating > 0, hasFlag: asset.flag != .none,
+                                   setFavorite: capabilities.contains(.favorite) ? { isFavorite in Task { await model.setFavorite(isFavorite) } } : nil,
                                    setRating: capabilities.contains(.rating) ? { rating in Task { await model.setRating(rating) } } : nil,
                                    setFlag: capabilities.contains(.flag) ? { flag in Task { await model.setFlag(flag) } } : nil)
         }
         guard !selected.isEmpty else { return nil }
         let shown = selected.count <= AssetInfoModel.selectionLimit ? selected.compactMap { source.asset(id: $0) } : []
         let isTooLarge = shown.isEmpty
-        return DecisionsAction(rating: AssetInfoModel.shared(shown.map(\.rating)), flag: AssetInfoModel.shared(shown.map(\.flag)),
+        return DecisionsAction(isFavorite: AssetInfoModel.shared(shown.map(\.isFavorite)),
+                               rating: AssetInfoModel.shared(shown.map(\.rating)), flag: AssetInfoModel.shared(shown.map(\.flag)),
                                hasRating: isTooLarge || shown.contains { $0.rating > 0 },
                                hasFlag: isTooLarge || shown.contains { $0.flag != .none },
+                               setFavorite: capabilities.contains(.favorite) ? { decide(.favorite($0)) } : nil,
                                setRating: capabilities.contains(.rating) ? { decide(.rating($0)) } : nil,
                                setFlag: capabilities.contains(.flag) ? { decide(.flag($0)) } : nil)
     }
@@ -911,6 +920,22 @@ private struct SelectionRotateButton: View {
 
     var body: some View {
         RotateLeftButton(action: rotate)
+            .disabled(selection.isEmpty)
+    }
+}
+
+/// The toolbar's Favorite, next to the grid: filled when every selected photo is a favorite, read
+/// for a selection small enough to look up on every update (a larger one is made favorites), and
+/// disabled without a selection. A view of its own, so the photos are read here only.
+private struct SelectionFavoriteButton: View {
+    let source: any LibrarySource
+    @Binding var selection: Set<LibraryAsset.ID>
+    let setFavorite: (Bool) -> Void
+
+    var body: some View {
+        let isFavorite = !selection.isEmpty && selection.count <= AssetInfoModel.selectionLimit
+            && selection.allSatisfy { source.asset(id: $0)?.isFavorite == true }
+        FavoriteToolbarButton(isFavorite: isFavorite) { setFavorite(!isFavorite) }
             .disabled(selection.isEmpty)
     }
 }

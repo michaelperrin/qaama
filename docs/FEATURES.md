@@ -177,7 +177,8 @@ can feed a website one day. Dates are when the feature landed.
   background without slowing the grid, resumed where it stopped, and kept current with every
   change made in Photos, even while Qaama was closed; the grid says so while the index is
   still being built (2026-11-05).
-- Badges on thumbnails: rating, picked or rejected flag, edited, RAW (2026-10-29/30).
+- Badges on thumbnails: rating, picked or rejected flag, edited, RAW (2026-10-29/30); the
+  favorite's heart in the bottom leading corner, as in Photos (2026-12-03).
 - Thumbnail size: a slider in the toolbar, View › Zoom In (⌘+) and Zoom Out (⌘−), or a pinch on
   the trackpad over the grid, from 80 to 400 points; the photo under the pointer stays under it
   while pinching, the one at the center of the view stays put with the slider or the menu, and
@@ -205,12 +206,20 @@ can feed a website one day. Dates are when the feature landed.
   goes past the top or the bottom; a click beside the photos selects none. In the grid of a
   device, where photos can't be dragged, it can start on a photo too (2026-11-20; folders since
   2026-11-30, when their photos became draggable).
+- Favorite from the grid and the editor (2026-12-03): Image › Favorite (period key, as in
+  Photos), Favorite at the top of the context menus of the thumbnails (acting on the selection
+  when the photo is part of it) and of the photo open in the editor, and a heart button in the
+  toolbar between Share and Rotate Left, for the selection or the photo open. It reads Unfavorite
+  once every photo is a favorite; a mixed selection becomes favorites. Hovering a thumbnail shows
+  an empty heart in its corner, and a click on it, or on a favorite's heart, marks or unmarks
+  that photo alone, without selecting it. Undoable.
 - Rating and flag from the context menus of the grid's thumbnails (acting on the selection when
-  the photo is part of it) and of the photo open in the editor: a row of five stars filled up to
-  the rating, as the Finder shows its tags, then Remove Rating; below a separator, Pick and Reject,
-  checked at the current flag, then Remove Flag. Choosing the current rating or flag again clears
-  it. Remove Rating and Remove Flag are offered only when a photo has one, Pick and Reject only for
-  folder photos (Photos has no flags). Undoable (2026-11-19).
+  the photo is part of it) and of the photo open in the editor: a Rating submenu, as in the Image
+  menu, with the five ratings drawn as stars (★☆☆☆☆ to ★★★★★, the current one checked) and
+  Remove Rating (2026-12-03, a row of stars before); below a separator, Pick and Reject, checked
+  at the current flag, then Remove Flag. Choosing the current flag again clears it. Remove Flag
+  is offered only when a photo has one, Pick and Reject only for folder photos (Photos has no
+  flags). Undoable (2026-11-19).
 - Image › Rating and Image › Flag: rate (items drawn as stars, ★☆☆☆☆ to ★★★★★, keys 1–5, Remove
   Rating with 0) and pick,
   reject or unflag (P, X, U) the photos selected in the grid or the photo open in the editor; the
@@ -251,6 +260,8 @@ can feed a website one day. Dates are when the feature landed.
   the grid and in the editor's Info tab (2026-11-12).
 
 ### Organizing
+- Favorites, native in Photos (its Favorites album follows) and in the sidecar for folders,
+  which the Favorites filter now covers too (2026-12-03).
 - Star ratings 0–5, stored natively in Photos and in a sidecar file for folders (2026-10-29/30).
 - Pick / reject flags for folder photos, with P, X and U shortcuts (2026-10-30).
 - Keywords, native in Photos and in the sidecar for folders (2026-10-30).

@@ -66,6 +66,7 @@ public nonisolated struct CatalogItem: Codable, Hashable, Sendable, Identifiable
     public var metadataRead: Date?
 
     // User decisions, mirrored from the sidecar.
+    public var isFavorite = false
     public var rating: Int
     public var flag: ItemFlag
     public var keywords: [String] {
@@ -200,7 +201,7 @@ nonisolated extension CatalogItem: FetchableRecord, PersistableRecord {
 
     /// What the sidecar says (`CatalogItem.apply(_:modified:)`, and the source when it writes one).
     static let decisionColumns: [String] = [
-        CodingKeys.rating, .flag, .keywords, .foldedKeywords, .hasEdit, .recipeDigest, .captureDateOverride, .latitudeOverride, .longitudeOverride,
+        CodingKeys.isFavorite, .rating, .flag, .keywords, .foldedKeywords, .hasEdit, .recipeDigest, .captureDateOverride, .latitudeOverride, .longitudeOverride,
         .locationRemoved, .sidecarModified,
     ].map(\.stringValue)
 }

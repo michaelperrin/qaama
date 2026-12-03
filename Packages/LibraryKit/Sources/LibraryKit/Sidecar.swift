@@ -3,7 +3,7 @@ import Foundation
 import ImageIOKit
 
 /// The `<image>.qaama` file next to a photo: the portable truth about what the user decided
-/// (identity, rating, flag, keywords, corrected capture date and location, edit recipe). See `docs/catalogue.md` §5.
+/// (identity, favorite, rating, flag, keywords, corrected capture date and location, edit recipe). See `docs/catalogue.md` §5.
 ///
 /// Serialized by hand with `JSONSerialization` so the recipe, owned by another package, is embedded
 /// as a JSON object rather than an opaque string. No backward compatibility while the app is young:
@@ -12,6 +12,7 @@ public nonisolated struct Sidecar: Hashable, Sendable {
     public static let currentVersion = 2
 
     public var id: UUID
+    public var isFavorite: Bool
     public var rating: Int
     public var flag: ItemFlag
     public var keywords: [String]
@@ -28,10 +29,11 @@ public nonisolated struct Sidecar: Hashable, Sendable {
     /// The edit recipe as JSON (an object), or nil when the photo has no edit.
     public var recipeData: Data?
 
-    public init(id: UUID = UUID(), rating: Int = 0, flag: ItemFlag = .none, keywords: [String] = [], captureDate: Date? = nil,
+    public init(id: UUID = UUID(), isFavorite: Bool = false, rating: Int = 0, flag: ItemFlag = .none, keywords: [String] = [], captureDate: Date? = nil,
                 location: LocationCorrection? = nil, recipeData: Data? = nil)
     {
         self.id = id
+        self.isFavorite = isFavorite
         self.rating = min(max(rating, 0), 5)
         self.flag = flag
         self.keywords = keywords
@@ -55,7 +57,7 @@ public nonisolated struct Sidecar: Hashable, Sendable {
 
     /// True when nothing is worth keeping: the file should then be deleted, not written.
     public var isEmpty: Bool {
-        rating == 0 && flag == .none && keywords.isEmpty && captureDate == nil && location == nil && recipeData == nil
+        !isFavorite && rating == 0 && flag == .none && keywords.isEmpty && captureDate == nil && location == nil && recipeData == nil
     }
 
     /// EXIF dates stop at the second, and so does the sidecar's spelling of them.
@@ -112,6 +114,7 @@ public nonisolated struct Sidecar: Hashable, Sendable {
         let recipe = try (object["recipe"] as? [String: Any]).map(Self.canonical)
         self.init(
             id: id,
+            isFavorite: object["favorite"] as? Bool ?? false,
             rating: object["rating"] as? Int ?? 0,
             flag: ItemFlag(sidecarName: object["flag"] as? String),
             keywords: object["keywords"] as? [String] ?? [],
@@ -126,6 +129,9 @@ public nonisolated struct Sidecar: Hashable, Sendable {
             "version": Self.currentVersion,
             "id": id.uuidString,
         ]
+        if isFavorite {
+            object["favorite"] = true
+        }
         if rating != 0 {
             object["rating"] = rating
         }

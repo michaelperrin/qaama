@@ -11,6 +11,8 @@ struct AssetThumbnailView: View {
     let side: CGFloat
     var fit = ThumbnailFit.fill
     var isSelected = false
+    /// The grid's cell draws the heart, as a button over the thumbnail: its place is left empty.
+    var leavesFavoriteToCell = false
     /// Told each time the cell shows pixels of its photo, which a photo opened from it starts from.
     var onShow: ((CGImage) -> Void)?
 
@@ -19,6 +21,9 @@ struct AssetThumbnailView: View {
     /// The photo `image` shows: a cell keeps its pixels while it waits for those of another photo.
     @State private var imageAssetID: LibraryAsset.ID?
     @State private var resources: AssetResourceInfo?
+
+    /// The inset of the marks (favorite, rating, flag…) from the photo's edges.
+    static let marksPadding: CGFloat = 6
 
     /// How long a cell keeps the pixels of the photo its row held before, while it waits for those
     /// of the photo it holds now.
@@ -56,6 +61,13 @@ struct AssetThumbnailView: View {
         .opacity(asset.flag == .rejected || asset.isImported ? 0.45 : 1)
         .overlay(alignment: .bottom) {
             HStack {
+                // First, at the corner, as in Photos.
+                if leavesFavoriteToCell {
+                    FavoriteHeartButton.mark(isFavorite: true).hidden()
+                } else if asset.isFavorite {
+                    FavoriteHeartButton.mark(isFavorite: true)
+                        .help("Favorite")
+                }
                 if asset.rating > 0 {
                     Label("\(asset.rating)", systemImage: "star.fill")
                         .labelStyle(.titleAndIcon)
@@ -91,13 +103,10 @@ struct AssetThumbnailView: View {
                     Image(systemName: "checkmark.circle.fill")
                         .help("Already imported")
                 }
-                if asset.isFavorite {
-                    Image(systemName: "heart.fill")
-                }
             }
             .foregroundStyle(.white)
             .shadow(radius: 2)
-            .padding(6)
+            .padding(Self.marksPadding)
         }
         // The square the grid lays out, whatever shape the photo takes inside it.
         .frame(width: side + 4, height: side + 4)

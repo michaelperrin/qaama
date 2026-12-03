@@ -1323,6 +1323,12 @@ Bibliothèque
         décale tous les titres de 14 points ; dans un menu contextuel, une icône se place à 15
         points et décale son seul titre (33), alors que dans la barre de menus les entrées à
         icône ont en plus la colonne des coches sans rien de coché (icône à 27, titre à 47).
+      - Remplacé le 3/12/2026, à la demande de Michaël (« On va en profiter pour revoir le menu
+        contextuel pour le rating. On va faire un sous-menu avec les 5 entrées d'étoiles +
+        retirer la note ») : la rangée de la palette laisse la place à un sous-menu Rating,
+        les mêmes entrées que celui du menu Image (« ★★★☆☆ », cochée à la note en cours, puis
+        Remove Rating, grisé sans note), sans les touches, comme Pick et Reject. Redonner la
+        note en cours ne l'efface plus : c'est Remove Rating qui le fait, comme au clavier.
       - Icônes : depuis macOS 27, un menu masque les images de ses entrées
         (`NSMenuItem.preferredImageVisibility`, automatique par défaut) et SwiftUI n'a pas de
         réglage pour les montrer. Pick et Reject sont donc sans icône, comme le veut le système.
@@ -3580,6 +3586,33 @@ Interface
         juste après Précédent / Suivant ; seul dans un `ToolbarItem`, il partait au bord gauche
         de la barre ou dans la capsule du curseur. Sonde : le popover se centre sur lui. Pas vu
         à l'écran.
+- [x] **Favori : le marquer, de partout** (3/12/2026). Michaël : « Tu penses que ça serait bien
+      d'ajouter un bouton (type toggle) "Favori" (coeur) + "Pick / reject" dans la toolbar (peut-être
+      à côté de Share + Rotate dans la même bulle) ? Ca pourrait être utile pour la
+      "discoverability" de ces fonctions ». Constat : le favori n'était que lu (badge, filtre),
+      jamais modifiable, et les dossiers n'en avaient pas. Proposé : le cœur seul dans la bulle,
+      Pick / Reject restant dans l'inspecteur, les menus et les raccourcis (la barre est déjà
+      pleine et déborde en fenêtre étroite), plus un cœur au survol des vignettes comme dans
+      Photos. Michaël : « Oui, vas-y, favori dans le sidecar pour les dossiers. Et oui il faut
+      vraiment faire la fonction d'ajout / suppression aux favoris (inclure dans le menu + clic
+      droit). Et oui pas bête pour le survol ».
+      - `AssetChange.favorite` et `LibraryDecision.favorite`, capacité `.favorite` : Photos écrit
+        `PHAssetChangeRequest.isFavorite` dans la même transaction que les notes ; un dossier
+        écrit `"favorite": true` dans le sidecar, recopié dans le catalogue (migration
+        v12-favorite, colonne `isFavorite` indexée), ce qui donne aussi le filtre Favorites aux
+        dossiers. Annulable comme les autres décisions (« Favorite »).
+      - Image › Favorite (touche point, comme Photos), en tête des décisions du clic droit de
+        la grille et de l'éditeur ; « Unfavorite » quand toutes les photos visées le sont, une
+        sélection mixte devient favorite. Bouton cœur entre Share et Rotate Left, dans la grille
+        (sélection) et dans l'éditeur.
+      - Le cœur des vignettes passe au coin bas gauche, comme dans Photos : plein sur un favori,
+        vide au survol, cliquable, sur cette photo seule. Posé en `overlay` *après* les gestes de
+        la cellule, si bien qu'un clic dessus ne sélectionne ni n'ouvre la photo ; la vignette
+        lui laisse sa place (symbole caché). Benchmark des vues (grille) mesuré sur HEAD et après,
+        même machine : identique au bruit près (ex. `grid-only/menu-closed` 26,9 ms des deux
+        côtés ; la référence enregistrée est plus rapide ce jour-là pour les deux).
+      - À vérifier à l'écran : le clic sur le cœur au survol (ni sélection ni ouverture), son
+        alignement avec les autres marques, et la touche point dans la grille et l'éditeur.
 - [x] Audit qualité et performance de tout le code (1/12/2026). Michaël : « Devrait-on lancer
       un agent pour la qualité / performance du code sur le projet global ? ». L'agent
       propose plutôt un audit découpé en six zones (rendu, éditeur, deux moitiés de

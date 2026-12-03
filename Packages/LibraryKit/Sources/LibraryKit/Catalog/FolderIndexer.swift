@@ -210,6 +210,7 @@ public nonisolated struct FolderIndexer: Sendable {
 nonisolated extension CatalogItem {
     /// Copies the user decisions of a sidecar (or clears them when the sidecar is gone).
     mutating func apply(_ sidecar: Sidecar?, modified: Date?) {
+        isFavorite = sidecar?.isFavorite ?? false
         rating = sidecar?.rating ?? 0
         flag = sidecar?.flag ?? .none
         keywords = sidecar?.keywords ?? []

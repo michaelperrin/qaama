@@ -10,7 +10,7 @@ public final class SampleLibrarySource: LibrarySource {
     public let displayName: String
     public private(set) var assets: AssetCollection = .empty
     public private(set) var timeline: DateTimeline?
-    public var capabilities: Set<LibraryCapability> = [.rating, .flag, .keywords, .captureDate, .location, .originalLocation, .deletion, .duplication, .editing]
+    public var capabilities: Set<LibraryCapability> = [.favorite, .rating, .flag, .keywords, .captureDate, .location, .originalLocation, .deletion, .duplication, .editing]
     public var queryCapabilities: Set<QueryCapability> {
         [.sortByRating, .sortByFileName, .rating, .flag, .edited, .favorite, .captureDates, .place, .search]
     }
@@ -94,6 +94,10 @@ public final class SampleLibrarySource: LibrarySource {
 
     public func fullSizeImage(for asset: LibraryAsset) async -> CGImage? {
         images[asset.id]
+    }
+
+    public func setFavorite(_ isFavorite: Bool, for asset: LibraryAsset) async throws {
+        update(asset.id) { $0.isFavorite = isFavorite }
     }
 
     public func setRating(_ rating: Int, for asset: LibraryAsset) async throws {
