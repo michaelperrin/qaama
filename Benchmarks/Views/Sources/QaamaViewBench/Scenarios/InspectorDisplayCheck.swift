@@ -101,6 +101,14 @@ enum InspectorDisplayCheck {
                 first.adjustments.denoise = Denoise(luminance: 0.4)
                 first.commitChange()
             }
+            try await check("selective-clarity") {
+                first.adjustments.selectiveClarity = SelectiveClarity(midtones: .init(texture: 0.4, clarity: -0.2))
+                first.commitChange()
+            }
+            try await check("selective-clarity-off") {
+                first.adjustments.setEnabled(false, for: .selectiveClarity)
+                first.commitChange()
+            }
             try await check("black-and-white") {
                 first.adjustments.monochrome = Monochrome(isEnabled: true, red: 0.3)
                 first.commitChange()

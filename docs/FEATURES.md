@@ -547,6 +547,11 @@ can feed a website one day. Dates are when the feature landed.
 - Clarity: adds contrast to the larger shapes, mostly in the midtones, or softens them into a
   glow with negative values; it follows the edges between bright and dark areas, to keep halos
   short. Both work inside masks like every adjustment (2026-11-24).
+- Selective Clarity: texture and clarity set apart for the shadows, the midtones and the
+  highlights, in a card with its own switch. Pick a tonal range, then set its two sliders: each
+  range keeps its amounts, tones between two ranges take a blend of both, and the same amount in
+  the three ranges is that amount on the whole photo. It adds to the Texture and Clarity sliders
+  of the whole photo and works inside masks like every adjustment (2026-12-09).
 - Dehaze: removes atmospheric haze estimated from the photo itself (dark channel prior), or adds
   some with negative values; works inside masks like every adjustment (2026-10-30).
 

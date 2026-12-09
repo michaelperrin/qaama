@@ -61,6 +61,7 @@ struct AdjustmentsInspector: View {
                     .init("Grain", \.grain),
                 ])
             }
+            CardReader { SelectiveClarityCard(model: model) }
             CardReader { VignetteCard(model: model) }
             CardReader { HistoryCard(model: model) }
         }
@@ -370,6 +371,66 @@ private struct MonochromeCard: View, Equatable {
 
     nonisolated static func == (lhs: MonochromeCard, rhs: MonochromeCard) -> Bool {
         lhs.identity == rhs.identity && lhs.isOn == rhs.isOn
+    }
+}
+
+/// Texture and clarity per tonal range. Only its switch is the card's: the amounts are read by the
+/// sliders, and the range they show is the controls' own.
+private struct SelectiveClarityCard: View, Equatable {
+    let model: EditorModel
+    let isEnabled: Bool
+    private nonisolated let identity: ObjectIdentifier
+
+    init(model: EditorModel) {
+        self.model = model
+        isEnabled = model.inspector.switches.isEnabled(.selectiveClarity)
+        identity = ObjectIdentifier(model)
+    }
+
+    var body: some View {
+        Section {
+            SectionSwitch("Selective Clarity", group: .selectiveClarity, isEnabled: isEnabled, model: model)
+            SelectiveClarityControls(model: model)
+                .disabled(!isEnabled)
+        }
+    }
+
+    nonisolated static func == (lhs: SelectiveClarityCard, rhs: SelectiveClarityCard) -> Bool {
+        lhs.identity == rhs.identity && lhs.isEnabled == rhs.isEnabled
+    }
+}
+
+/// The tonal range picked, and its texture and clarity. One range shows at a time; the other two
+/// keep their amounts.
+private struct SelectiveClarityControls: View {
+    let model: EditorModel
+    @State private var range = SelectiveClarity.TonalRange.midtones
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Picker("Tonal Range", selection: $range) {
+                Text("Shadows").tag(SelectiveClarity.TonalRange.shadows)
+                Text("Midtones").tag(SelectiveClarity.TonalRange.midtones)
+                Text("Highlights").tag(SelectiveClarity.TonalRange.highlights)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .controlSize(.small)
+            // Segmented controls ask for their labels' natural width; let the column win.
+            .frame(maxWidth: .infinity)
+            SliderStack {
+                slider("Texture", \.texture)
+                slider("Clarity", \.clarity)
+            }
+        }
+    }
+
+    /// A slider on one amount of the picked range.
+    private func slider(_ title: LocalizedStringKey, _ keyPath: WritableKeyPath<SelectiveClarity.Amounts, Double> & Sendable) -> some View {
+        CardSlider(title, model: model, keyPath: \AdjustmentSet.[selectiveClarity: range, keyPath],
+                   read: { [model, range] in (model.inspector.selectiveClarity ?? SelectiveClarity())[range][keyPath: keyPath] },
+                   range: SelectiveClarity.Amounts.range)
+            .equatable()
     }
 }
 

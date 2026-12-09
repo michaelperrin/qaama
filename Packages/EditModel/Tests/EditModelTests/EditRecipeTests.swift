@@ -143,6 +143,38 @@ struct VignetteTests {
     }
 }
 
+struct SelectiveClarityTests {
+    @Test func countsTowardIdentityOnlyWithAnAmount() {
+        var set = AdjustmentSet(selectiveClarity: SelectiveClarity())
+        #expect(set.selectiveClarity == nil && set.isIdentity, "without an amount it is stored as absent")
+        set.selectiveClarity = SelectiveClarity(highlights: .init(clarity: 0.4))
+        #expect(!set.isIdentity)
+        set.setEnabled(false, for: .selectiveClarity)
+        #expect(set.isIdentity && set.effective.selectiveClarity == nil, "switched off, the photo is unchanged")
+        #expect(set.selectiveClarity?.highlights.clarity == 0.4, "and the amounts stay")
+    }
+
+    @Test func eachTonalRangeKeepsItsOwnAmounts() {
+        var selective = SelectiveClarity()
+        #expect(selective.isNeutral)
+        selective[.shadows].texture = 0.5
+        selective[.highlights] = .init(texture: -0.2, clarity: 0.7)
+        #expect(selective.shadows == .init(texture: 0.5) && selective.midtones.isNeutral && selective[.highlights].clarity == 0.7)
+        #expect(!selective.isNeutral)
+    }
+
+    @Test func roundTripsAndIsClampedWhenRead() throws {
+        let selective = SelectiveClarity(shadows: .init(texture: 0.3, clarity: -0.6), midtones: .init(clarity: 0.25), highlights: .init(texture: -1))
+        let recipe = EditRecipe(adjustments: AdjustmentSet(exposure: 1, selectiveClarity: selective))
+        #expect(try EditRecipe(jsonData: recipe.jsonData()).global.selectiveClarity == selective)
+        #expect(SelectiveClarity.Amounts(texture: 4, clarity: -3) == .init(texture: 1, clarity: -1))
+
+        let json = #"{"version":2,"layers":[{"id":"00000000-0000-0000-0000-000000000001","isEnabled":true,"adjustments":{"selectiveClarity":{"shadows":{"texture":5,"clarity":0},"midtones":{"texture":0,"clarity":-7},"highlights":{"texture":0,"clarity":0}}}}]}"#
+        let read = try EditRecipe(jsonData: Data(json.utf8))
+        #expect(read.global.selectiveClarity == SelectiveClarity(shadows: .init(texture: 1), midtones: .init(clarity: -1)))
+    }
+}
+
 struct MonochromeTests {
     @Test func weightsStayNormalized() {
         let neutral = Monochrome().weights
@@ -226,12 +258,14 @@ struct AdjustmentGroupTests {
                                 clarity: 0.1, dehaze: 0.1, grain: 0.1)
         set.curves = Curves(rgb: ToneCurve(points: [CurvePoint(x: 0, y: 0.2), CurvePoint(x: 1, y: 1)]))
         set.hsl = HSL(values: [.red: HSLValue(saturation: 0.5)])
+        set.selectiveClarity = SelectiveClarity(midtones: .init(texture: 0.1))
         #expect(!set.isIdentity)
         for group in AdjustmentGroup.allCases {
             set.setEnabled(false, for: group)
         }
         #expect(set.isIdentity, "with every group off the photo is untouched")
-        #expect(AdjustmentSet.all.allSatisfy { set[keyPath: $0] == 0.1 } && set.curves != nil && set.hsl != nil && set.denoise != nil)
+        #expect(AdjustmentSet.all.allSatisfy { set[keyPath: $0] == 0.1 } && set.curves != nil && set.hsl != nil && set.denoise != nil
+            && set.selectiveClarity != nil)
     }
 
     @Test func switchesRoundTripInOneOrder() throws {

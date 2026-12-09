@@ -1,5 +1,6 @@
 import CoreImage
 import CoreImage.CIFilterBuiltins
+import EditModel
 import Foundation
 
 /// Texture and clarity: contrast added to, or taken from, the details of one size, leaving the
@@ -16,6 +17,11 @@ import Foundation
 /// github.com/storytold/lightcraft), rewritten with Core Image's own filters, without a custom
 /// kernel: the functions of one value (logarithm, shape of the detail) are lookup tables built
 /// once, and the slider only sets an exponent, so nothing is built per slider move.
+///
+/// Selective clarity is the same two bands with amounts of their own for the shadows, the midtones
+/// and the highlights (`SelectiveClarity`): the amount a pixel gets is then read from the tones
+/// around it, and multiplies its detail (see `rangedGain`). It shares the smoothed copies with the
+/// sliders of the whole photo, which are the costly part.
 nonisolated enum LocalContrast {
     // MARK: Settings, as in LightCraft
 
@@ -41,10 +47,14 @@ nonisolated enum LocalContrast {
     /// Width, in stops around middle gray, of the tones that get the whole clarity.
     static let midtoneWidth = 3.2
 
-    /// `texture` and `clarity` are the slider values, -1 (smoother) to +1 (crisper).
-    static func apply(texture: Double, clarity: Double, to image: CIImage) -> CIImage {
+    /// `texture` and `clarity` are the slider values, -1 (smoother) to +1 (crisper); `selective`
+    /// holds the same for each tonal range.
+    static func apply(texture: Double, clarity: Double, selective: SelectiveClarity? = nil, to image: CIImage) -> CIImage {
         let extent = image.extent
-        guard texture != 0 || clarity != 0, !extent.isInfinite, extent.width >= 1, extent.height >= 1 else { return image }
+        let ranged = selective.flatMap { $0.isNeutral ? nil : $0 }
+        guard texture != 0 || clarity != 0 || ranged != nil, !extent.isInfinite, extent.width >= 1, extent.height >= 1 else { return image }
+        let rangedTexture = ranged.flatMap { amounts(\.texture, of: $0) }
+        let rangedClarity = ranged.flatMap { amounts(\.clarity, of: $0) }
         let longEdge = max(extent.width, extent.height)
         let stops = encodedStops(of: image)
         // Both smooth a reduced copy of the image: what they blur away is not there to lose, and
@@ -52,33 +62,57 @@ nonisolated enum LocalContrast {
         let textureSigma = max(textureSigmaFraction * longEdge, minimumTextureSigma)
         let textureReduction = reduction(forSigma: textureSigma, pixelsKept: 2.5)
         let textureCopy = reduced(image, by: textureReduction)
-        var gain: CIImage?
+        // The tones around each pixel, over the reach of the clarity: what its base starts from,
+        // and what tells the tonal range of an area as a whole.
+        let sigma = max(claritySigmaFraction * longEdge, minimumClaritySigma)
+        let clarityReduction = max(reduction(forSigma: sigma, pixelsKept: 3), textureReduction)
+        var wide: (copy: CIImage, mean: CIImage)?
+        if clarity != 0 || ranged != nil {
+            let copy = encodedStops(of: reduced(textureCopy, by: clarityReduction / textureReduction))
+            wide = (copy, smoothed(copy, sigma: sigma / clarityReduction))
+        }
+        var gains: [CIImage] = []
 
-        if texture != 0 {
+        if texture != 0 || rangedTexture != nil {
             let smooth = enlarged(smoothed(encodedStops(of: textureCopy), sigma: textureSigma / textureReduction), to: extent)
-            let shape = curve(textureTable, domain: detailDomain, on: detail(of: stops, against: smooth))
-            let amount = texture.clamped(to: -1 ... 1)
-            gain = raise(shape, to: textureStrength * (amount < 0 ? amount * negativeTextureShare : amount), scale: textureScale)
+            let fineDetail = detail(of: stops, against: smooth)
+            if texture != 0 {
+                let shape = curve(textureTable, domain: detailDomain, on: fineDetail)
+                gains.append(raise(shape, to: textureStrength * textureAmount(texture.clamped(to: -1 ... 1)), scale: textureScale))
+            }
+            if let rangedTexture, let wide {
+                let amounts = (textureAmount(rangedTexture.shadows), textureAmount(rangedTexture.midtones), textureAmount(rangedTexture.highlights))
+                gains.append(rangedGain(amounts, around: wide.mean, detail: fineDetail, shape: textureSignedTable, gain: textureGainTable,
+                                        scale: rangedTextureScale, extent: extent))
+            }
         }
 
-        if clarity != 0 {
-            let sigma = max(claritySigmaFraction * longEdge, minimumClaritySigma)
-            let clarityReduction = max(reduction(forSigma: sigma, pixelsKept: 3), textureReduction)
-            let copy = reduced(textureCopy, by: clarityReduction / textureReduction)
-            let (base, mean) = edgeAwareBase(of: stops, reduced: encodedStops(of: copy), sigma: sigma / clarityReduction)
-            let shape = curve(clarityTable, domain: detailDomain, on: detail(of: stops, against: base))
-            let full = raise(shape, to: clarityStrength * clarity.clamped(to: -1 ... 1), scale: clarityScale)
-            // Less of it away from the midtones, read on the local mean so an area is weighted as a whole.
-            let blend = CIFilter.blendWithMask()
-            blend.inputImage = full
-            blend.backgroundImage = CIImage(color: CIColor(red: 1, green: 1, blue: 1))
-            blend.maskImage = curve(midtoneTable, domain: 0 ... 1, on: mean)
-            let weighted = (blend.outputImage ?? full).cropped(to: extent)
-            gain = gain.map { multiply($0, weighted) } ?? weighted
+        if clarity != 0 || rangedClarity != nil, let wide {
+            let base = edgeAwareBase(of: stops, reduced: wide.copy, mean: wide.mean, sigma: sigma / clarityReduction)
+            let wideDetail = detail(of: stops, against: base)
+            if clarity != 0 {
+                let shape = curve(clarityTable, domain: detailDomain, on: wideDetail)
+                let full = raise(shape, to: clarityStrength * clarity.clamped(to: -1 ... 1), scale: clarityScale)
+                // Less of it away from the midtones, read on the local mean so an area is weighted as a whole.
+                let blend = CIFilter.blendWithMask()
+                blend.inputImage = full
+                blend.backgroundImage = CIImage(color: CIColor(red: 1, green: 1, blue: 1))
+                blend.maskImage = curve(midtoneTable, domain: 0 ... 1, on: enlarged(wide.mean, to: extent))
+                gains.append((blend.outputImage ?? full).cropped(to: extent))
+            }
+            if let rangedClarity {
+                gains.append(rangedGain(rangedClarity, around: wide.mean, detail: wideDetail, shape: claritySignedTable, gain: clarityGainTable,
+                                        scale: rangedClarityScale, extent: extent))
+            }
         }
 
-        guard let gain else { return image }
-        return multiply(gain, image).cropped(to: extent)
+        guard let first = gains.first else { return image }
+        return multiply(gains.dropFirst().reduce(first, multiply), image).cropped(to: extent)
+    }
+
+    /// What a texture slider asks of the band: a negative one keeps `negativeTextureShare` of it.
+    static func textureAmount(_ slider: Double) -> Double {
+        slider < 0 ? slider * negativeTextureShare : slider
     }
 
     // MARK: Luminance in stops
@@ -175,14 +209,108 @@ nonisolated enum LocalContrast {
         let power = CIFilter.gammaAdjust()
         power.inputImage = shape
         power.power = Float(exponent)
-        let factor = pow(scale, exponent)
-        let scaled = CIFilter.colorMatrix()
-        scaled.inputImage = power.outputImage
-        scaled.rVector = CIVector(x: factor, y: 0, z: 0, w: 0)
-        scaled.gVector = CIVector(x: 0, y: factor, z: 0, w: 0)
-        scaled.bVector = CIVector(x: 0, y: 0, z: factor, w: 0)
-        scaled.aVector = CIVector(x: 0, y: 0, z: 0, w: 1)
-        return scaled.outputImage ?? shape
+        return scaled(power.outputImage ?? shape, by: pow(scale, exponent))
+    }
+
+    // MARK: Tonal ranges
+
+    /// Stops from middle gray over which the shadows give way to the midtones, and the midtones to
+    /// the highlights. On a display, the shadows end near 30 % and the highlights start near 70 %
+    /// (-1.3 and +1.3 stops), each fading over two stops; white is at +2.5.
+    static let shadowsFade = -2.3 ... -0.3
+    static let highlightsFade = 0.3 ... 2.3
+
+    /// One value per tonal range.
+    typealias Ranged = (shadows: Double, midtones: Double, highlights: Double)
+
+    /// Share of each tonal range in a tone, in stops from middle gray. The three add up to 1: the
+    /// same amount in every range is that amount everywhere.
+    static func rangeWeights(stops: Double) -> Ranged {
+        let shadows = 1 - smoothstep(shadowsFade.lowerBound, shadowsFade.upperBound, stops)
+        let highlights = smoothstep(highlightsFade.lowerBound, highlightsFade.upperBound, stops)
+        return (shadows, 1 - shadows - highlights, highlights)
+    }
+
+    /// The amounts of one band in the three ranges, -1 to +1; nil when none is set.
+    static func amounts(_ band: KeyPath<SelectiveClarity.Amounts, Double>, of selective: SelectiveClarity) -> Ranged? {
+        let amounts = (selective.shadows[keyPath: band].clamped(to: -1 ... 1), selective.midtones[keyPath: band].clamped(to: -1 ... 1),
+                       selective.highlights[keyPath: band].clamped(to: -1 ... 1))
+        return amounts == (0, 0, 0) ? nil : amounts
+    }
+
+    /// Largest `textureShape`, which never goes beyond the stop it holds the detail to.
+    static let textureReach = 1.0
+    /// What the tables of gains are divided by, to fit under 1: the gain of the largest detail at
+    /// full strength.
+    static let rangedTextureScale = exp2(textureStrength * textureReach)
+    static let rangedClarityScale = exp2(clarityStrength * clarityLimit)
+
+    /// The shapes with their sign, brought to 0…1 around 0.5.
+    private static let textureSignedTable = table(over: detailDomain) { 0.5 + textureShape(($0 - 0.5) * 2 * stopsSpan) / (2 * textureReach) }
+    private static let claritySignedTable = table(over: detailDomain) { 0.5 + clarityShape(($0 - 0.5) * 2 * stopsSpan) / (2 * clarityLimit) }
+    /// The gain of `amount × shape`, read at `0.5 + amount × shape / 2` with both from -1 to +1.
+    private static let textureGainTable = table(over: 0 ... 1) { exp2(textureStrength * textureReach * (2 * $0 - 1)) / rangedTextureScale }
+    private static let clarityGainTable = table(over: 0 ... 1) { exp2(clarityStrength * clarityLimit * (2 * $0 - 1)) / rangedClarityScale }
+
+    /// The gain of one band whose amount depends on the tones around each pixel: `amounts` of the
+    /// three ranges, weighted by the share of each in `mean` (the local mean of the reduced copy,
+    /// so an area is weighted as a whole and the fade from one range to the next carries no detail
+    /// of its own).
+    ///
+    /// The gain in stops is the product `amount × shape` of two images with a sign. Both are kept
+    /// in 0…1, as `a = (1 + amount) / 2` and `s = (1 + shape) / 2`, and
+    /// `a × s + (1 − a) × (1 − s) = (1 + amount × shape) / 2`: two products of positive numbers,
+    /// which one multiplication works out in two channels, then their sum. The only table made per
+    /// slider position is the amount of each tone (`amountTable`).
+    static func rangedGain(_ amounts: Ranged, around mean: CIImage, detail: CIImage, shape: Data, gain: Data, scale: Double,
+                           extent: CGRect) -> CIImage
+    {
+        let amount = curve(amountTable(amounts), domain: 0 ... 1, on: mean)
+        let product = multiply(enlarged(withComplement(amount), to: extent), withComplement(curve(shape, domain: detailDomain, on: detail)))
+        let weights = CIVector(x: 1, y: 1, z: 0, w: 0)
+        let sum = CIFilter.colorMatrix()
+        sum.inputImage = product
+        sum.rVector = weights
+        sum.gVector = weights
+        sum.bVector = weights
+        return scaled(curve(gain, domain: 0 ... 1, on: sum.outputImage ?? product), by: scale).cropped(to: extent)
+    }
+
+    /// `(1 + amount) / 2` for each tone the encoding tells apart, `amount` being what the tone gets
+    /// of the three ranges' amounts. Made at each slider position: three products per entry, from
+    /// shares worked out once (0.2 ms in a Debug build when it called `rangeWeights` per entry).
+    static func amountTable(_ amounts: Ranged) -> Data {
+        let shadows = Float32(amounts.shadows / 2), midtones = Float32(amounts.midtones / 2), highlights = Float32(amounts.highlights / 2)
+        var samples = [Float32](repeating: 0, count: tableSize * 3)
+        samples.withUnsafeMutableBufferPointer { samples in
+            rangeShares.withUnsafeBufferPointer { shares in
+                for entry in stride(from: 0, to: tableSize * 3, by: 3) {
+                    let value = 0.5 + shares[entry] * shadows + shares[entry + 1] * midtones + shares[entry + 2] * highlights
+                    samples[entry] = value
+                    samples[entry + 1] = value
+                    samples[entry + 2] = value
+                }
+            }
+        }
+        return samples.withUnsafeBufferPointer { Data(buffer: $0) }
+    }
+
+    /// `rangeWeights` of each entry of a table over the encoded stops: shadows, midtones, highlights.
+    private static let rangeShares: [Float32] = (0 ..< tableSize).flatMap { index in
+        let weights = rangeWeights(stops: Double(index) / Double(tableSize - 1) * stopsSpan + stopsFloor)
+        return [Float32(weights.shadows), Float32(weights.midtones), Float32(weights.highlights)]
+    }
+
+    /// A gray `v` as `v` in the red channel and `1 − v` in the green one.
+    private static func withComplement(_ gray: CIImage) -> CIImage {
+        let filter = CIFilter.colorMatrix()
+        filter.inputImage = gray
+        filter.rVector = CIVector(x: 1, y: 0, z: 0, w: 0)
+        filter.gVector = CIVector(x: 0, y: -1, z: 0, w: 0)
+        filter.bVector = CIVector(x: 0, y: 0, z: 0, w: 0)
+        filter.aVector = CIVector(x: 0, y: 0, z: 0, w: 1)
+        filter.biasVector = CIVector(x: 0, y: 1, z: 0, w: 0)
+        return (filter.outputImage ?? gray).cropped(to: gray.extent)
     }
 
     // MARK: Clarity's base
@@ -193,13 +321,12 @@ nonisolated enum LocalContrast {
     /// `clarityEpsilon`, `keep` is near 0 and the base is the local mean; along an edge it is near
     /// 1 and the base follows the image. `keep` and `rest` are smooth, so they are worked out on
     /// the reduced copy (the fast guided filter, He and Sun, 2015), over `sigma` of its pixels,
-    /// and only the last step runs at full size. `mean` is the plain local mean, at full size.
+    /// and only the last step runs at full size. `mean` is the plain local mean of the reduced copy.
     ///
     /// Core Image's own `CIGuidedFilter` was tried first: it reduces its guide without averaging
     /// it, and a fine pattern came back as waves stronger than the pattern itself.
-    static func edgeAwareBase(of stops: CIImage, reduced small: CIImage, sigma: Double) -> (base: CIImage, mean: CIImage) {
+    static func edgeAwareBase(of stops: CIImage, reduced small: CIImage, mean: CIImage, sigma: Double) -> CIImage {
         let extent = stops.extent
-        let mean = smoothed(small, sigma: sigma)
         // The variance from the gaps to the local mean: small numbers, which half floats hold
         // precisely, where the mean of the squares minus the square of the mean would not be.
         let gap = CIFilter.colorAbsoluteDifference()
@@ -224,12 +351,7 @@ nonisolated enum LocalContrast {
         sum.inputImage = multiply(enlarged(smoothed(keep, sigma: sigma), to: extent), stops)
         sum.backgroundImage = enlarged(smoothed(rest, sigma: sigma), to: extent)
         sum.amount = 0.5
-        let doubled = CIFilter.colorMatrix()
-        doubled.inputImage = sum.outputImage
-        doubled.rVector = CIVector(x: 2, y: 0, z: 0, w: 0)
-        doubled.gVector = CIVector(x: 0, y: 2, z: 0, w: 0)
-        doubled.bVector = CIVector(x: 0, y: 0, z: 2, w: 0)
-        return ((doubled.outputImage ?? stops).cropped(to: extent), enlarged(mean, to: extent))
+        return scaled(sum.outputImage ?? stops, by: 2).cropped(to: extent)
     }
 
     // MARK: Reduced copies
@@ -315,6 +437,17 @@ nonisolated enum LocalContrast {
         filter.setValue(table, forKey: "inputCurvesData")
         filter.setValue(CIVector(x: domain.lowerBound, y: domain.upperBound), forKey: "inputCurvesDomain")
         filter.setValue(linear, forKey: "inputColorSpace")
+        return filter.outputImage ?? image
+    }
+
+    /// The three channels multiplied by `factor`.
+    private static func scaled(_ image: CIImage, by factor: Double) -> CIImage {
+        let filter = CIFilter.colorMatrix()
+        filter.inputImage = image
+        filter.rVector = CIVector(x: factor, y: 0, z: 0, w: 0)
+        filter.gVector = CIVector(x: 0, y: factor, z: 0, w: 0)
+        filter.bVector = CIVector(x: 0, y: 0, z: factor, w: 0)
+        filter.aVector = CIVector(x: 0, y: 0, z: 0, w: 1)
         return filter.outputImage ?? image
     }
 

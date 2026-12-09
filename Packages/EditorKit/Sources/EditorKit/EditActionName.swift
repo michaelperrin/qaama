@@ -169,6 +169,9 @@ nonisolated enum EditActionName {
         if old.denoise?.color != new.denoise?.color {
             names.append("Color Noise Reduction")
         }
+        if old.selectiveClarity != new.selectiveClarity {
+            names.append(selectiveClarityName(from: old.selectiveClarity ?? SelectiveClarity(), to: new.selectiveClarity ?? SelectiveClarity()))
+        }
         if old.monochrome != new.monochrome {
             names += monochromeNames(from: old.monochrome ?? Monochrome(isEnabled: false), to: new.monochrome ?? Monochrome(isEnabled: false))
         }
@@ -196,6 +199,7 @@ nonisolated enum EditActionName {
         case .detail: "Detail"
         case .denoise: "Denoise"
         case .effects: "Effects"
+        case .selectiveClarity: "Selective Clarity"
         }
     }
 
@@ -226,6 +230,22 @@ nonisolated enum EditActionName {
             }
         }
         return names.count == 1 ? names[0] : "Color Mixer"
+    }
+
+    /// "Shadows Texture": the range, then the slider, since Highlights and Shadows alone are the
+    /// Light card's and Texture and Clarity alone the Effects card's.
+    private static func selectiveClarityName(from old: SelectiveClarity, to new: SelectiveClarity) -> String {
+        var names: [String] = []
+        for range in SelectiveClarity.TonalRange.allCases where old[range] != new[range] {
+            let tones = range.rawValue.capitalized
+            if old[range].texture != new[range].texture {
+                names.append("\(tones) Texture")
+            }
+            if old[range].clarity != new[range].clarity {
+                names.append("\(tones) Clarity")
+            }
+        }
+        return names.count == 1 ? names[0] : "Selective Clarity"
     }
 
     private static func monochromeNames(from old: Monochrome, to new: Monochrome) -> [String] {

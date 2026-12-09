@@ -123,12 +123,13 @@ public final class InspectorState {
     public private(set) var curves: Curves?
     public private(set) var colorMixer: HSL?
     public private(set) var denoise: Denoise?
+    public private(set) var selectiveClarity: SelectiveClarity?
     public private(set) var monochrome: Monochrome?
     public private(set) var vignette: Vignette?
     public private(set) var lut: LUT?
 
     /// The values of a group of single-value adjustments; nil for the groups that keep values of
-    /// their own (curves, color mixer, noise reduction). Observation follows the one group read.
+    /// their own (curves, color mixer, noise reduction, selective clarity). Observation follows the one group read.
     public func sliderValues(of group: AdjustmentGroup) -> SliderValues? {
         switch group {
         case .whiteBalance: whiteBalance
@@ -136,7 +137,7 @@ public final class InspectorState {
         case .color: color
         case .detail: detail
         case .effects: effects
-        case .curves, .colorMixer, .denoise: nil
+        case .curves, .colorMixer, .denoise, .selectiveClarity: nil
         }
     }
 
@@ -166,6 +167,7 @@ public final class InspectorState {
         curves = adjustments.curves
         colorMixer = adjustments.hsl
         denoise = adjustments.denoise
+        selectiveClarity = adjustments.selectiveClarity
         monochrome = adjustments.monochrome
         vignette = adjustments.vignette
         lut = adjustments.lut
@@ -208,6 +210,7 @@ public final class InspectorState {
             assign(\.curves, adjustments.curves)
             assign(\.colorMixer, adjustments.hsl)
             assign(\.denoise, adjustments.denoise)
+            assign(\.selectiveClarity, adjustments.selectiveClarity)
             assign(\.monochrome, adjustments.monochrome)
             assign(\.vignette, adjustments.vignette)
             assign(\.lut, adjustments.lut)

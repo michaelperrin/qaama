@@ -63,6 +63,11 @@ enum RenderScenarios {
             }),
             Family(name: "clarity", range: 0.05 ... 1, recipe: global { $0.clarity = $1 }),
             Family(name: "texture", range: 0.05 ... 1, recipe: global { $0.texture = $1 }),
+            // One slider of a range moved, the other ranges and the other band set: both bands at work.
+            Family(name: "selective-clarity", range: 0.05 ... 1, recipe: global {
+                $0.selectiveClarity = SelectiveClarity(shadows: .init(texture: $1, clarity: 0.4), midtones: .init(clarity: -0.3),
+                                                       highlights: .init(texture: -0.5))
+            }),
             Family(name: "dehaze", range: 0.05 ... 1, recipe: global { $0.dehaze = $1 }),
             // As measured in the plan on 1/12/2026: exposure moved with Dehaze on.
             Family(name: "exposure-with-dehaze", range: -1 ... 1, recipe: global { $0.exposure = $1; $0.dehaze = 0.5 }),

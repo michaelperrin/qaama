@@ -52,6 +52,16 @@ struct EditActionNameTests {
         #expect(name { $0.global.hsl = HSL(values: [.red: HSLValue(hue: 0.2), .blue: HSLValue(hue: 0.1)]) } == "Color Mixer")
     }
 
+    @Test func selectiveClarityNamesTheTonalRangeAndTheSlider() {
+        // Highlights and Shadows alone are the Light card's, Texture and Clarity the Effects card's.
+        #expect(name { $0.global.selectiveClarity = SelectiveClarity(shadows: .init(texture: 0.4)) } == "Shadows Texture")
+        let set = EditRecipe(adjustments: AdjustmentSet(selectiveClarity: SelectiveClarity(shadows: .init(texture: 0.4))))
+        #expect(name(of: { $0.global.selectiveClarity?.highlights.clarity = -0.3 }, from: set) == "Highlights Clarity")
+        #expect(name(of: { $0.global.selectiveClarity = nil }, from: set) == "Shadows Texture", "back to neutral is the same setting")
+        #expect(name { $0.global.selectiveClarity = SelectiveClarity(shadows: .init(texture: 0.4), midtones: .init(texture: 0.4)) } == "Selective Clarity")
+        #expect(name(of: { $0.global.setEnabled(false, for: .selectiveClarity) }, from: set) == "Turn Off Selective Clarity")
+    }
+
     @Test func geometryChangesAreActions() {
         #expect(name { $0.geometry = Geometry(quarterTurns: 1) } == "Rotate Right")
         #expect(name { $0.geometry = Geometry(quarterTurns: 3) } == "Rotate Left")

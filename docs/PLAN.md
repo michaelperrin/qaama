@@ -2048,6 +2048,55 @@ Bibliothèque
       - Jugé à l'œil sur un seul fond d'écran du système (Sonoma Horizon : vignes, arbres, ciel),
         pas encore sur les photos de Michaël : forces et rayons sont ceux de LightCraft, à
         ajuster après son essai.
+- [x] Clarté sélective (« Selective Clarity »), demandée par Michaël le 09/12/2026 (« Implémenter
+      les filtres "Selective clarity" », avec une capture de la carte de Photomator : un
+      interrupteur, un sélecteur Shadows / Midtones / Highlights, deux curseurs Texture et
+      Clarity). Fait le même jour.
+      - Carte « Selective Clarity » à interrupteur, sous Effects : la gamme tonale choisie montre
+        ses deux curseurs (−1 à +1), les deux autres gardent les leurs, soit six valeurs.
+        `AdjustmentSet.selectiveClarity` (`SelectiveClarity`, absent tant que tout est neutre),
+        groupe `AdjustmentGroup.selectiveClarity`, utilisable dans un calque masqué. Elle s'ajoute
+        aux curseurs Texture et Clarity de la carte Effects, qui restent. Annulation nommée par
+        gamme et curseur (« Shadows Texture »), « Highlights » et « Texture » seuls étant déjà
+        pris par Light et Effects.
+      - Rendu : les deux bandes de Texture et Clarity (`LocalContrast`), dont le montant dépend
+        du ton autour de chaque pixel. Ce ton est la moyenne locale sur la portée de la clarté
+        (1,2 % du grand côté, lue sur la copie réduite) : une zone est pesée en entier, et le
+        fondu d'une gamme à l'autre ne porte aucun détail à lui. Les copies lissées, qui sont le
+        gros du coût, sont partagées avec les curseurs de la photo entière.
+      - Limites des gammes, choix de ma part (Photomator n'a pas été mesuré) : les ombres cèdent
+        aux tons moyens de −2,3 à −0,3 stop autour du gris moyen, les tons moyens aux hautes
+        lumières de +0,3 à +2,3 (`shadowsFade`, `highlightsFade`), soit des milieux de fondu vers
+        30 % et 70 % à l'écran. Les trois parts font toujours 1 : la même valeur dans les trois
+        gammes donne le curseur de la photo entière (vérifié par un test pour Texture). La
+        clarté par gamme n'a pas la pondération des tons moyens du curseur Clarity : la gamme
+        en tient lieu.
+      - Calcul sans noyau maison : le gain en stops est le produit montant × forme du détail,
+        deux images signées. Gardées dans 0…1, `a = (1 + montant) / 2` et `s = (1 + forme) / 2`,
+        on a `a × s + (1 − a) × (1 − s) = (1 + montant × forme) / 2` : deux produits de nombres
+        positifs, faits par une seule multiplication dans deux canaux, puis leur somme, puis
+        une table d'exponentielle. Le poids est donc dans l'exposant, comme chez LightCraft, et
+        non un mélange du gain avec 1 comme pour les tons moyens du curseur Clarity. Seule table
+        refaite par position de curseur : le montant de chaque ton (1 024 entrées).
+      - Mesuré (`render/selective-clarity`, les trois gammes et les deux bandes réglées) : à
+        24 Mpx 5,1 à 5,7 ms en Release et 5,4 à 6,0 en Debug ; sur la copie réduite 2,6 à 3,7 ms
+        et 3,5 à 4,0. Texture et Clarity seuls n'ont pas bougé (2,7 et 3,2 ms à 24 Mpx). La table par
+        position coûtait 0,2 ms en Debug en appelant `rangeWeights` par entrée, 0,04 ms avec les
+        parts des gammes calculées une fois.
+      - Leçon : une image de synthèse faite de `CIRandomGenerator` passé dans `CIColorMatrix` a
+        des valeurs aberrantes (l'alpha du bruit est aléatoire et la matrice divise par lui :
+        luminances de plusieurs centaines). La réduction Lanczos y creuse du négatif et la
+        moyenne locale n'a plus de sens : j'ai cherché longtemps dans le rendu un défaut qui
+        était dans ma sonde. Borner le bruit (`CIColorClamp`) et matérialiser l'image en pixels
+        (`createCGImage`) avant de juger : Core Image rééchantillonne un générateur à chaque
+        échelle, pas une photo.
+      - Leçon : les tests à 256 px ne passent pas par la copie réduite et leurs images ont un
+        ton uniforme. Ajout d'un test sur une image de 2 048 px, sombre à gauche et claire à
+        droite (`theTonalRangeIsReadAroundEachPixel`).
+      - Reste à voir : jugé sur une image de synthèse seulement (dégradé, grain, taches), pas sur
+        les photos de Michaël ; les limites des gammes sont à ajuster après son essai. Le
+        sélecteur ne marque pas les gammes déjà réglées, à la différence des pastilles du
+        mélangeur de couleurs.
 - [x] Débruitage (« Denoise »), étape 1, demandé par Michaël le 19/11/2026. Fait le même jour.
       - Deux curseurs, luminance et couleur, dans une carte « Denoise » à interrupteur, à la place
         de l'ancien curseur « Noise Reduction » de la carte Detail (`CINoiseReduction` appliqué

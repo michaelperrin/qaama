@@ -6,7 +6,7 @@ import Foundation
 /// Vignette, black and white and the LUT are not listed: they are off until first switched on, so
 /// each carries its own switch next to its settings.
 public enum AdjustmentGroup: String, CaseIterable, Codable, Sendable {
-    case whiteBalance, light, curves, color, colorMixer, detail, denoise, effects
+    case whiteBalance, light, curves, color, colorMixer, detail, denoise, effects, selectiveClarity
 
     /// The single-value adjustments of the group, in the order of `AdjustmentSet.all`. Constant
     /// lists, so reading them per slider position allocates nothing.
@@ -17,7 +17,7 @@ public enum AdjustmentGroup: String, CaseIterable, Codable, Sendable {
         case .color: Self.colorValues
         case .detail: Self.detailValues
         case .effects: Self.effectsValues
-        case .curves, .colorMixer, .denoise: []
+        case .curves, .colorMixer, .denoise, .selectiveClarity: []
         }
     }
 

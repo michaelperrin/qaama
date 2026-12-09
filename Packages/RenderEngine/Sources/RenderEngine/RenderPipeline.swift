@@ -8,8 +8,8 @@ import EditModel
 /// (`SourceImage.image(denoise:)`): that one setting belongs to the decoding, not to the chain.
 /// Retouches come first, on that image, then the geometry, then the layers in order; within a layer
 /// the adjustments run in the engine's fixed order: white balance, exposure, dehaze, highlights and
-/// shadows, texture and clarity, black point, contrast, curves, color, selective color, detail, black
-/// and white, the LUT, then effects.
+/// shadows, texture and clarity (the photo's and those of its tonal ranges, as one), black point,
+/// contrast, curves, color, selective color, detail, black and white, the LUT, then effects.
 ///
 /// The image may be a reduced copy of the photo (`SourceImage.proxy`), `scale` saying how many of
 /// its pixels make one of the photo's: the result is then what the photo itself would give, reduced
@@ -139,8 +139,9 @@ public nonisolated enum RenderPipeline {
         // detail is measured in stops, which a tone curve would bend.
         let texture = adjustments.texture ?? 0
         let clarity = adjustments.clarity ?? 0
-        if texture != 0 || clarity != 0 {
-            output = LocalContrast.apply(texture: texture, clarity: clarity, to: output)
+        let selective = adjustments.selectiveClarity.flatMap { $0.isNeutral ? nil : $0 }
+        if texture != 0 || clarity != 0 || selective != nil {
+            output = LocalContrast.apply(texture: texture, clarity: clarity, selective: selective, to: output)
         }
 
         if let blackPoint = adjustments.blackPoint, blackPoint != 0 {

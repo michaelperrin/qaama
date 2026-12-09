@@ -44,6 +44,9 @@ public struct AdjustmentSet: Codable, Hashable, Sendable {
     public var texture: Double?
     /// Contrast of the larger shapes, mostly in the midtones: punchier (+) or softer (-), -1 to +1.
     public var clarity: Double?
+    /// Texture and clarity per tonal range (shadows, midtones, highlights), on top of the two
+    /// above; nil while no range has an amount.
+    public var selectiveClarity: SelectiveClarity?
     /// Remove (+) or add (-) atmospheric haze, -1 to +1.
     public var dehaze: Double?
     /// Film-like grain, 0 to 1.
@@ -67,7 +70,8 @@ public struct AdjustmentSet: Codable, Hashable, Sendable {
     public init(temperature: Double? = nil, tint: Double? = nil, exposure: Double? = nil, highlights: Double? = nil,
                 shadows: Double? = nil, blackPoint: Double? = nil, contrast: Double? = nil, vibrance: Double? = nil,
                 saturation: Double? = nil, sharpness: Double? = nil, denoise: Denoise? = nil, texture: Double? = nil,
-                clarity: Double? = nil, dehaze: Double? = nil, grain: Double? = nil, vignette: Vignette? = nil, monochrome: Monochrome? = nil, lut: LUT? = nil)
+                clarity: Double? = nil, dehaze: Double? = nil, grain: Double? = nil, vignette: Vignette? = nil, monochrome: Monochrome? = nil, lut: LUT? = nil,
+                selectiveClarity: SelectiveClarity? = nil)
     {
         self.temperature = temperature
         self.tint = tint
@@ -87,6 +91,7 @@ public struct AdjustmentSet: Codable, Hashable, Sendable {
         self.vignette = vignette
         self.monochrome = monochrome
         self.lut = lut
+        self.selectiveClarity = selectiveClarity
         clamp()
     }
 
@@ -131,6 +136,7 @@ public struct AdjustmentSet: Codable, Hashable, Sendable {
             case .curves: set.curves = nil
             case .colorMixer: set.hsl = nil
             case .denoise: set.denoise = nil
+            case .selectiveClarity: set.selectiveClarity = nil
             default: break
             }
         }
@@ -142,7 +148,7 @@ public struct AdjustmentSet: Codable, Hashable, Sendable {
     public var isIdentity: Bool {
         let set = effective
         return Self.all.allSatisfy { (set[keyPath: $0] ?? 0) == 0 } && (set.curves?.isIdentity ?? true) && (set.hsl?.isIdentity ?? true)
-            && (set.denoise?.isNeutral ?? true) && monochrome?.isEnabled != true && (vignette?.isNeutral ?? true) && (lut?.isNeutral ?? true)
+            && (set.denoise?.isNeutral ?? true) && (set.selectiveClarity?.isNeutral ?? true) && monochrome?.isEnabled != true && (vignette?.isNeutral ?? true) && (lut?.isNeutral ?? true)
     }
 
     /// Brings every value back into its range and stores neutral values as absent, so equal edits give
@@ -160,6 +166,7 @@ public struct AdjustmentSet: Codable, Hashable, Sendable {
             hsl = nil
         }
         denoise = denoise?.isNeutral == true ? nil : denoise?.clamped
+        selectiveClarity = selectiveClarity?.isNeutral == true ? nil : selectiveClarity?.clamped
         vignette = vignette?.clamped
         // A switch left on without a table is nothing to keep.
         lut = lut?.name == nil ? nil : lut?.clamped

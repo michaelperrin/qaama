@@ -3,6 +3,13 @@
 What changed in Qaama for its users, day by day. Newest first. Each feature is described in more
 detail in `docs/FEATURES.md`.
 
+## 2026-12-09
+
+### Editor
+- Selective Clarity: set texture and clarity apart for the shadows, the midtones and the
+  highlights of a photo, in a card of its own under Effects. Crisper detail in the shadows and
+  softer highlights, for instance, on top of the Texture and Clarity of the whole photo.
+
 ## 2026-12-04
 
 ### Fixes

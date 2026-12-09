@@ -155,6 +155,16 @@ nonisolated extension AdjustmentSet {
         }
     }
 
+    /// One amount of a tonal range of the selective clarity; left with no amount, it is stored as absent.
+    subscript(selectiveClarity range: SelectiveClarity.TonalRange, keyPath: WritableKeyPath<SelectiveClarity.Amounts, Double> & Sendable) -> Double {
+        get { (selectiveClarity ?? SelectiveClarity())[range][keyPath: keyPath] }
+        set {
+            var amounts = selectiveClarity ?? SelectiveClarity()
+            amounts[range][keyPath: keyPath] = newValue
+            selectiveClarity = amounts.isNeutral ? nil : amounts
+        }
+    }
+
     /// The intensity of the LUT; nothing to write while there is no LUT.
     var lutIntensity: Double {
         get { lut?.intensity ?? 1 }

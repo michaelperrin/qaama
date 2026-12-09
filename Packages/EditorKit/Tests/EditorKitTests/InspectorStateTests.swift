@@ -49,6 +49,7 @@ struct InspectorStateTests {
         check(state.whiteBalance == fresh.whiteBalance && state.light == fresh.light && state.color == fresh.color && state.detail == fresh.detail
             && state.effects == fresh.effects, "slider values")
         check(state.curves == fresh.curves && state.colorMixer == fresh.colorMixer && state.denoise == fresh.denoise, "curves, mixer, denoise")
+        check(state.selectiveClarity == fresh.selectiveClarity && state.selectiveClarity == adjustments.selectiveClarity, "selective clarity")
         check(state.monochrome == fresh.monochrome && state.vignette == fresh.vignette && state.lut == fresh.lut, "black and white, vignette, LUT")
 
         for group in AdjustmentGroup.allCases {
@@ -99,6 +100,7 @@ struct InspectorStateTests {
         hsl[.red] = HSLValue(hue: 0.3)
         model.adjustments.hsl = hsl
         model.adjustments.denoise = Denoise(luminance: 0.4)
+        model.adjustments.selectiveClarity = SelectiveClarity(shadows: .init(texture: 0.4), highlights: .init(clarity: -0.2))
         model.adjustments.monochrome = Monochrome(isEnabled: true, red: 0.3)
         model.adjustments.vignette = Vignette(amount: 0.3)
         model.adjustments.lut = LUT(isEnabled: true, name: "Look", intensity: 0.4)
@@ -196,7 +198,8 @@ struct InspectorStateTests {
             ("preset", { _ = state.canSavePreset }), ("reset", { _ = state.isIdentity }),
             ("white balance", { _ = state.whiteBalance }), ("color", { _ = state.color }), ("detail", { _ = state.detail }),
             ("effects", { _ = state.effects }), ("curves", { _ = state.curves }), ("mixer", { _ = state.colorMixer }),
-            ("denoise", { _ = state.denoise }), ("black and white", { _ = state.monochrome }), ("vignette", { _ = state.vignette }),
+            ("denoise", { _ = state.denoise }), ("selective clarity", { _ = state.selectiveClarity }),
+            ("black and white", { _ = state.monochrome }), ("vignette", { _ = state.vignette }),
             ("LUT", { _ = state.lut }),
         ]
         for (name, read) in others {

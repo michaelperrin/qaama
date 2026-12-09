@@ -61,6 +61,8 @@ struct RenderPipelineScaleTests {
         AdjustmentSet(sharpness: -1),
         AdjustmentSet(sharpness: 1),
         AdjustmentSet(exposure: 0.4, contrast: 0.3, texture: 0.6, clarity: 0.6),
+        AdjustmentSet(selectiveClarity: SelectiveClarity(shadows: .init(texture: 0.8, clarity: -0.5), midtones: .init(clarity: 0.7),
+                                                         highlights: .init(texture: -0.6, clarity: 0.4))),
     ])
     func aReducedCopyRendersLikeThePhotoReduced(adjustments: AdjustmentSet) {
         let recipe = EditRecipe(adjustments: adjustments)
