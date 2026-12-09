@@ -165,10 +165,22 @@ struct LibraryContentView: View {
                     // Icon-only toolbar buttons get the system's round Liquid Glass bezel.
                     ToolbarItem(placement: .navigation) {
                         Button("Back", systemImage: "chevron.left") { closeEditor(editorSession) }
-                            // Escape leaves the editor, as its Close button did.
-                            .keyboardShortcut(.cancelAction)
                             .help("Back to the photos")
                     }
+                }
+                // Escape puts the neutral gray picker down when it is in hand, and leaves the
+                // editor otherwise, as its Close button did. On a button of its own: the toolbar's
+                // must go back to the photos whatever the canvas is doing.
+                .background {
+                    Button("") {
+                        if editorSession.model.isPickingNeutralGray {
+                            editorSession.model.endPickingNeutralGray()
+                        } else {
+                            closeEditor(editorSession)
+                        }
+                    }
+                    .keyboardShortcut(.cancelAction)
+                    .hidden()
                 }
         } else {
             browser

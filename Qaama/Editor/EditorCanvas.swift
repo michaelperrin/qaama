@@ -17,11 +17,13 @@ struct EditorCanvas: View {
             if let renderer = model.renderer {
                 MetalCanvasView(renderer: renderer,
                                 draggedPhoto: model.canExport ? { OutgoingPhoto.dragged(editing: model) } : nil)
-                    .disabled(model.isCropping || model.isEditingMask || model.isRetouching)
+                    .disabled(model.isCropping || model.isEditingMask || model.isRetouching || model.isPickingNeutralGray)
                 if model.isCropping {
                     CropOverlay(model: model)
                 } else if model.isRetouching {
                     RetouchOverlay(model: model, renderer: renderer)
+                } else if model.isPickingNeutralGray {
+                    NeutralGrayOverlay(model: model, renderer: renderer)
                 } else if model.isEditingMask {
                     MaskOverlay(model: model)
                 }

@@ -513,6 +513,12 @@ can feed a website one day. Dates are when the feature landed.
   green to magenta, gray to vivid, the hues a color range can turn to, darker to lighter); a
   value that was changed stands out; double-click a slider or its name to reset it (2026-11-11).
 - White balance: temperature, tint (2026-10-30).
+- Neutral gray picker: click the pipette of the White Balance card, then a spot of the photo that
+  should be gray (a gray card, a white wall, a road), and the temperature and the tint are set so
+  that it is. The spot is read as the average of a small square, drawn at the tip of the pipette
+  on the photo, so the grain of one pixel doesn't decide; zoom in to aim at a detail. One undoable
+  step, on the whole photo or on the mask layer being edited; where the sliders can't go far
+  enough, they stop at their end. Escape, or the pipette again, puts it down (2026-12-09).
 - Light: exposure, highlights, shadows, black point, contrast (2026-10-29/30).
 - Color: vibrance, saturation (2026-10-29/30).
 - Tone curves: RGB and per-channel, monotone interpolation (no overshoot), points added by

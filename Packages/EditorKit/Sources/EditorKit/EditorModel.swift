@@ -118,7 +118,13 @@ public final class EditorModel {
 
     /// Shows the selected layer's mask as a red tint on the canvas.
     public var showsMaskOverlay = false {
-        didSet { renderPreview() }
+        didSet {
+            if showsMaskOverlay {
+                // The canvas goes to the mask, whose tint hides the colors to pick from.
+                endPickingNeutralGray()
+            }
+            renderPreview()
+        }
     }
 
     /// The brush being painted with, when a brush component is active on the selected layer.
@@ -280,6 +286,7 @@ public final class EditorModel {
     public func beginRetouching(radius: Double = 0.02) {
         guard !isRetouching, isOpen else { return }
         endCropping()
+        endPickingNeutralGray()
         brushTool = nil
         showsMaskOverlay = false
         retouchTool = RetouchTool(radius: radius)
@@ -511,6 +518,7 @@ public final class EditorModel {
     public func beginCropping() {
         guard !isCropping else { return }
         endRetouching()
+        endPickingNeutralGray()
         isCropping = true
         renderer?.zoom = 1
         renderer?.panOffset = .zero
@@ -568,6 +576,75 @@ public final class EditorModel {
         guard let adjustments = clipboard.adjustments else { return }
         recipe.global = adjustments
         commitChange(named: "Paste Adjustments")
+    }
+
+    // MARK: - Neutral gray
+
+    /// True while the neutral gray picker is on: the next click on the photo sets the white balance
+    /// of the layer being edited so that what is under it turns gray (`pickNeutralGray`).
+    public private(set) var isPickingNeutralGray = false
+
+    /// Turns the picker on, leaving the crop and retouch tools and mask painting.
+    public func beginPickingNeutralGray() {
+        guard !isPickingNeutralGray, isOpen else { return }
+        endCropping()
+        endRetouching()
+        brushTool = nil
+        showsMaskOverlay = false
+        isPickingNeutralGray = true
+    }
+
+    public func endPickingNeutralGray() {
+        guard isPickingNeutralGray else { return }
+        isPickingNeutralGray = false
+    }
+
+    /// Half the side of the square a pick reads, as a fraction of the displayed image's long edge,
+    /// when the canvas doesn't say: a dozen pixels of a 24 MP photo.
+    public static let neutralGrayRadius = 0.001
+
+    /// Sets the temperature and tint of the layer being edited so that the spot of the photo at
+    /// `point` turns gray, as one undoable change, and turns the picker off. `point` is in the
+    /// displayed image's unit coordinates (origin top-left), `radius` half the side of the square
+    /// read around it, as a fraction of that image's long edge.
+    ///
+    /// The colors are read from what the layer's white balance receives: the original for the whole
+    /// photo, what the layers before it made of it for a masked one. The reading is done off the
+    /// main actor. A spot too dark to tell a cast from noise is refused with a message, and the
+    /// picker stays on for another one.
+    public func pickNeutralGray(at point: UnitPoint2D, radius: Double = EditorModel.neutralGrayRadius) async {
+        guard isPickingNeutralGray, !isClosed, let sourceImage, (0 ... 1).contains(point.x), (0 ... 1).contains(point.y) else { return }
+        let start = ContinuousClock.now
+        let layerID = selectedLayerID
+        // What the canvas shows, proxy or full resolution: its context holds that one decoded.
+        let scale = showsProxy ? sourceImage.proxyScale ?? 1 : 1
+        let source = showsProxy ? sourceImage.proxy ?? sourceImage.image : denoisedImage(of: sourceImage, for: recipe)
+        let upstream = RenderPipeline.whiteBalanceUpstream(of: recipe, layerIndex: selectedLayerIndex ?? 0)
+        let image = RenderPipeline.apply(upstream, to: source, geometry: recipe.geometry, masks: maskImages, fills: retouchFills, luts: luts, scale: scale)
+        let extent = image.extent
+        guard !extent.isInfinite else { return }
+        // Core Image counts from the bottom.
+        let center = CGPoint(x: extent.minX + point.x * extent.width, y: extent.maxY - point.y * extent.height)
+        let reach = radius * max(extent.width, extent.height)
+        let context = renderer?.renderingContext
+        let setting = await Task.detached(priority: .userInitiated) {
+            WhiteBalance.neutralizing(image, around: center, radius: reach, context: context)
+        }.value
+        // Left meanwhile, or on another layer now: the pick was for what is no longer asked.
+        guard isPickingNeutralGray, !isClosed, selectedLayerID == layerID else { return }
+        guard let setting else {
+            errorMessage = "That spot is too dark to read a neutral gray from. Pick a lighter one."
+            return
+        }
+        var balanced = adjustments
+        balanced.temperature = setting.temperature == 0 ? nil : setting.temperature
+        balanced.tint = setting.tint == 0 ? nil : setting.tint
+        // Switched off, the group would leave the pick without effect.
+        balanced.setEnabled(true, for: .whiteBalance)
+        adjustments = balanced
+        commitChange(named: "Pick Neutral Gray")
+        isPickingNeutralGray = false
+        logger.notice("Picked a neutral gray of \(self.assetID, privacy: .public) in \((ContinuousClock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public): temperature \(setting.temperature, privacy: .public), tint \(setting.tint, privacy: .public)")
     }
 
     // MARK: - LUT

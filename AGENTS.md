@@ -113,6 +113,11 @@ site/             The website: a standalone Astro project (its own package.json)
   photo's `CIRAWFilter`), other images filtered (`DenoiseFilter`). Render through
   `EditRenderer.render(source:recipe:)`, which does it; `SourceImage.image` alone is the original.
   Never mark an image made per slider position as a cached intermediate (see `docs/PLAN.md`).
+- A picker that reads a color of the photo for an adjustment (the neutral gray of the white
+  balance) reads it from what that adjustment receives, never from the screen, which shows the
+  color after everything else: `RenderPipeline.whiteBalanceUpstream` for the white balance, which
+  comes first in a layer. The setting is found by asking the filter itself
+  (`WhiteBalance.neutralizing`), not by a formula of ours for what Core Image does.
 - The editor works on a reduced copy of the photo (`SourceImage.proxy`, half its size) for as long
   as the screen asks for no more pixels than it holds and the recipe has neither retouches nor
   noise reduction of its own (`EditorModel.proxyServes`), and tells the pipeline its `scale`. The

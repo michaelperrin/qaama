@@ -80,6 +80,15 @@ public nonisolated enum RenderPipeline {
         return upstream
     }
 
+    /// The part of a recipe that makes the image a layer's white balance works on: the layers
+    /// before it, on the whole image, and nothing of its own, since the white balance comes first
+    /// in a layer. What the neutral gray picker reads the photo's colors from.
+    public static func whiteBalanceUpstream(of recipe: EditRecipe, layerIndex: Int) -> EditRecipe {
+        var upstream = recipe
+        upstream.layers = Array(recipe.layers.prefix(max(layerIndex, 0)))
+        return upstream
+    }
+
     /// One layer's adjustments. `frame` is the part of the image that will be kept, for the
     /// adjustments that depend on the final frame (the vignette); nil means the whole image.
     public static func apply(_ adjustments: AdjustmentSet, to image: CIImage, frame: CGRect? = nil, luts: LUTLibrary = .shared,
@@ -89,17 +98,7 @@ public nonisolated enum RenderPipeline {
         let adjustments = adjustments.effective
         var output = image
 
-        let temperature = adjustments.temperature ?? 0
-        let tint = adjustments.tint ?? 0
-        if temperature != 0 || tint != 0 {
-            let balance = CIFilter.temperatureAndTint()
-            balance.inputImage = output
-            balance.neutral = CIVector(x: 6500, y: 0)
-            // Moving the target away from neutral shifts the image the other way: a lower target
-            // temperature makes the image warmer, which is what the slider promises.
-            balance.targetNeutral = CIVector(x: 6500 - temperature * Self.temperatureSpan, y: -tint * Self.tintSpan)
-            output = balance.outputImage ?? output
-        }
+        output = WhiteBalance.apply(temperature: adjustments.temperature ?? 0, tint: adjustments.tint ?? 0, to: output)
 
         if let ev = adjustments.exposure, ev != 0 {
             let exposure = CIFilter.exposureAdjust()
@@ -303,11 +302,6 @@ public nonisolated enum RenderPipeline {
 
     /// How far the black point moves (in linear input or output) at the end of its slider.
     static let blackPointSpan = 0.15
-
-    /// Kelvin covered by the full temperature slider on either side of neutral.
-    static let temperatureSpan = 2500.0
-    /// Tint units of CITemperatureAndTint covered by the full tint slider.
-    static let tintSpan = 100.0
 
     /// Maps the recipe's -1…+1 contrast to CIColorControls' multiplicative factor (1 = neutral).
     static func contrastFactor(_ value: Double) -> Float {

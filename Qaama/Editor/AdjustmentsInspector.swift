@@ -22,12 +22,7 @@ struct AdjustmentsInspector: View {
             CardReader { PresetsCard(model: model, presets: presets) }
             CardReader { MasksSection(model: model) }
             CardReader { EditingTargetCard(model: model) }
-            CardReader {
-                SliderGroupCard("White Balance", .whiteBalance, model: model, sliders: [
-                    .init("Temperature", \.temperature, gradient: SliderGradients.temperature),
-                    .init("Tint", \.tint, gradient: SliderGradients.tint),
-                ])
-            }
+            CardReader { WhiteBalanceCard(model: model) }
             CardReader {
                 SliderGroupCard("Light", .light, model: model, sliders: [
                     .init("Exposure", \.exposure, unit: "EV"),
@@ -204,10 +199,7 @@ private struct SliderGroupCard: View, Equatable {
             SectionSwitch(title, group: group, isEnabled: isEnabled, model: model)
             SliderStack {
                 ForEach(sliders.indices, id: \.self) { index in
-                    let slider = sliders[index]
-                    CardSlider(slider.title, model: model, keyPath: \AdjustmentSet.[slider: slider.keyPath],
-                               read: { [model, group] in model.inspector.sliderValues(of: group)?[slider.keyPath] ?? 0 },
-                               range: AdjustmentSet.range(of: slider.keyPath), unit: slider.unit, gradient: slider.gradient)
+                    CardSlider(sliders[index], of: group, model: model)
                         .equatable()
                 }
             }
@@ -219,6 +211,81 @@ private struct SliderGroupCard: View, Equatable {
         // The title and the sliders are those of the group, fixed by the inspector: comparing the group
         // compares them, and they can't be read here, off the main actor (not Sendable).
         lhs.identity == rhs.identity && lhs.group == rhs.group && lhs.isEnabled == rhs.isEnabled
+    }
+}
+
+private extension CardSlider {
+    /// A slider on one single-value adjustment of a group, which reads it from the group's values.
+    init(_ slider: SliderGroupCard.Slider, of group: AdjustmentGroup, model: EditorModel) {
+        let keyPath = slider.keyPath
+        self.init(slider.title, model: model, keyPath: \AdjustmentSet.[slider: keyPath],
+                  read: { [model] in model.inspector.sliderValues(of: group)?[keyPath] ?? 0 },
+                  range: AdjustmentSet.range(of: keyPath), unit: slider.unit, gradient: slider.gradient)
+    }
+}
+
+/// The white balance: the picker that sets it from a spot of the photo that should be gray, then
+/// its two sliders. Whether the picker is on is the card's to lay out: it changes with a click.
+private struct WhiteBalanceCard: View, Equatable {
+    let model: EditorModel
+    let isEnabled: Bool
+    let isPicking: Bool
+    private nonisolated let identity: ObjectIdentifier
+
+    init(model: EditorModel) {
+        self.model = model
+        isEnabled = model.inspector.switches.isEnabled(.whiteBalance)
+        isPicking = model.isPickingNeutralGray
+        identity = ObjectIdentifier(model)
+    }
+
+    var body: some View {
+        Section {
+            SectionSwitch("White Balance", group: .whiteBalance, isEnabled: isEnabled, model: model)
+            SliderStack {
+                NeutralGrayRow(isPicking: .snapshot(isPicking) { isPicking in
+                    if isPicking {
+                        model.beginPickingNeutralGray()
+                    } else {
+                        model.endPickingNeutralGray()
+                    }
+                })
+                CardSlider(.init("Temperature", \.temperature, gradient: SliderGradients.temperature), of: .whiteBalance, model: model)
+                    .equatable()
+                CardSlider(.init("Tint", \.tint, gradient: SliderGradients.tint), of: .whiteBalance, model: model)
+                    .equatable()
+            }
+            .disabled(!isEnabled)
+        }
+    }
+
+    nonisolated static func == (lhs: WhiteBalanceCard, rhs: WhiteBalanceCard) -> Bool {
+        lhs.identity == rhs.identity && lhs.isEnabled == rhs.isEnabled && lhs.isPicking == rhs.isPicking
+    }
+}
+
+/// The row that turns the neutral gray picker on: its button stays pressed until a spot of the
+/// photo is clicked, or it is clicked again. Laid out as a slider's title is, above the two
+/// sliders the pick sets.
+private struct NeutralGrayRow: View {
+    @Binding var isPicking: Bool
+    /// Text does not dim by itself in a disabled section (the white balance switched off).
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        HStack {
+            Text("Neutral Gray")
+                .font(.callout)
+                .foregroundStyle(isEnabled ? .primary : .secondary)
+            Spacer()
+            Toggle(isOn: $isPicking) {
+                Label("Pick Neutral Gray", systemImage: "eyedropper")
+            }
+            .toggleStyle(.button)
+            .labelStyle(.iconOnly)
+            .controlSize(.small)
+            .help("Click a spot of the photo that should be gray: the temperature and the tint follow")
+        }
     }
 }
 

@@ -1974,6 +1974,38 @@ Bibliothèque
       centre, à ajouter plus tard). Courbes le 30/10/2026 (RGB et par canal, spline monotone,
       `CIColorCurves` en sRGB), noir et blanc avec mélangeur de canaux et grain le 30/10/2026.
       TSL le 30/10/2026 (huit plages, cube 3D `CIColorCubeWithColorSpace` construit en Swift).
+      Pipette de gris neutre le 09/12/2026, demandée par Michaël sur une capture de la carte
+      White Balance de Photomator : « Implémenter la sélection du gris neutre avec le color
+      picker sur l'image ». Une ligne « Neutral Gray » et son bouton pipette dans la carte
+      (`WhiteBalanceCard`), un outil du canevas (`NeutralGrayOverlay` : pointeur pipette, carré
+      lu dessiné à sa pointe, un clic choisit, glisser et pincer déplacent et zooment), le calcul
+      dans `WhiteBalance` (RenderEngine) et l'action dans `EditorModel.pickNeutralGray`, une
+      seule étape d'annulation (« Pick Neutral Gray »). Un choix par prise de pipette, comme un
+      sélecteur de couleur ; Échap la repose avant de quitter l'éditeur.
+      - Où lire la couleur : dans ce que reçoit la balance des blancs du calque édité
+        (`RenderPipeline.whiteBalanceUpstream`), donc l'original pour la photo entière et le
+        rendu des calques précédents pour un calque masqué, pas dans ce que montre l'écran : la
+        balance vient en premier dans un calque, et ce qui suit (courbes, LUT) peut reteinter.
+        D'où pas de `NSColorSampler`, le sélecteur du système : il lit un pixel de l'écran, après
+        tous les réglages, et ne dit pas où dans la photo.
+      - Calcul : sondé, `CITemperatureAndTint` est une matrice sur la lumière linéaire (un pixel
+        mélangé sort comme la combinaison des trois primaires), que Core Image garde pour lui.
+        Plutôt qu'une formule à nous, la pipette interroge le filtre : méthode de Newton sur la
+        dominante restante, trois rendus d'un pixel par pas (0,4 ms chacun), quatre ou cinq pas.
+        Mesuré en Debug sur 24 MP : 6 à 9 ms par choix, lecture du carré comprise (130 ms le
+        tout premier, décodage et compilation des noyaux). Ce que la pipette trouve est donc
+        juste pour le rendu quoi que fasse le filtre.
+      - Leçon : le filtre ne fait rien à moins d'un centième de curseur du neutre (rien à 0,01,
+        le décalage attendu dès 0,02). Une pente mesurée avec un pas de 0,01 y était nulle et la
+        recherche restait à zéro : le pas de mesure est de 0,05.
+      - Limite constatée, à arbitrer : le curseur de température réchauffe bien plus qu'il ne
+        refroidit. À +1 (cible 4000 K) un gris sort avec rouge/bleu = 2,6 ; à −1 (cible 9000 K)
+        bleu/rouge = 1,5 seulement, et une cible à 31 500 K n'atteint que 2,8. Une dominante
+        chaude forte (lumière tungstène sur un JPEG réglé lumière du jour) dépasse donc le
+        curseur : la pipette s'arrête à −1 et corrige ce qu'elle peut. Pistes : graduer le
+        curseur en mireds, symétrique, ou déplacer le blanc de départ du filtre plutôt que sa
+        cible ; les deux changent le rendu des retouches existantes, d'où la décision laissée à
+        Michaël.
       Niveaux abandonnés (couverts par point noir et courbes, comme dans les éditeurs RAW
       récents) ; à rouvrir si Michaël y tient.
       Vignette refaite le 11/11/2026, en deux temps. D'abord trois réglages façon Photomator

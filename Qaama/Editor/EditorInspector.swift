@@ -98,6 +98,10 @@ struct InspectorControls: ViewModifier {
                 if !new.isTool {
                     restingTab = new
                 }
+                // The neutral gray picker is the Adjustments tab's: it doesn't outlive it.
+                if new != .adjustments {
+                    model.endPickingNeutralGray()
+                }
                 // Each tool ends the other one when it begins.
                 switch new {
                 case .crop:
