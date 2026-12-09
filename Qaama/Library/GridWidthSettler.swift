@@ -1,4 +1,5 @@
 import AppKit
+import OSLog
 import SwiftUI
 
 /// Keeps the grid at the width it has while that width is being animated (a side column of the
@@ -19,20 +20,42 @@ import SwiftUI
 ///
 /// A window resized by hand isn't waited out: the grid is let go for the time of the resize, and
 /// follows as before. The edge of the sidebar dragged by hand is waited out like an animation.
+///
+/// A window that animates its own frame (zoomed from its title bar, its green button or the Window
+/// menu, tiled) holds the grid whole, its height too, against its top leading corner, and gives it
+/// its new size once, when the window has its frame. AppKit announces that animation as it does a
+/// resize by hand, and the grid used to follow it: a zoom is a dozen steps of hundreds of points,
+/// at each of which the lazy grid made its rows again (measured by the view benchmark with 74,000
+/// photos, see docs/PLAN.md: 8 to 12 frames of 46 to 79 ms at the top of the library, 3 frames and
+/// 2 to 3 s in its middle, where it made thousands of cells; held, 13 to 17 frames). Held in width
+/// only, it still laid its rows out at every step, as its height changed.
 @Observable
 final class GridWidthSettler {
+    private static let logger = Logger(subsystem: "fr.michaelperrin.qaama", category: "GridWidthSettler")
+
+    /// What the window is doing to its own frame.
+    private enum WindowResize {
+        /// The user drags an edge of the window: the grid follows.
+        case byHand
+        /// The window goes to another frame by itself, since `began`: the grid is held.
+        case animated(began: ContinuousClock.Instant)
+    }
+
     /// The width the grid is pinned at; nil lets it take the width it is offered (the first
     /// layouts of a view, which the window makes at provisional sizes, and a resize by hand).
     private(set) var pinned: CGFloat?
+    /// The height the grid is held at while the window animates its frame; nil the rest of the
+    /// time, when the grid takes the height it is offered.
+    private(set) var pinnedHeight: CGFloat?
     /// True when it is the leading edge that moves (the sidebar): the grid then keeps its trailing
     /// edge where it is, so it stays still on screen.
     private(set) var keepsTrailingEdge = false
-    /// The width last offered to the grid.
-    @ObservationIgnored private var offered: CGFloat = 0
+    /// The size last offered to the grid.
+    @ObservationIgnored private var offered: CGSize = .zero
     /// Until when the offered width is waited on; nil when it is the one the grid has.
     @ObservationIgnored private var quietUntil: ContinuousClock.Instant?
     @ObservationIgnored private var waiting: Task<Void, Never>?
-    @ObservationIgnored private var isResizedByHand = false
+    @ObservationIgnored private var windowResize: WindowResize?
     /// The width of the column on the trailing side when it is shown (the inspector); 0 without one.
     @ObservationIgnored var trailingColumnWidth: CGFloat = 0
 
@@ -41,8 +64,9 @@ final class GridWidthSettler {
 
     /// Tells where the grid's place in the window is now, as it changes.
     func placeChanged(from old: CGRect, to new: CGRect) {
-        offered = new.width
-        guard !isResizedByHand, new.width != pinned else { return }
+        offered = new.size
+        // Neither followed nor waited out: the end of the window's resize says when to settle.
+        guard windowResize == nil, new.width != pinned else { return }
         if let pinned {
             let leadingEdgeMoved = new.minX != old.minX
             if leadingEdgeMoved, !keepsTrailingEdge {
@@ -52,7 +76,9 @@ final class GridWidthSettler {
             // have, under the column, which then uncovers photos already in place. Waiting for the
             // column to be gone left a blank band where it was, filled all at once (Michaël,
             // 2026-11-17). Not while a button is down: an edge dragged by hand may stop anywhere.
-            if quietUntil == nil, new.width > pinned, NSEvent.pressedMouseButtons == 0 {
+            // Nor when the height changed too: that is the window taking another frame at once
+            // (zoomed with Reduce Motion), and the room a column would leave is not what it gains.
+            if quietUntil == nil, new.width > pinned, new.height == old.height, NSEvent.pressedMouseButtons == 0 {
                 // The sidebar leaves the room it took from the window's edge; the inspector, its width.
                 let room = leadingEdgeMoved ? old.minX : trailingColumnWidth
                 if room > 0 {
@@ -70,28 +96,63 @@ final class GridWidthSettler {
         }
     }
 
-    /// The window is being resized by hand, or no longer is.
-    func resizeByHand(_ isResizing: Bool) {
-        isResizedByHand = isResizing
-        if isResizing {
-            quietUntil = nil
+    /// The window starts changing its frame, by itself or with the user dragging one of its edges.
+    func windowWillResize(byHand: Bool) {
+        quietUntil = nil
+        keepsTrailingEdge = false
+        guard !byHand else {
+            windowResize = .byHand
             pinned = nil
-            keepsTrailingEdge = false
-        } else {
-            settle()
+            return
         }
+        windowResize = .animated(began: .now)
+        guard offered.width > 0 else { return }
+        if pinned == nil {
+            pinned = offered.width
+        }
+        pinnedHeight = offered.height
+    }
+
+    /// The window has its frame.
+    func windowDidResize() {
+        if case let .animated(began) = windowResize {
+            let duration = (ContinuousClock.now - began) / .milliseconds(1)
+            Self.logger.notice("""
+            Window animated to \(Int(self.offered.width), privacy: .public)x\(Int(self.offered.height), privacy: .public) \
+            in \(Int(duration), privacy: .public) ms, the grid held at \
+            \(Int(self.pinned ?? 0), privacy: .public)x\(Int(self.pinnedHeight ?? 0), privacy: .public)
+            """)
+        }
+        windowResize = nil
+        settle()
+    }
+
+    /// Whether the resize AppKit announces is the user dragging an edge of the window: a button is
+    /// down, and it isn't the second press of a double click, which zooms from the title bar.
+    static var liveResizeIsByHand: Bool {
+        guard NSEvent.pressedMouseButtons != 0 else { return false }
+        if let event = NSApp.currentEvent, event.type == .leftMouseDown, event.clickCount > 1 {
+            return false
+        }
+        return true
     }
 
     private func settle() {
         waiting = nil
         quietUntil = nil
-        guard !isResizedByHand, offered > 0 else { return }
+        guard windowResize == nil, offered.width > 0 else { return }
         keepsTrailingEdge = false
-        pinned = offered
+        if pinned != offered.width {
+            pinned = offered.width
+        }
+        if pinnedHeight != nil {
+            pinnedHeight = nil
+        }
     }
 }
 
-/// Lays its content out at the width the settler holds, against the edge that isn't moving.
+/// Lays its content out at the width the settler holds, against the edge that isn't moving, and at
+/// the height it holds while the window animates its frame, against the top.
 ///
 /// With frames only: inside a container of our own (a `Layout`, a `GeometryReader`) the scroll view
 /// loses the toolbar's soft edge, and photos show sharp under the window's title (seen with a probe).
@@ -102,17 +163,20 @@ struct SettledWidth<Content: View>: View {
     @State private var settler = GridWidthSettler()
 
     var body: some View {
-        let edge: Alignment = settler.keepsTrailingEdge ? .trailing : .leading
+        let edge = Alignment(horizontal: settler.keepsTrailingEdge ? .trailing : .leading, vertical: .top)
+        let holdsHeight = settler.pinnedHeight != nil
         content
-            .frame(width: settler.pinned)
-            // The pinned grid counts for nothing in the width of what follows: a frame with a maximum
+            .frame(width: settler.pinned, height: settler.pinnedHeight)
+            // The pinned grid counts for nothing in the size of what follows: a frame with a maximum
             // alone grows to hold a wider grid, and a width getting smaller would go unseen.
-            .frame(width: settler.pinned == nil ? nil : 0, alignment: edge)
-            .frame(maxWidth: .infinity, alignment: edge)
+            .frame(width: settler.pinned == nil ? nil : 0, height: holdsHeight ? 0 : nil, alignment: edge)
+            .frame(maxWidth: .infinity, maxHeight: holdsHeight ? .infinity : nil, alignment: edge)
             // Known after the layout: the first frame of a hold may still keep the other edge.
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { old, new in settler.placeChanged(from: old, to: new) }
             .onChange(of: trailingColumnWidth, initial: true) { settler.trailingColumnWidth = trailingColumnWidth }
-            .onReceive(NotificationCenter.default.publisher(for: NSWindow.willStartLiveResizeNotification)) { _ in settler.resizeByHand(true) }
-            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEndLiveResizeNotification)) { _ in settler.resizeByHand(false) }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.willStartLiveResizeNotification)) { _ in
+                settler.windowWillResize(byHand: GridWidthSettler.liveResizeIsByHand)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEndLiveResizeNotification)) { _ in settler.windowDidResize() }
     }
 }

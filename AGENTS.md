@@ -203,6 +203,12 @@ site/             The website: a standalone Astro project (its own package.json)
   `frame(maxWidth:)`): inside a `Layout` of our own, a `GeometryReader`, an `overlay`, or a frame
   with both a minimum and a maximum, the scroll view loses the toolbar's soft edge and photos show
   sharp under the window's title (seen with a probe; see `SettledWidth`).
+- A window that animates its own frame (zoomed from its title bar or its green button, tiled) is
+  announced by AppKit as a resize by hand is (`willStartLiveResizeNotification`), and runs inside
+  one turn of the run loop, a step per frame of the display. Nothing costly may follow those steps:
+  the lazy grid that did made thousands of cells per zoom (2 to 3 s for a dozen frames). The grid is
+  held whole meanwhile and laid out once at the end (`GridWidthSettler`, which tells the two apart
+  by the mouse button); measure such a change with the view benchmark's `window-zoom`.
 
 ## Code quality
 

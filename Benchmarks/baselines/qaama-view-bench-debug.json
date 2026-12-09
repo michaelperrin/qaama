@@ -1544,6 +1544,222 @@
         76.121875,
         76.369958
       ]
+    },
+    {
+      "detail" : "74000 photos over 237 months; grid at its end, zoom(nil) in between 1100x700 and 1800x1052, window on screen at alpha 0.01; main thread busy once the window has its frame; then shows “Mar 5 – 9, 2007 · 74000 photos”",
+      "name" : "window-zoom\/end-in.after",
+      "samples" : [
+        114.14208300000001,
+        119.05024899999995,
+        155.92987500000004
+      ]
+    },
+    {
+      "detail" : "74000 photos over 237 months; grid at its end, zoom(nil) in between 1100x700 and 1800x1052, window on screen at alpha 0.01; steps of the animation, a number and not a time: more is smoother",
+      "name" : "window-zoom\/end-in.steps",
+      "samples" : [
+        8,
+        9,
+        9
+      ]
+    },
+    {
+      "detail" : "74000 photos over 237 months; grid at its end, zoom(nil) in between 1100x700 and 1800x1052, window on screen at alpha 0.01; longest time between two steps of the animation",
+      "name" : "window-zoom\/end-in.worst-step",
+      "samples" : [
+        58.627792,
+        60.11275,
+        77.174417
+      ]
+    },
+    {
+      "detail" : "74000 photos over 237 months; grid at its end, setFrame in between 1100x700 and 1800x1052 without animation; time in turns over 8 ms",
+      "name" : "window-zoom\/end-instant-in",
+      "samples" : [
+        268.196,
+        274.90866600000004,
+        275.001333
+      ]
+    },
+    {
+      "detail" : "74000 photos over 237 months; grid at its end, setFrame out between 1100x700 and 1800x1052 without animation; time in turns over 8 ms",
+      "name" : "window-zoom\/end-instant-out",
+      "samples" : [
+        196.053791,
+        199.757125,
+        221.986292
+      ]
+    },
+    {
+      "detail" : "74000 photos over 237 months; grid at its end, zoom(nil) out between 1100x700 and 1800x1052, window on screen at alpha 0.01; main thread busy once the window has its frame; then shows “Mar 5 – 6, 2007 · 74000 photos”",
+      "name" : "window-zoom\/end-out.after",
+      "samples" : [
+        96.19608300000004,
+        98.00133299999997,
+        102.50316600000002
+      ]
+    },
+    {
+      "detail" : "74000 photos over 237 months; grid at its end, zoom(nil) out between 1100x700 and 1800x1052, window on screen at alpha 0.01; steps of the animation, a number and not a time: more is smoother",
+      "name" : "window-zoom\/end-out.steps",
+      "samples" : [
+        14,
+        14,
+        16
+      ]
+    },
+    {
+      "detail" : "74000 photos over 237 months; grid at its end, zoom(nil) out between 1100x700 and 1800x1052, window on screen at alpha 0.01; longest time between two steps of the animation",
+      "name" : "window-zoom\/end-out.worst-step",
+      "samples" : [
+        29.546,
+        60.705209,
+        62.815792
+      ]
+    },
+    {
+      "detail" : "74000 photos over 237 months; grid at its middle, zoom(nil) in between 1100x700 and 1800x1052, window on screen at alpha 0.01; main thread busy once the window has its frame; then shows “Jan 15 – 19, 2017 · 74000 photos”",
+      "name" : "window-zoom\/middle-in.after",
+      "samples" : [
+        310.345917,
+        315.418541,
+        1536.135083
+      ]
+    },
+    {
+      "detail" : "74000 photos over 237 months; grid at its middle, zoom(nil) in between 1100x700 and 1800x1052, window on screen at alpha 0.01; steps of the animation, a number and not a time: more is smoother",
+      "name" : "window-zoom\/middle-in.steps",
+      "samples" : [
+        13,
+        14,
+        14
+      ]
+    },
+    {
+      "detail" : "74000 photos over 237 months; grid at its middle, zoom(nil) in between 1100x700 and 1800x1052, window on screen at alpha 0.01; longest time between two steps of the animation",
+      "name" : "window-zoom\/middle-in.worst-step",
+      "samples" : [
+        52.242833,
+        61.685542,
+        62.497917
+      ]
+    },
+    {
+      "detail" : "74000 photos over 237 months; grid at its middle, setFrame in between 1100x700 and 1800x1052 without animation; time in turns over 8 ms",
+      "name" : "window-zoom\/middle-instant-in",
+      "samples" : [
+        272.227083,
+        280.121876,
+        284.738084
+      ]
+    },
+    {
+      "detail" : "74000 photos over 237 months; grid at its middle, setFrame out between 1100x700 and 1800x1052 without animation; time in turns over 8 ms",
+      "name" : "window-zoom\/middle-instant-out",
+      "samples" : [
+        182.06925,
+        190.293249,
+        195.467333
+      ]
+    },
+    {
+      "detail" : "74000 photos over 237 months; grid at its middle, zoom(nil) out between 1100x700 and 1800x1052, window on screen at alpha 0.01; main thread busy once the window has its frame; then shows “Jan 18 – 19, 2017 · 74000 photos”",
+      "name" : "window-zoom\/middle-out.after",
+      "samples" : [
+        117.051583,
+        130.20300099999997,
+        451.87312499999996
+      ]
+    },
+    {
+      "detail" : "74000 photos over 237 months; grid at its middle, zoom(nil) out between 1100x700 and 1800x1052, window on screen at alpha 0.01; steps of the animation, a number and not a time: more is smoother",
+      "name" : "window-zoom\/middle-out.steps",
+      "samples" : [
+        11,
+        13,
+        14
+      ]
+    },
+    {
+      "detail" : "74000 photos over 237 months; grid at its middle, zoom(nil) out between 1100x700 and 1800x1052, window on screen at alpha 0.01; longest time between two steps of the animation",
+      "name" : "window-zoom\/middle-out.worst-step",
+      "samples" : [
+        43.820875,
+        70.281083,
+        98.309208
+      ]
+    },
+    {
+      "detail" : "74000 photos over 237 months; grid at its top, zoom(nil) in between 1100x700 and 1800x1052, window on screen at alpha 0.01; main thread busy once the window has its frame; then shows “Dec 1 – 4, 2026 · 74000 photos”",
+      "name" : "window-zoom\/top-in.after",
+      "samples" : [
+        58.93595800000003,
+        65.05566699999997,
+        65.36041699999998
+      ]
+    },
+    {
+      "detail" : "74000 photos over 237 months; grid at its top, zoom(nil) in between 1100x700 and 1800x1052, window on screen at alpha 0.01; steps of the animation, a number and not a time: more is smoother",
+      "name" : "window-zoom\/top-in.steps",
+      "samples" : [
+        15,
+        15,
+        16
+      ]
+    },
+    {
+      "detail" : "74000 photos over 237 months; grid at its top, zoom(nil) in between 1100x700 and 1800x1052, window on screen at alpha 0.01; longest time between two steps of the animation",
+      "name" : "window-zoom\/top-in.worst-step",
+      "samples" : [
+        44.105333,
+        52.009416,
+        56.053541
+      ]
+    },
+    {
+      "detail" : "74000 photos over 237 months; grid at its top, setFrame in between 1100x700 and 1800x1052 without animation; time in turns over 8 ms",
+      "name" : "window-zoom\/top-instant-in",
+      "samples" : [
+        132.54850000000002,
+        155.823083,
+        163.506333
+      ]
+    },
+    {
+      "detail" : "74000 photos over 237 months; grid at its top, setFrame out between 1100x700 and 1800x1052 without animation; time in turns over 8 ms",
+      "name" : "window-zoom\/top-instant-out",
+      "samples" : [
+        113.60804100000001,
+        119.060708,
+        121.358833
+      ]
+    },
+    {
+      "detail" : "74000 photos over 237 months; grid at its top, zoom(nil) out between 1100x700 and 1800x1052, window on screen at alpha 0.01; main thread busy once the window has its frame; then shows “Dec 3 – 4, 2026 · 74000 photos”",
+      "name" : "window-zoom\/top-out.after",
+      "samples" : [
+        29.150040999999987,
+        34.05045800000005,
+        34.47525000000002
+      ]
+    },
+    {
+      "detail" : "74000 photos over 237 months; grid at its top, zoom(nil) out between 1100x700 and 1800x1052, window on screen at alpha 0.01; steps of the animation, a number and not a time: more is smoother",
+      "name" : "window-zoom\/top-out.steps",
+      "samples" : [
+        15,
+        15,
+        16
+      ]
+    },
+    {
+      "detail" : "74000 photos over 237 months; grid at its top, zoom(nil) out between 1100x700 and 1800x1052, window on screen at alpha 0.01; longest time between two steps of the animation",
+      "name" : "window-zoom\/top-out.worst-step",
+      "samples" : [
+        44.578,
+        46.873958,
+        57.235
+      ]
     }
   ]
 }

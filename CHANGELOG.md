@@ -3,6 +3,13 @@
 What changed in Qaama for its users, day by day. Newest first. Each feature is described in more
 detail in `docs/FEATURES.md`.
 
+## 2026-12-04
+
+### Fixes
+- Zooming the window (a double click in its title bar, the green button, Window › Zoom) no longer
+  stutters on a large library: the photos stay as they are while the window grows or shrinks, and
+  fill it once it has its size.
+
 ## 2026-12-03
 
 ### Library

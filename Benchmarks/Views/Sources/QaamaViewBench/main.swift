@@ -14,6 +14,7 @@ Task {
         GridOnlyScenarios.scenario,
         SelectionScenarios.scenario,
         OrderScenarios.scenario,
+        WindowZoomScenarios.scenario,
     ])
     exit(status)
 }

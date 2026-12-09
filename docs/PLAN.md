@@ -4280,6 +4280,98 @@ Interface
             filtres enregistrés, qui répondent déjà en partie au besoin ; positionnement (Qaama
             deviendrait un vrai gestionnaire de catalogue).
 
+- [ ] **Fenêtre qui saccade quand elle zoome** (signalé par Michaël le 4/12/2026 : « Niveau
+      performance, la fenêtre n'est pas toujours très réactive. […] Je double clique dans son
+      titre pour l'agrandir à la taille de l'écran -> résultat : ça saccade beaucoup. Si je
+      re-double clique pour la remettre à sa taille d'origine -> ça saccade beaucoup à nouveau.
+      Ce n'est pas le cas avec Photomator par exemple. »).
+      - [x] Cause (4/12/2026). AppKit anime le zoom dans `zoom(_:)` (un seul tour de boucle, une
+            étape par image de l'écran) et l'annonce comme un redimensionnement à la main
+            (`willStartLiveResizeNotification`). `GridWidthSettler` levait donc l'épingle et la
+            mosaïque suivait en direct, alors qu'un zoom fait des pas de plusieurs centaines de
+            points : à chaque pas la grille paresseuse refait ses rangées, se retrouve à un autre
+            endroit de la photothèque (même décalage, autres colonnes) puis revient à sa place.
+            Trace d'un agrandissement au milieu de 74 000 photos : 3 500 à 6 800 cellules
+            construites pour une soixantaine à l'écran.
+      - [x] Scénario `window-zoom` du banc des vues (`WindowZoomScenarios`) : fenêtre de
+            1100 × 700 zoomée à l'écran (1800 × 1052) et retour, mosaïque en haut, au milieu et à
+            la fin ; nombre d'étapes de l'animation, plus longue attente entre deux étapes, travail
+            restant une fois la fenêtre à sa taille ; et les deux mêmes tailles sans animation.
+            L'animation dure 365 ms : 22 étapes au plus sur un écran à 60 Hz.
+      - [x] Correctif : pendant une animation de la fenêtre, la mosaïque est tenue entière,
+            largeur et hauteur, contre le coin haut gauche, et prend sa taille une seule fois
+            quand la fenêtre a la sienne (`didEndLiveResizeNotification`). Tenue en largeur
+            seulement, elle refaisait encore sa mise en page à chaque étape (la hauteur change) :
+            30 à 100 ms par étape. Un redimensionnement à la main suit toujours en direct : c'est
+            un bouton de souris enfoncé qui le distingue, hors second appui d'un double clic
+            (`GridWidthSettler.liveResizeIsByHand`). Journal `.notice` à chaque animation
+            (durée, taille tenue).
+            - Mesures (Debug, 74 000 photos ; la Release donne les mêmes, le temps est celui de
+              SwiftUI). Avant : en haut 8 à 12 étapes de 46 à 79 ms ; au milieu 3 à 4 étapes,
+              190 ms à 1,9 s chacune (2 à 3 s pour agrandir) ; à la fin 4 étapes de 170 à 220 ms.
+              Après : 13 à 17 étapes, la première de 45 à 70 ms, les suivantes de 15 à 30 ms
+              (8 à 9 étapes de 40 à 50 ms pour l'agrandissement à la fin, voir plus bas) ; puis,
+              fenêtre à sa taille, 30 à 65 ms en haut, 110 à 320 ms au milieu, 90 à 160 ms à la
+              fin pour refaire les rangées.
+            - Au passage : sans animation (Reduce Motion), l'élargissement était pris pour
+              l'inspecteur qui se replie, et la mosaïque mise en page deux fois (à sa largeur plus
+              280, puis à la bonne) : 420 ms au lieu de 270. La prédiction ne vaut plus que si la
+              hauteur n'a pas changé.
+      - [ ] **Reste : la première mise en page après un grand changement de largeur, loin du haut
+            de la photothèque** : 1,3 à 1,6 s au premier agrandissement au milieu (4 500 cellules),
+            450 ms au premier retour ; les suivants 110 à 320 ms. Avant le correctif c'était le cas
+            de chaque agrandissement, pendant l'animation. Ce que montre la trace : après le
+            changement de largeur la grille garde son décalage, donc montre d'autres photos (à la
+            fin de la photothèque quand elle s'élargit, le contenu ayant raccourci) ;
+            `scrollTo(id:)` la ramène, atterrit à 1 014 138 pt puis corrige à 915 096, et parcourt
+            les 99 000 pt d'écart rangée par rangée. Hypothèse : les hauteurs de rangées estimées
+            datent de l'ancienne largeur (196 pt à 3 colonnes, 185 à 7), l'estimation de la place
+            d'une rangée lointaine est fausse de 10 %, et SwiftUI comble un écart de cette taille
+            en marchant plutôt qu'en sautant. Un saut ordinaire, à largeur stable, coûte 60 à
+            100 ms dans les deux sens, même vers des mois jamais affichés.
+            - Essais sans effet ou pires (sonde, même scénario) : demander la place dans la même
+              mise à jour que la largeur (ignoré : la grille se met quand même en page à l'ancien
+              décalage) ; aller d'abord en haut (ignoré de même) ; retarder le retour de 0 ou
+              30 ms (même marche) ; positionner `ScrollPosition` sur la rangée avant de changer la
+              largeur (SwiftUI garde alors la rangée lui-même, en marchant : 3 780 cellules, et
+              250 ms aux zooms suivants au lieu de 110) ; une nouvelle identité (`.id`) pour la
+              `LazyVGrid` à chaque largeur (la grille construit toutes les cellules en cherchant
+              la rangée : sonde bloquée, à ne pas refaire).
+            - Pistes non faites : des rangées de hauteur fixe quelle que soit la largeur (les
+              estimations ne vieilliraient plus, mais les vignettes ne rempliraient plus la
+              largeur : choix visuel) ; ne garder dans la grille que les mois proches de ce qui
+              est affiché (déjà notée le 17/11) ; une mise en page à nous (`Layout` ou
+              `NSCollectionView`), qui connaît la hauteur de chaque rangée.
+      - [ ] **Reste : l'agrandissement quand la mosaïque est à la fin de la photothèque**, 8 à 9
+            étapes de 40 à 50 ms (4 étapes de 170 à 220 ms avant). Trace : à chaque étape la vue de
+            défilement tenue voit sa marge du haut (les 52 pt de la barre d'outils) tomber à 50, 7,
+            0, 20, 41… puis revenir à 52, et son décalage bouger d'autant et revenir : la fenêtre a
+            déjà grandi quand SwiftUI replace la vue, qui se trouve un instant plus bas, hors de la
+            barre. En haut et au milieu ce va-et-vient ne coûte rien de mesurable ; à la fin le
+            contenu est calé en bas et la grille refait sa mise en page. Non traité ; à regarder à
+            l'écran (un tressautement de 52 pt serait visible s'il était affiché entre les deux).
+            Autre constat de la même séance, non traité : au repli de la barre latérale la sonde
+            montre deux prédictions de largeur par repli (858 → 859, puis 859 → 1078), donc une
+            mise en page de trop ; donner au délai de 100 ms le temps perdu dans une mise en page
+            longue n'y change rien (essayé, retiré).
+      - [x] **La bande vide quand la fenêtre s'agrandit : laissée ainsi** (Michaël, 9/12/2026,
+            après essai : « Laisser ainsi. »). Les options (2) et (3) ne sont pas faites. La mosaïque
+            tenue reste à sa taille en haut à gauche pendant les 365 ms de l'animation, puis
+            remplit la fenêtre d'un coup : le défaut qu'il avait relevé le 17/11 pour la barre
+            latérale (« une grande zone blanche […] puis la mosaïque qui s'y place d'un coup »),
+            corrigé alors en plaçant la mosaïque d'abord. Ici il faudrait connaître la taille
+            d'arrivée dès la première image, et AppKit ne la donne qu'au délégué de la fenêtre
+            (`windowShouldZoom(_:toFrame:)`), qui est celui de SwiftUI. Options : (1) laisser
+            ainsi ; (2) supposer que la fenêtre va au cadre visible de l'écran et le vérifier sur
+            la première étape de l'animation (même direction), sinon tenir comme aujourd'hui : une
+            heuristique, sans API privée ; (3) glisser notre objet comme délégué de la fenêtre, qui
+            relaie tout à celui de SwiftUI : la taille exacte, mais un contournement de SwiftUI.
+      - [x] Essayé dans l'app par Michaël le 9/12/2026 : « C'est beaucoup mieux en tout cas. »
+            Il n'a rien dit du redimensionnement à la main, de l'estompage sous la barre d'outils
+            pendant l'animation, ni d'un tressautement à la fin de la photothèque : pas de défaut
+            signalé, pas de confirmation non plus. Le journal dit ce que la fenêtre a fait :
+            `Window animated to … in … ms, the grid held at …`.
+
 - [ ] Extension d'édition pour Photos (`PHEditingExtension`) et extension de partage.
 - [ ] HDR (gain map, EDR sur écran compatible), vidéo courte peut‑être.
 - [ ] iCloud (si compte développeur), puis déclinaison iPad si le cœur reste portable.
