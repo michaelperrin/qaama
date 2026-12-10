@@ -57,7 +57,9 @@ struct EditorInspector: View {
             case .adjustments: AdjustmentsInspector(model: model, presets: presets, luts: luts)
             }
         }
-        .disabled(!model.isOpen)
+        // Not the Info tab: it shows what is known of the photo while it opens, as the grid's Info
+        // panel did a moment before, and dimmed its controls for that moment.
+        .disabled(!model.isOpen && tab != .info)
     }
 }
 

@@ -17,6 +17,8 @@ detail in `docs/FEATURES.md`.
   hundred photos away in a large Photos library.
 - The app could stop responding, then quit, while looking at photos near the end of a large
   Photos library as the library was being updated; it no longer does.
+- The Info panel keeps what it shows of a photo when the photo is opened and when it is closed,
+  instead of emptying and filling again.
 - Changing the order of the photos (newest at the top or at the bottom) right after a window
   opened could leave the app not responding until it quit; it no longer does.
 

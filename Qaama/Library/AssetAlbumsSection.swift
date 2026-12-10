@@ -14,8 +14,15 @@ struct AssetAlbumsSection: View {
     let source: any LibrarySource
     let assets: [LibraryAsset]
 
-    @State private var model = AssetAlbumsModel()
+    /// The window's, when it has one: the albums read for a photo then stay on screen when the
+    /// panel showing them gives way to another for the same photo (the grid's, the editor's).
+    @Environment(\.assetAlbumsModel) private var sharedModel
+    @State private var ownModel = AssetAlbumsModel()
     @Environment(\.albumNavigation) private var navigation
+
+    private var model: AssetAlbumsModel {
+        sharedModel ?? ownModel
+    }
 
     /// What the albums are read for: these photos, and again when an album gains or loses photos.
     /// Not the photos themselves: a rating changes them, not where they are filed.
@@ -63,6 +70,12 @@ struct AssetAlbumsSection: View {
     private static func noneText(count: Int) -> String {
         count == 1 ? "Not in any album" : "No album in common"
     }
+}
+
+extension EnvironmentValues {
+    /// The albums of the photos shown in the window's Info panels, read once for the panels that
+    /// take turns in its column; nil elsewhere, where each panel reads its own.
+    @Entry var assetAlbumsModel: AssetAlbumsModel?
 }
 
 /// One album a photo is in: its title above the folders it is in. The whole line goes to the

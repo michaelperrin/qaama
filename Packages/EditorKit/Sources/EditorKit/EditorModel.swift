@@ -51,6 +51,10 @@ public final class EditorModel {
     /// so a message isn't taken away while it is being read.
     public private(set) var errorMessage: String?
     public private(set) var keywords: [String] = []
+    /// False until the photo's keywords are read, or handed over (`seedInfo`): nothing to edit before.
+    public private(set) var keywordsAreKnown = false
+    /// True once the keywords were changed here: what was read before that no longer stands.
+    @ObservationIgnored private var keywordsWereEdited = false
     public private(set) var undoStack: [EditRecipe] = []
     public private(set) var redoStack: [EditRecipe] = []
     /// What the Edit menu calls each step of the two stacks.
@@ -829,7 +833,11 @@ public final class EditorModel {
                 }
                 return
             }
-            keywords = photo.keywords
+            // Unless they were handed over and changed while the photo was being prepared.
+            if !keywordsWereEdited {
+                keywords = photo.keywords
+            }
+            keywordsAreKnown = true
             imageURL = photo.input.imageURL
             // The source's name for the original: what the editing input points to may be a copy
             // under another name (a Photos edit).
@@ -855,7 +863,10 @@ public final class EditorModel {
             resolveModelMasksIfNeeded()
             resolveRetouchesIfNeeded()
             headerTask = photo.metadata
-            header = await photo.metadata?.value
+            // A header handed over stays when the source gives no file to read one from.
+            if let read = await photo.metadata?.value {
+                header = read
+            }
         } catch {
             errorMessage = error.localizedDescription
             // The canvas may still show the previous photo of the session: don't leave it there
@@ -1153,6 +1164,22 @@ public final class EditorModel {
         hasHistogramSeed = true
     }
 
+    /// Shows in the Info tab, until the photo's own are read, what whoever opens the photo already
+    /// knows of it: the grid's Info panel has its file name, its header and its keywords on screen,
+    /// and the tab opened empty, then filled. Nil leaves what there is. Call before `open()`.
+    public func seedInfo(fileName: String?, metadata: ImageMetadata?, keywords: [String]?) {
+        if let fileName {
+            self.fileName = fileName
+        }
+        if let metadata {
+            header = metadata
+        }
+        if let keywords {
+            self.keywords = keywords
+            keywordsAreKnown = true
+        }
+    }
+
     /// Recomputes the histogram once the sliders settle: one computation per burst of changes.
     private func scheduleHistogram(of image: CIImage) {
         // The seed stands for the opened edit until the photo settles; a change ends it.
@@ -1295,6 +1322,7 @@ public final class EditorModel {
         let previous = self.keywords
         // The bar answers at once; an undo or a redo tells the model too (`applied`).
         self.keywords = keywords
+        keywordsWereEdited = true
         if await !decide(.keywords(keywords), about: asset) {
             self.keywords = previous
         }

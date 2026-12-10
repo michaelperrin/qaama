@@ -32,8 +32,11 @@ struct LibraryContentView: View {
     @State private var gridOpenings = GridOpenings()
     /// The photo flying back from the editor into its cell of the grid.
     @State private var photoLanding = PhotoLanding()
-    /// What the Info panel next to the grid shows: its histogram goes to the editor with the photo.
+    /// What the Info panel next to the grid shows: it goes to the editor with the photo opened, and
+    /// comes back from it, so the column shows the same lines through both changes.
     @State private var infoModel = AssetInfoModel()
+    /// The albums of the photos the column shows, for whichever panel is in it.
+    @State private var albumsModel = AssetAlbumsModel()
     @Environment(\.displayScale) private var displayScale
     @State private var selection: Set<LibraryAsset.ID> = []
     /// One setting for the grid and the editor, so the column stays put when a photo is opened.
@@ -76,6 +79,7 @@ struct LibraryContentView: View {
     var body: some View {
         content
             .environment(\.albumNavigation, albumNavigation)
+            .environment(\.assetAlbumsModel, albumsModel)
             .environment(\.locationEditRequest, locationRequest)
             .onAppear(perform: arrive)
             // A folder's view stays for its subdirectories: the grid goes where it was in the one
@@ -653,10 +657,15 @@ struct LibraryContentView: View {
             fly(photoOpening)
         }
         let session = EditorSession(assetID: id, source: source)
-        // The grid's Info panel already has the photo's histogram: the editor shows it rather than
-        // computing it again while the photo opens.
-        if infoModel.asset?.id == id, let histogram = infoModel.histogram {
-            session.model.seedHistogram(histogram)
+        // The grid's Info panel already shows the photo: its histogram, which the editor shows
+        // rather than computing it again while the photo opens, and its name, its header and its
+        // keywords, which the Info tab shows from the start instead of opening empty.
+        if infoModel.asset?.id == id {
+            if let histogram = infoModel.histogram {
+                session.model.seedHistogram(histogram)
+            }
+            session.model.seedInfo(fileName: infoModel.details?.fileName, metadata: infoModel.details?.metadata,
+                                   keywords: infoModel.hasLoadedKeywords ? infoModel.keywords : nil)
         }
         // After the flight is committed: putting the editor over the grid holds the main thread
         // for a while (see `PhotoFlightOverlay`).
@@ -875,7 +884,13 @@ struct LibraryContentView: View {
         }
         let leave = {
             guard editorSession === session else { return }
-            // Back in the grid, the photo last edited is the one selected.
+            // Back in the grid, the photo last edited is the one selected, and the Info panel shows
+            // of it what the editor's did.
+            let model = session.model
+            if model.isOpen, model.assetID == id, let asset = model.asset {
+                infoModel.adopt(asset, details: AssetDetails(fileName: model.fileName, metadata: model.metadata),
+                                keywords: model.keywords, histogram: model.histogram)
+            }
             selection = [id]
             editorSession = nil
             photoOpening = nil

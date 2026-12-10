@@ -4,6 +4,7 @@ import EditModel
 @testable import EditorKit
 import Foundation
 import ImageIO
+import ImageIOKit
 import LibraryKit
 import RenderEngine
 import Testing
@@ -391,6 +392,34 @@ struct EditorModelTests {
         }
         let histogram = try #require(model.histogram)
         #expect(histogram.luminance.max() == 1)
+    }
+
+    @Test func handedOverInfoShowsUntilThePhotosOwnIsRead() async throws {
+        let url = try makeImage()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let model = EditorModel(assetID: "stub", source: StubSource(imageURL: url), renderer: nil)
+        #expect(model.metadata == nil && !model.keywordsAreKnown)
+
+        model.seedInfo(fileName: "as-listed.jpg", metadata: ImageMetadata(pixelWidth: 640, pixelHeight: 480, cameraModel: "Handed over"),
+                       keywords: ["beach"])
+        #expect(model.fileName == "as-listed.jpg")
+        #expect(model.metadata?.cameraModel == "Handed over")
+        #expect(model.keywords == ["beach"] && model.keywordsAreKnown, "shown, and editable, before the photo is open")
+
+        await model.open()
+        #expect(model.metadata?.pixelWidth == 32, "the header of the file itself once read")
+        #expect(model.metadata?.cameraModel == nil)
+        #expect(model.keywordsAreKnown)
+    }
+
+    @Test func keywordsChangedBeforeThePhotoIsOpenAreKept() async throws {
+        let url = try makeImage()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let model = EditorModel(assetID: "stub", source: StubSource(imageURL: url), renderer: nil)
+        model.seedInfo(fileName: nil, metadata: nil, keywords: ["beach"])
+        await model.setKeywords(["beach", "summer"])
+        await model.open()
+        #expect(model.keywords == ["beach", "summer"], "not replaced by those read before the change")
     }
 
     @Test func aHandedOverHistogramStandsUntilThePhotoSettles() async throws {

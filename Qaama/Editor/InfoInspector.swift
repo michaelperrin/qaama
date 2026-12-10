@@ -43,7 +43,7 @@ struct InfoInspector: View {
         if DecisionsSection.isShown(in: capabilities) {
             let model = model
             DecisionsSection(capabilities: capabilities, rating: asset.rating, flag: asset.flag, keywords: model.keywords,
-                             assetIDs: [asset.id],
+                             keywordsAreReady: model.keywordsAreKnown, assetIDs: [asset.id],
                              setRating: { value in Task { await model.setRating(value) } },
                              setFlag: { value in Task { await model.setFlag(value) } },
                              setKeywords: { leaves, tree in Task { await model.setKeywords(tree.withAncestors(leaves)) } })

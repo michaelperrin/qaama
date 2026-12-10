@@ -148,6 +148,28 @@ public final class AssetInfoModel {
         histogram = computed
     }
 
+    /// Takes over what the editor showed of the photo it closes on, to show it at once: the panel
+    /// comes back next to the grid for that photo, and would otherwise show what the listing knows,
+    /// then fill as the source answers again. `show` still reads the photo afterwards, and keeps
+    /// what is here meanwhile: the source's own details replace these when they differ.
+    public func adopt(_ asset: LibraryAsset, details: AssetDetails, keywords: [String], histogram: Histogram?) {
+        generation += 1
+        if self.asset?.id != asset.id {
+            abandonDownload()
+            summary = nil
+            detailsCache = [:]
+            errorMessage = nil
+        }
+        assets = [asset]
+        self.details = details
+        self.keywords = keywords
+        keywordsByID = [asset.id: keywords]
+        hasLoadedKeywords = true
+        if let histogram {
+            self.histogram = histogram
+        }
+    }
+
     /// The details to show for `asset`: the loaded ones once they are its own, what the listing knows
     /// until then (the frame between a click and the start of the load).
     public func details(for asset: LibraryAsset) -> AssetDetails {

@@ -2,6 +2,7 @@
 import Foundation
 import ImageIOKit
 import LibraryKit
+import RenderEngine
 import Testing
 
 @MainActor
@@ -18,6 +19,27 @@ struct AssetInfoModelTests {
         #expect(model.details?.metadata?.cameraModel == "Sample")
         let histogram = try #require(model.histogram)
         #expect(histogram.red.count == 256 && histogram.luminance.contains { $0 > 0 })
+    }
+
+    @Test func whatTheEditorShowedIsThereAtOnceAndGivesWayToTheSourcesOwn() async throws {
+        let source = SampleLibrarySource(count: 3)
+        let asset = try #require(source.assets.first)
+        let model = AssetInfoModel()
+        let flat = [Float](repeating: 0.5, count: Histogram.binCount)
+        let shown = Histogram(red: flat, green: flat, blue: flat)
+
+        model.adopt(asset, details: AssetDetails(fileName: "from-the-editor.jpg", metadata: ImageMetadata(pixelWidth: 1, pixelHeight: 1)),
+                    keywords: ["beach"], histogram: shown)
+        #expect(model.asset == asset)
+        #expect(model.details(for: asset).fileName == "from-the-editor.jpg")
+        #expect(model.keywords == ["beach"] && model.hasLoadedKeywords)
+        #expect(model.histogram == shown)
+
+        // The panel then asks for the photo, as it does for any selection.
+        await model.show(asset, in: source)
+        #expect(model.details?.fileName == "\(asset.id).jpg", "the source's own once read")
+        #expect(model.details?.metadata?.cameraModel == "Sample")
+        #expect(model.histogram != shown)
     }
 
     @Test func showingNothingClearsThePanel() async {

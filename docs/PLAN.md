@@ -4277,6 +4277,25 @@ Interface
           12 pt plus bas que là où une bibliothèque s'ouvre.
           Essai de Michaël (10/12/2026) : « Je n'ai pas trop vu le souci, donc je pense que
           c'est bon ».
+        - Vu par Michaël (10/12/2026), panneau de droite sur Info : « Je double clique sur une
+          photo -> le panel clignote un peu, ce qui montre un rechargement. Pareil quand je fais
+          "retour" […] Ce rechargement est-il nécessaire ? ». Non : deux panneaux se relaient
+          dans la même colonne (`LibraryInspector` lu par `AssetInfoModel`, l'onglet Info lu par
+          `EditorModel`), chacun relisant l'en-tête, les mots-clés et les albums ; l'onglet Info
+          s'ouvrait vide et grisé. Journal : « Read the albums » à chaque ouverture et à chaque
+          retour, « Details of … header read » au retour quand le double-clic avait interrompu
+          la première lecture. Deux niveaux proposés ; Michaël : « commence par le premier ».
+        - [x] Premier niveau (10/12/2026), à essayer. À l'ouverture, l'éditeur reçoit ce que le
+          panneau de la mosaïque affiche déjà (`EditorModel.seedInfo` : nom, en-tête, mots-clés,
+          comme l'histogramme) ; au retour, le panneau de la mosaïque reprend ce que l'éditeur
+          montrait (`AssetInfoModel.adopt`), puis relit la photo sans rien effacer. Les albums
+          sont lus dans un modèle de la fenêtre, que les deux panneaux partagent
+          (`assetAlbumsModel`). L'onglet Info n'est plus désactivé pendant l'ouverture ; des
+          mots-clés changés avant la fin de l'ouverture ne sont pas écrasés par ceux lus avant.
+          Les deux formulaires sont toujours échangés : la carte du lieu, notamment, est
+          refaite. Second niveau (un seul panneau) à décider après essai.
+          Essai de Michaël (10/12/2026) : « C'est très bien, je vois juste un refresh de la carte
+          (un petit clignotement) qui n'est pas gênant en soi ». Second niveau laissé de côté.
         - [x] **Une marche trouvée et corrigée grâce au journal** (10/12/2026), dans le scénario
           `order` du benchmark, qui s'arrêtait une fois sur cinq environ (signal 6, comme le
           plantage), avant comme après la grille gardée : ce n'est pas le retour de l'éditeur.
