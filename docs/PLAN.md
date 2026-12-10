@@ -4110,6 +4110,193 @@ Interface
         où la vignette de Photos et le rendu de l'original diffèrent vraiment. Options
         proposées : accepter, caler l'échelle sur les tons centraux, échelle absolue. Décision
         de Michaël : « On garde l'option 1 » (accepter l'écart) ; journal de diagnostic retiré.
+      - [ ] **Plantage au retour de l'éditeur et retour saccadé** (signalés par Michaël le
+        10/12/2026 : « l'appli est not responding […] après avoir ouvert une photo puis avoir
+        cliqué sur le bouton de retour à la galerie (j'en avais fait plusieurs avant) », et dans
+        tous les cas « on voit l'animation de la photo qui devient petite sur un fond tout noir
+        […] puis d'un coup toute la mosaïque apparaît. Ça manque beaucoup de fluidité »).
+        - Rapport (`Qaama-2026-12-10-095739.ips`) : précondition d'AttributeGraph
+          (`AG::data::table::grow_region`) dans une mise en page ordinaire de la fenêtre
+          (`LazySubviewPlacements.placeSubviews` → `LazyStack.place` → `StackPlacement.place` →
+          `ForEachState.item`) : la `LazyVGrid` de la mosaïque construit ses cellules une à une,
+          section après section, sans s'arrêter. Journal : dernier message du fil principal à
+          09:57:04,02, 70 ms après la fin du tour de l'échange, puis 30 s dans cette seule mise
+          en page jusqu'à l'arrêt. Troisième cas de la même famille (le 02/12 en retournant
+          l'ordre, la sonde bloquée par un `.id` sur la grille), par un autre chemin : une mise
+          en page, pas une demande de défilement.
+        - Contexte de la session : ordre « les plus anciennes d'abord », grille à la rangée
+          73 906 sur 74 300 (fin de la photothèque), fenêtre 1800 × 1052, vignettes de 207 pt ;
+          trois photos supprimées dans la grille juste avant, puis une photo ouverte par
+          double-clic (original dans iCloud, téléchargé en 2,4 s, voisines lues d'avance) et
+          refermée 5 s plus tard. Aucun changement de la liste ni des mois pendant le retour.
+        - Retour saccadé, mesuré au journal de la même matinée : la cellule de la photo est en
+          place 1 097 à 2 052 ms après la fermeture (5 retours), contre 480 à 580 ms dans le
+          benchmark des vues à la même rangée. Le vol (0,24 s) part avant l'échange et finit sur
+          le noir du canevas ; la grille, refaite, n'apparaît qu'à la fin du tour. L'animation
+          avait été réglée le 02/12 sur un tour de 200 à 400 ms.
+        - **Non reproduit** hors de l'app malgré : rangée 300, 40 000 et 73 900 ; ordre
+          croissant ; fenêtre et vignettes de la session ; trois suppressions avec les mois en
+          retard de 1,5 s ; mois de tailles très inégales (1 à 1 600 photos) ; vol de retour
+          actif ; fenêtre à l'écran ; notification de Photos 0 à 700 ms après la fermeture. La
+          grille fait à chaque fois 330 à 420 cellules et le tour dure 0,5 s. Ce que la sonde
+          n'a pas : PhotoKit (coût des lignes, vignettes qui arrivent une à une), la fenêtre
+          active (le focus donné à la grille au retour) et la souris.
+        - Trouvé au passage, non traité : une fenêtre dont la largeur change (8 pas de 40 pt)
+          dans la seconde qui suit le retour laisse la grille ailleurs (avril 2025 ou octobre
+          2024 au lieu d'octobre 2026), avec des mois inégaux.
+        - Ce que montre le nouveau journal dans la sonde : au retour la grille refaite est mise
+          en page à 100 × 100 (une colonne), puis 638 de large (deux colonnes), puis à sa vraie
+          largeur, et se replace par identifiant à chaque taille ; elle fait 347 cellules pour
+          une trentaine à l'écran, des rangées 0 (le haut de la photothèque, construit avant le
+          premier défilement) à 73 618.
+        - Fait le 10/12/2026 : instrumentation, pour que la prochaine occurrence et chaque retour
+          lent se lisent au journal. `GridBuildMeter` compte les cellules demandées à la grille
+          par tour du fil principal et le temps de lecture de leurs lignes : une ligne au-delà
+          de 600 cellules, et une erreur **pendant** la mise en page à 3 000 cellules puis à
+          chaque doublement (« A grid is walking »), avec le dernier endroit où la grille s'est
+          envoyée. `AssetGridView` dit chaque arrivée (« Going to row … of …, n columns in
+          L×H »), `GridWidthSettler` la largeur prise, `LibraryContentView` le tour de la
+          fermeture (« Back in the grid … ms after closing », cellules faites, rangées, temps de
+          lecture). Scénario `editor-return` du benchmark des vues : la configuration de la
+          session, mois inégaux et suppressions compris (`ScaleLibrarySource.unevenMonths`,
+          `remove(listedRow:)`), avec un budget en cellules par retour (6 000 ; 347 mesurées).
+        - Journal de l'app après instrumentation (10/12/2026, sept retours de Michaël, rangée
+          72 290 sur 74 283, 5 colonnes dans 1300 × 1000) : « Back in the grid » 1 337 à 1 796 ms
+          après la fermeture, 394 à 605 cellules faites des rangées 0 à 72 311, dont **658 à
+          1 052 ms à lire leurs lignes dans PhotoKit** (environ 1,5 ms par ligne) ; la grille
+          reste 0,8 s dans sa première taille provisoire (100 × 100, une colonne). Le benchmark,
+          où une ligne ne coûte rien, ne pouvait pas le voir. Aucune marche de la grille.
+        - Vu par Michaël le même jour : « l'image devient de plus en plus petite par dessus
+          l'image ouverte en grand. Une fois que l'image animée a atteint sa taille miniature, la
+          grille s'affiche d'un coup ». Cause : le noir du canevas s'effaçait avec le vol, sur un
+          éditeur encore affiché tant que le fil principal était tenu.
+        - Décisions de Michaël le 10/12/2026, chiffres en main : **garder la grille en vie sous
+          l'éditeur** (il revient sur son arbitrage du 01/12), et pas de garde-fou contre une
+          grille qui construit tout (« Pas maintenant » : le journal dira la cause, et la grille
+          gardée supprime le chemin où c'est arrivé).
+        - [x] Grille gardée sous l'éditeur (10/12/2026), à essayer. `LibraryContentView` n'a plus
+          qu'un contenu : la grille (ou la carte), le canevas de l'éditeur en surcouche, un seul
+          inspecteur et une seule barre d'outils dont le contenu change. `EditorView` est scindé
+          en `EditorPane` (canevas, touches, commandes), `EditorInspectorPane` et `EditorToolbar`,
+          qui partagent `EditorPanelState` ; il les assemble encore pour un éditeur montré seul.
+          Le champ de recherche est posé sur une vue à part, absente pendant l'édition (vérifié à
+          la sonde : 15 éléments de barre d'outils dont la recherche à côté de la grille, 12 sans
+          elle dans l'éditeur, les colonnes de la fenêtre et le décalage de la grille inchangés
+          d'un état à l'autre). La grille couverte ne prend ni touche, ni clic, ni focus, ne
+          publie rien pour la barre des menus et ne se met plus à jour à chaque menu ouvert
+          (`AssetGridView.isCovered`) ; elle garde sa taille tant qu'elle est couverte
+          (`SettledWidth.isHeld`). Au retour, la photo vole vers sa cellule, connue d'avance
+          (`GridOpenings`) ; le noir du canevas restait d'abord jusqu'à ce que l'éditeur soit
+          parti (remplacé le jour même, voir plus bas). Si l'éditeur a avancé jusqu'à
+          une photo hors de l'écran, la grille y va, comme avant.
+          Benchmark des vues, Debug, scénario `editor-return` : 18 cellules refaites par retour
+          au lieu de 347, tour de 310 à 330 ms au lieu de 485 à 526 ; `editor-open` : ouverture
+          193 ms au lieu de 231. Coût pour l'édition, celui que Michaël craignait : une
+          notification de Photos pendant qu'une photo est ouverte tient le fil principal 184 ms
+          au lieu de 154 dans la sonde (dont l'essentiel est la sonde elle-même, qui relit ses
+          74 000 dates), soit 30 ms de plus en Debug pour la grille masquée. Non mesuré dans
+          l'app : le retour réel, la mémoire.
+        - **Régression de mon fait, vue par Michaël au premier essai** (10/12/2026 : « Tout est
+          horriblement lent […] j'ai carrément la roue qui tourne […] Puis même un plantage »).
+          Journal : « A grid is walking », 38 000 cellules et 10 à 21 s à chaque photo ouverte
+          ou refermée, puis l'arrêt (même pile que le matin). Cause : une ligne ajoutée après les
+          mesures, « par précaution », qui retirait à la grille couverte son action de dépôt de
+          fichiers. `GridFileDrop` pose `onDrop` ou non selon que l'action existe : la retirer
+          puis la remettre change la nature du contenu de la grille, donc en fait une autre
+          grille, que SwiftUI reconstruit entière en cherchant la rangée tenue par
+          `ScrollPosition` (la leçon du `.id`, par un paramètre). Le benchmark ne le voyait pas :
+          sa source n'acceptait pas de fichiers, l'action y était toujours absente. Corrigé : la
+          grille couverte refuse le dépôt sans que l'action disparaisse ; `ScaleLibrarySource` a
+          désormais les capacités de la photothèque (`.adding`, `.favorite`), et `editor-return`
+          s'arrête comme l'app avec la ligne fautive, passe sans (30 cellules, 0,3 s).
+          Leçons : **un paramètre optionnel qui alimente un modificateur conditionnel est une
+          identité** ; ne rien ajouter après la dernière mesure ; la source de la sonde doit
+          pouvoir ce que peut la photothèque.
+        - Essai de Michaël après correction (10/12/2026) : « La fluidité est très bonne », et
+          « il faudrait afficher la mosaïque dès le début de l'animation au retour d'une photo
+          vers la mosaïque. À l'heure actuelle, elle apparaît une fois l'animation terminée ».
+          Journal de ses dix retours : 440 à 477 ms au lieu de 1,3 à 1,8 s, 18 cellules, aucune
+          lecture de PhotoKit ; mais le vol dure 0,24 s, et le noir du canevas restait jusqu'au
+          départ de l'éditeur.
+        - [x] Mosaïque visible dès le départ du vol (10/12/2026), à essayer. La fermeture se fait
+          en deux tours du fil principal. Le premier, court, pose l'image du canevas par-dessus,
+          masque le canevas (`PhotoLanding.hidesCanvas`, lu par la seule vue `LeavingCanvas`),
+          masque la cellule et lance le vol : tout s'affiche ensemble, sans noir, la grille étant
+          dessous. Le second retire l'éditeur (barre d'outils, colonne) pendant que le serveur de
+          rendu fait voler la photo. Sonde, avec une fenêtre prêtée le temps de l'essai : grille
+          montrée 26 à 45 ms après la fermeture, éditeur parti à 330-370 ms.
+          `PhotoFlightOverlay.uncover()` n'a plus de raison d'être et est retiré.
+        - Essai de Michaël (10/12/2026) : « C'est ultra fluide, au niveau de la sensation pour
+          l'utilisateur c'est top », et « quand on quitte et revient sur l'app, il y a un décalage
+          par rapport à là où on était sur la mosaïque ». Journal de ses cinq lancements de
+          suite : la grille va à la rangée gardée (61 267, puis 60 496, 59 601, 58 801, 57 904),
+          environ 800 rangées plus haut à chaque fois.
+        - [x] **Place gardée au lancement** (10/12/2026), à essayer. Cause : la grille se place
+          0,35 s après la liste, quand la photothèque n'a encore publié que les mois des 1 000
+          premières rangées ; les autres arrivent 1,1 s plus tard, les noms de 238 mois
+          s'insèrent au-dessus et le même décalage montre d'autres photos. Ce code n'avait pas
+          changé ce jour-là. Corrigé : une grille ouverte sans ses mois retient sa place
+          (`GridViewport.arrive(at:monthsArePending:)`) et y retourne quand ils sont lus
+          (`alignWithMonths`), sauf si l'utilisateur a fait défiler ou si une flèche ou le choix
+          d'un mois l'a emmenée ailleurs. Scénario `arrival` du benchmark des vues : il voyait la
+          dérive aux trois places essayées (« 23–25 nov. 2024 » puis « 25 oct. 2024 »), il ne la
+          voit plus.
+        - [x] **Le plantage du matin, très probablement** (10/12/2026). En écrivant ce scénario :
+          une grille à 394 rangées de la fin (la position de Michaël le matin) dont la source
+          relit ses mois **pour la liste en place** s'arrête à tous les coups, avec la pile du
+          matin. Les sections qu'elle montre sont remplacées par une seule de 73 000 rangées sans
+          mois, et SwiftUI met en page toutes les rangées depuis la première pour retrouver sa
+          place. À la fin exacte de la liste ou en son milieu, rien : 450 à 2 000 cellules. La
+          photothèque le fait quand son index apprend quelque chose (`indexChanged`, qui
+          relistait avec les mois provisoires), et une passe de l'indexeur se termine à
+          09:57:04,07, à l'instant où le fil principal se fige ; mais le journal n'a pas la ligne
+          « Refetched » qui devrait précéder, donc **non prouvé**.
+          Corrigé des deux côtés : la photothèque garde ses mois quand elle relit la liste en
+          place pour son index (`refetch(showingFirstRows: false)`), et la grille garde les mois
+          qu'elle a tant que ceux qu'on lui donne sont provisoires pour la même requête
+          (`GridViewport.months`). `arrival/relisted-near-the-end` : 200 à 300 cellules et 0,1 s,
+          trois passes sur trois.
+          Essais écartés, mesurés : renvoyer la grille à sa première vignette dans la mise à jour
+          qui change les mois (tient quatre fois sur cinq) ; découper la section sans mois en
+          pièces de 2 520 rangées (ne change rien à la marche, et l'ouverture de la grille prend
+          6 à 10 s).
+          Leçon : **ne jamais remplacer sous une grille en place ses sections par une seule,
+          géante** ; ce qui est provisoire vaut pour une liste nouvelle, pas pour celle qu'on
+          regarde.
+        - Essai de Michaël (10/12/2026) : « la place est bien gardée au lancement ».
+        - [x] **Toute nouvelle liste s'ouvre à son début** (10/12/2026, décidé par Michaël : « il
+          vaut peut-être mieux faire le changement de comportement que tu proposes »). Un filtre,
+          une recherche ou un tri changé laissait la grille à son décalage dans la nouvelle liste
+          quand les plus récentes sont en haut : des photos que rien n'avait choisies, et près de
+          la fin le risque de marche ci-dessus. La grille attend désormais la nouvelle liste pour
+          toute requête qui change (`awaitListing`), et va à son début, ou à sa fin quand les plus
+          récentes sont en bas (ce qu'elle faisait déjà dans ce cas). Quand les mois arrivent
+          ensuite, elle reste sur sa première vignette, ou sur le bord haut au début d'une liste,
+          sauf si l'utilisateur fait défiler. `arrival/new-query-far-down` : 103 cellules,
+          grille au début. Vu au passage, non traité : une grille envoyée au bord haut se trouve
+          12 pt plus bas que là où une bibliothèque s'ouvre.
+          Essai de Michaël (10/12/2026) : « Je n'ai pas trop vu le souci, donc je pense que
+          c'est bon ».
+        - [x] **Une marche trouvée et corrigée grâce au journal** (10/12/2026), dans le scénario
+          `order` du benchmark, qui s'arrêtait une fois sur cinq environ (signal 6, comme le
+          plantage), avant comme après la grille gardée : ce n'est pas le retour de l'éditeur.
+          Journal de `GridBuildMeter` : la grille avance de la rangée 0 vers la fin, quatre
+          rangées à la fois, chacune construite deux fois (« rows 1476 … 1483 1480 … 1487 »),
+          48 000 cellules en 13 s puis l'arrêt. Géométrie du défilement juste avant : la fenêtre
+          vient de s'ouvrir, la hauteur estimée du contenu bouge encore (1 144 272, 1 140 848,
+          1 139 850 pt pour un contenu de 3,5 millions) ; l'ordre est retourné, et la grille prend
+          ce changement de hauteur pour l'arrivée de la nouvelle liste : elle vise la dernière
+          rangée de l'ancienne (238 mois, liste pas encore republiée). Quand la nouvelle arrive,
+          ce mois est en haut sans cette rangée : le cas mortel du 02/12, par une deuxième porte.
+          Corrigé : la grille n'ouvre la liste attendue que lorsque la source dit avoir fini
+          d'appliquer la requête (`LibrarySource.isApplyingQuery`, suivi par un `onChange`), et
+          plus sur la seule hauteur ; `ScaleLibrarySource` le dit comme la photothèque.
+          Leçon : **la hauteur du contenu d'une grille paresseuse change toute seule** pendant
+          une seconde après une ouverture ou un changement de largeur ; ce n'est le signe de
+          rien.
+        - Reste : ce qui tient encore le tour du retour (barre d'outils refaite, inspecteur Info,
+          départ de l'éditeur) ; geler la grille couverte si ses 30 ms par notification gênent
+          les curseurs ; la largeur changée dans la seconde qui suit une arrivée.
 
 - [ ] **Ranger après coup les photos des dossiers** (réflexion du 3/12/2026, rien de démarré).
       Point de départ : une question d'un utilisateur de Photomator lue par Michaël. Il avait

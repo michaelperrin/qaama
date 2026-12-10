@@ -156,8 +156,19 @@ site/             The website: a standalone Astro project (its own package.json)
   photos the interface stays quiet. Color what must stand out with `Color.accentColor` or `.tint`,
   never with a fixed blue, and keep color for what informs (a gradient on a slider's track). A
   selected photo is marked with `SelectionRing`, not with the accent, which a photo swallows.
+- The grid stays in place under the editor (`LibraryContentView`): the editor's canvas is an
+  overlay on it, and the window has one inspector and one toolbar, whose content is the grid's or
+  the editor's (`EditorPane`, `EditorInspectorPane`, `EditorToolbar`). A grid made anew at each
+  return held the main thread 1.3 to 1.8 s with 74,000 photos of the Photos library (see
+  `docs/PLAN.md`). What belongs to the grid alone goes where it leaves with the grid's turn: its
+  toolbar items in the `else` of the toolbar, its search field on a view of its own, and what the
+  grid itself must not do while covered behind `AssetGridView.isCovered` (keys, focus, menu bar
+  commands, updates for menus) and `SettledWidth.isHeld` (its size). Never give the content a
+  modifier that changes with the editor, nor the grid a parameter that turns one of its modifiers
+  on or off (an optional action feeding an `if let` in a `ViewModifier`): the grid would be made
+  anew, and SwiftUI builds a new grid whole looking for the row it was scrolled to.
 - A SwiftUI animation advances on the main thread: it stands still while a long turn runs, such as
-  swapping the grid for the editor (200 to 400 ms). What must move through such a change (the photo
+  putting the editor over the grid or taking it away (100 to 400 ms). What must move through such a change (the photo
   flying between grid and editor) is drawn by Core Animation in an overlay window and committed
   before the change (`PhotoFlightOverlay`).
 - Prefer SwiftUI; AppKit only in the app target and only when SwiftUI has no equivalent.
@@ -204,6 +215,18 @@ site/             The website: a standalone Astro project (its own package.json)
   `else` is zero or one view: the container can't tell where a row is without building every row
   above it, and does so at each update (measured with 74,000 photos: 3.6 s to toggle the sidebar,
   against 0.2 s). Put the condition inside a container (`ZStack`), as the grid does.
+- The lazy grid can make every cell of a library in one layout, which holds the main thread until
+  the app is killed: seen when `ScrollPosition` holds a row its section no longer has, and once
+  back from the editor for a reason not found yet (see `docs/PLAN.md`). `GridBuildMeter` counts
+  the cells each turn makes and tells the log while a grid walks; the view benchmark's
+  `editor-return` holds a return from the editor to a budget in cells, and `arrival` a grid near
+  the end whose library lists again. Read them after changing how the grid is positioned.
+- Never replace the sections under a grid in place by one huge section: a source that reads its
+  months again for the listing in place keeps the ones it has until the new ones are whole
+  (`rebuildTimeline(showingFirstRows: false)`), and the grid does the same with what it is given
+  (`GridViewport.months`). The months of the first rows with the rest pending are for a listing
+  that is new. A grid opened before its months are read goes back to its place once they are
+  (`alignWithMonths`): the months' names come in above, and the same offset shows other photos.
 - Between the window and a scroll view that runs under the toolbar, only frames (`frame(width:)`,
   `frame(maxWidth:)`): inside a `Layout` of our own, a `GeometryReader`, an `overlay`, or a frame
   with both a minimum and a maximum, the scroll view loses the toolbar's soft edge and photos show
@@ -258,6 +281,11 @@ site/             The website: a standalone Astro project (its own package.json)
   `defer`; never read the maintainer's photos or Photos library.
 - What can't be unit-tested (PhotoKit, windows, Metal views) gets OSLog instrumentation and is
   verified by running the app. Off-screen rendering into an `MTLTexture` is testable: use it.
+- A window opened by a test, a probe or the benchmark never shows nor takes the focus: the
+  maintainer works meanwhile. An origin off screen and `orderBack` are not enough, the system
+  brings the window back onto the screen, opaque (see `BenchWindow`, to make it as it does, and
+  check where the window is once ordered in). Open the app yourself only when nothing else
+  answers, with `open-app.sh --background`, and say so.
 - Run `swift test` in every touched package and build the app before reporting a change done.
 
 ## Build and tools
@@ -281,8 +309,3 @@ open -n build/DerivedData/Build/Products/Debug/Qaama.app
 - Ad hoc signing with a free developer account; the app is sandboxed with the Photos and
   user-selected-files entitlements. Folder access persists through security-scoped bookmarks.
 - Large downloads (Core ML models) stay out of the repository; document where to get them.
-- A window opened by a test, a probe or the benchmark never shows nor takes the focus: the
-  maintainer works meanwhile. An origin off screen and `orderBack` are not enough, the system
-  brings the window back onto the screen, opaque (see `BenchWindow`, to make it as it does, and
-  check where the window is once ordered in). Open the app yourself only when nothing else
-  answers, with `open-app.sh --background`, and say so.

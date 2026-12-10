@@ -11,6 +11,8 @@ Task {
         InspectorDisplayCheck.scenario,
         GridScenarios.scenario,
         EditorOpenScenarios.scenario,
+        EditorReturnScenarios.scenario,
+        ArrivalScenarios.scenario,
         GridOnlyScenarios.scenario,
         SelectionScenarios.scenario,
         OrderScenarios.scenario,

@@ -1098,7 +1098,11 @@ public final class PhotosLibrarySource: LibrarySource {
             if found != nil {
                 runSearch()
             } else if index.snapshot != listedSnapshot {
-                refetch()
+                // The listing in place, a few photos apart (a RAW found, a pair): its months stay
+                // until the new ones are read. Shown without them for a moment, 73,000 rows in one
+                // section, the grid a few hundred rows from the end laid them all out to find its
+                // place (see docs/PLAN.md, 2026-12-10).
+                refetch(showingFirstRows: false)
             }
         }
         followIndex()

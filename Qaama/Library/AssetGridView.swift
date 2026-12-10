@@ -57,6 +57,10 @@ struct AssetGridView: View {
     /// The photo flying back from the editor into its cell, told where the cell is; nil where the
     /// editor doesn't close that way.
     var landing: PhotoLanding?
+    /// True while the editor is shown over the grid, which stays in place under it, as it is, for
+    /// the editor to close on: it then takes no key, no click and no focus, publishes nothing to the
+    /// menu bar, and doesn't update for the menus that open in the editor.
+    var isCovered = false
 
     /// Thumbnail size and shape, from the toolbar's slider and the View menu; kept across launches.
     @AppStorage(GridDisplay.thumbnailSideKey) private var thumbnailSide = GridDisplay.defaultSide
@@ -132,7 +136,8 @@ struct AssetGridView: View {
                             // against 13 ms, and up to 500 ms per step of a change of width against 42 ms.
                             ZStack {
                                 if source.assets.indices.contains(index) {
-                                    let asset = source.assets[index]
+                                    // Counted: a grid that makes far more cells than it shows tells the log.
+                                    let asset = GridBuildMeter.shared.read(index) { source.assets[index] }
                                     AssetGridCell(asset: asset, index: index, side: side, fit: thumbnailFit, isSelected: selection.contains(asset.id),
                                                   menu: AssetGridCell.MenuState(count: actsOnSelection(asset) ? selection.count : 1, canEdit: canEdit,
                                                                                 canPaste: canPaste, canAdjustDate: canAdjustDate, location: location,
@@ -170,11 +175,15 @@ struct AssetGridView: View {
             // anywhere; the tint reads the drop alone (`GridDropState`), so that nothing of the
             // grid is built again while a drag goes over it.
             .overlay { GridDropHighlight(drops: drops) }
-            .modifier(GridFileDrop(drops: drops, takeFiles: onDropFiles))
+            // Under the editor the grid takes no drop, by refusing it: leaving the action out would
+            // make this content another view (`GridFileDrop` has it or not), so another grid, which
+            // SwiftUI then builds whole looking for the row it was scrolled to (seen 2026-12-10:
+            // 38,000 cells and 10 to 20 s for each photo opened or closed).
+            .modifier(GridFileDrop(drops: drops, takeFiles: onDropFiles.map { take in { [isCovered] providers in !isCovered && take(providers) } }))
             .coordinateSpace(.named(GridMarquee.space))
         }
         .scrollPosition($scrollPosition)
-        .focusable()
+        .focusable(!isCovered)
         .focused($isFocused)
         .focusEffectDisabled()
         // Through `actions`: while a key is held, SwiftUI calls the handler of the first press
@@ -184,12 +193,19 @@ struct AssetGridView: View {
             actions.move(GridMove(press.key), press.modifiers.contains(.shift))
             return .handled
         }
-        // Back from the editor, the photo just edited is selected: the arrow keys go on from it.
+        // Shown with a photo selected (a library come back to): the arrow keys go on from it.
         .onAppear {
-            if !selection.isEmpty {
+            if !selection.isEmpty, !isCovered {
                 isFocused = true
             }
         }
+        // Under the editor the keys are the editor's; back from it, the photo just edited is
+        // selected, and the arrow keys go on from it.
+        .onChange(of: isCovered) { _, isCovered in
+            isFocused = !isCovered && !selection.isEmpty
+        }
+        .allowsHitTesting(!isCovered)
+        .accessibilityHidden(isCovered)
         .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, geometry in
             marquee.update(geometry)
             let height = max(geometry.visibleRect.height - geometry.contentInsets.top - geometry.contentInsets.bottom, 0)
@@ -212,16 +228,20 @@ struct AssetGridView: View {
         }
         // A scroll of the user's own leaves the end; the grid's own scrolls go through no phase but `animating`.
         .onScrollPhaseChange { _, phase in
-            if phase == .tracking || phase == .interacting || phase == .decelerating {
+            viewport.isUserScrolling = phase == .tracking || phase == .interacting || phase == .decelerating
+            if viewport.isUserScrolling {
                 viewport.isPinnedToEnd = false
+                viewport.leavePlace()
             }
         }
-        // Another listing (a filter, a subdirectory) opens at its end too when the newest photos are
-        // there, and a listing turned the other way at its start; a place the grid was asked to go
-        // to comes first. Not before the new listing is in: see `GridViewport.awaitListing(opensAt:)`.
-        .onChange(of: source.query) { old, new in
-            let turned = new.ascending != old.ascending && new.sort.isChronological
-            guard new.listsNewestLast || turned, place?.pending == nil else { return }
+        // Another listing (a filter, a search, a sort, a subdirectory) opens where a listing does:
+        // at its start, or at its end when the newest photos are there; a place the grid was asked
+        // to go to comes first. Left at its offset, the grid showed photos of the new listing that
+        // nothing had chosen, and near its end it was where a lazy grid loses its place when the
+        // months come in (decided with Michaël, 2026-12-10). Not before the new listing is in: see
+        // `GridViewport.awaitListing(opensAt:)`.
+        .onChange(of: source.query) { _, new in
+            guard place?.pending == nil else { return }
             viewport.awaitListing(opensAt: new.listsNewestLast ? .end : .start)
             Task {
                 // A listing that comes back with the same rows changes neither its months nor its
@@ -230,16 +250,21 @@ struct AssetGridView: View {
                 openAwaitedListing()
             }
         }
+        // The listing asked for is in: the one sign that doesn't depend on what it holds.
+        .onChange(of: source.isApplyingQuery) { openAwaitedListing() }
         .onChange(of: place?.pending) { restorePlace() }
         .onChange(of: navigator?.jump) { _, jump in
             // The first row of the month goes under its header, which then sits at the top of the grid.
             guard let jump, source.assets.indices.contains(jump.row) else { return }
+            viewport.leavePlace()
             scrollTo(row: jump.row, anchor: viewport.anchor(underHeaderForSide: thumbnailSide))
         }
         // The months can change under a grid that doesn't move: the dates read late, a photo added.
-        .onChange(of: source.timeline, initial: true) {
+        .onChange(of: source.timeline, initial: true) { old, new in
             reportVisible(rows: viewport.visibleRows, in: sections)
-            openAwaitedListing()
+            if !openAwaitedListing() {
+                alignWithMonths(wereComplete: old?.isComplete, areComplete: new?.isComplete)
+            }
         }
         // Pinching the trackpad zooms the grid, as in Photos; the scroll gesture is a distinct event.
         .simultaneousGesture(MagnifyGesture()
@@ -263,19 +288,25 @@ struct AssetGridView: View {
                 scrollTo(row: target.item, anchor: target.anchor)
             }
         }
+        // Not under the editor: every menu opened there (a pop-up of the inspector) would update the grid.
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in
+            guard !isCovered else { return }
             menuNudge += 1
             selectPhotoOfOpeningMenu()
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification)) { _ in menuGeneration += 1 }
-        // View › Zoom In, Zoom Out and the thumbnail shape act on this grid while it is shown.
-        .focusedSceneValue(\.hasAssetGrid, true)
-        .focusedSceneValue(\.exportAction, selection.isEmpty || !canEdit ? nil : ExportAction { export(source.assets(withIDs: selection)) })
-        .focusedSceneValue(\.exportOriginalsAction, selection.isEmpty || !canEdit ? nil
+        .onReceive(NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification)) { _ in
+            guard !isCovered else { return }
+            menuGeneration += 1
+        }
+        // View › Zoom In, Zoom Out and the thumbnail shape act on this grid while it is shown; under
+        // the editor these commands are the editor's, and the grid publishes none.
+        .focusedSceneValue(\.hasAssetGrid, isCovered ? nil : true)
+        .focusedSceneValue(\.exportAction, isCovered || selection.isEmpty || !canEdit ? nil : ExportAction { export(source.assets(withIDs: selection)) })
+        .focusedSceneValue(\.exportOriginalsAction, isCovered || selection.isEmpty || !canEdit ? nil
             : ExportAction { originalsRequest = source.assets(withIDs: selection) })
-        .focusedSceneValue(\.shareAction, selection.isEmpty || !canEdit ? nil
+        .focusedSceneValue(\.shareAction, isCovered || selection.isEmpty || !canEdit ? nil
             : ShareAction(photos: OutgoingPhotos(ids: selection, in: source)))
-        .focusedSceneValue(\.showInFinderAction, canShowInFinder && !selection.isEmpty ? ShowInFinderAction { showInFinder(selection) } : nil)
+        .focusedSceneValue(\.showInFinderAction, canShowInFinder && !selection.isEmpty && !isCovered ? ShowInFinderAction { showInFinder(selection) } : nil)
         .modifier(OriginalExportFlow(request: $originalsRequest, source: source))
         .sheet(isPresented: Binding(get: { exportModel != nil }, set: {
             if !$0 {
@@ -288,8 +319,13 @@ struct AssetGridView: View {
         }
         .background {
             // Keyboard: Escape clears the selection, ⌘A selects every photo shown.
-            Button("") { selection.removeAll() }.keyboardShortcut(.cancelAction).hidden()
-            Button("") { selection = Set(source.assets.map(\.id)) }.keyboardShortcut("a").hidden()
+            // Not under the editor, where Escape closes it and ⌘A is a text field's.
+            Group {
+                Button("") { selection.removeAll() }.keyboardShortcut(.cancelAction)
+                Button("") { selection = Set(source.assets.map(\.id)) }.keyboardShortcut("a")
+            }
+            .hidden()
+            .disabled(isCovered)
         }
         .alert("Adjustments", isPresented: Binding(get: { batchError != nil }, set: {
             if !$0 {
@@ -331,7 +367,8 @@ struct AssetGridView: View {
     /// now, or all the rows as one section without a header when the source has no timeline.
     private var sections: DateTimeline {
         let count = source.assets.count
-        return (source.timeline ?? .undated(count: count)).fitted(to: count)
+        return viewport.months(listed: source.timeline ?? .undated(count: count), for: source.query, isCurrent: !source.isApplyingQuery)
+            .fitted(to: count)
     }
 
     /// Scrolls to a row of the listing: cells are identified by their row and their section
@@ -392,14 +429,14 @@ struct AssetGridView: View {
         if let place, let wanted = place.pending {
             place.pending = nil
             viewport.hasOpened = true
-            viewport.arrive(at: wanted)
+            viewport.arrive(at: wanted, monthsArePending: source.timeline?.isComplete == false)
             scroll(to: wanted)
             return true
         }
         if !viewport.hasOpened {
             viewport.hasOpened = true
             if source.query.listsNewestLast {
-                viewport.arrive(at: .end)
+                viewport.arrive(at: .end, monthsArePending: false)
                 scroll(to: .end)
                 return true
             }
@@ -411,11 +448,49 @@ struct AssetGridView: View {
         return false
     }
 
+    /// Keeps the grid on its photos when the months of its rows come in: a source that reads them
+    /// in the background lists its rows first, in one section without a month (the Photos library:
+    /// a second and a half for 74,000 photos), then every month. The names of some 200 months then
+    /// come in above, and the same offset shows photos 800 rows away: seen at every launch
+    /// (Michaël, 2026-12-10).
+    ///
+    /// The grid is sent to the place it opened at, when it opened without its months; otherwise to
+    /// the thumbnail it showed first, unless the user is scrolling: they are on their way elsewhere.
+    /// (Months read again for the listing in place don't get here: the grid keeps those it has,
+    /// see `GridViewport.months`.)
+    private func alignWithMonths(wereComplete: Bool?, areComplete: Bool?) {
+        guard areComplete == true, viewport.hasSize, !source.assets.isEmpty else {
+            // Sorted another way: no months to wait for.
+            if areComplete == nil {
+                viewport.leavePlace()
+            }
+            return
+        }
+        if let wanted = viewport.takePlaceAwaitingMonths() {
+            viewport.arrive(at: wanted, monthsArePending: false)
+            scroll(to: wanted)
+        } else if wereComplete == false, !viewport.isPinnedToEnd, !viewport.isUserScrolling,
+                  let top = viewport.settledCell, source.assets.indices.contains(top.row)
+        {
+            if top.row == 0 {
+                // At the start of the listing: its top edge, above the name of the first month.
+                note(scrollTo: 0, as: "the start, its months are in")
+                scrollPosition.scrollTo(edge: .top)
+            } else {
+                note(scrollTo: top.row, as: "its months are in")
+                scrollTo(row: top.row, anchor: viewport.anchor(forCellTop: top.top, side: thumbnailSide))
+            }
+        }
+    }
+
     /// Goes to the start or the end of a listing the grid was waiting for, once it is in.
     @discardableResult
     private func openAwaitedListing() -> Bool {
-        guard viewport.hasSize, !source.assets.isEmpty, let wanted = viewport.takeAwaitedListing() else { return false }
-        viewport.arrive(at: wanted)
+        // Not while the source still lists the query before: the height of the content also changes
+        // by itself, as the grid's estimates of its rows settle after it opened or changed width, and
+        // a grid sent to the end of the old listing held a row the new one doesn't have.
+        guard viewport.hasSize, !source.assets.isEmpty, !source.isApplyingQuery, let wanted = viewport.takeAwaitedListing() else { return false }
+        viewport.arrive(at: wanted, monthsArePending: false)
         scroll(to: wanted)
         return true
     }
@@ -423,12 +498,14 @@ struct AssetGridView: View {
     private func scroll(to wanted: GridPlace) {
         guard !source.assets.isEmpty else { return }
         if wanted.isEnd {
+            note(scrollTo: source.assets.count - 1, as: "the end")
             scrollTo(row: source.assets.count - 1, anchor: UnitPoint(x: 0, y: 1))
             viewport.isPinnedToEnd = true
             return
         }
         if wanted == .start {
             // The top edge, above the first month's header.
+            note(scrollTo: 0, as: "the start")
             viewport.isPinnedToEnd = false
             scrollPosition.scrollTo(edge: .top)
             return
@@ -437,7 +514,17 @@ struct AssetGridView: View {
         // when it is gone (a place kept from another launch), then its old row is settled for.
         let stillThere = source.assets.indices.contains(wanted.row) && source.assets[wanted.row].id == wanted.assetID
         let row = stillThere ? wanted.row : source.index(of: wanted.assetID) ?? rowByDate(of: wanted) ?? min(wanted.row, source.assets.count - 1)
+        note(scrollTo: row, as: stillThere ? "a place kept" : "a place kept, its photo looked for")
         scrollTo(row: row, anchor: wanted.top.map { viewport.anchor(forCellTop: $0, side: thumbnailSide) } ?? .center)
+    }
+
+    /// Tells the log where the grid sends itself, and the meter, which tells it again if the grid
+    /// then walks there (`GridBuildMeter`). A few times per arrival: not for the arrow keys or a zoom.
+    private func note(scrollTo row: Int, as reason: String) {
+        let size = viewport.size
+        let description = "row \(row) of \(source.assets.count) (\(reason)), \(viewport.columns(forSide: thumbnailSide)) columns in \(Int(size.width))x\(Int(size.height))"
+        GridBuildMeter.shared.noteScroll(description)
+        Self.logger.notice("Going to \(description, privacy: .public)")
     }
 
     /// The row of the photos taken around the one a place names, when the listing is by date.
@@ -592,6 +679,7 @@ struct AssetGridView: View {
         }
         cursorIndex = to
         guard !viewport.showsWhole(to) else { return }
+        viewport.leavePlace()
         // A row that starts its month shows with the month's name above it.
         let startsSection = timeline.section(containing: to).map { to - $0.range.lowerBound < viewport.columns(forSide: thumbnailSide) } ?? false
         let anchor: UnitPoint = switch move {
@@ -722,6 +810,35 @@ private extension AssetGridView {
 final class GridViewport {
     static let padding: CGFloat = 12
     static let spacing: CGFloat = 8
+
+    /// The last months the grid was given whole, and the query they were listed for.
+    private var monthsInPlace: (timeline: DateTimeline, query: LibraryQuery)?
+
+    /// The months to lay the rows out in: those the source lists, unless it is reading them again
+    /// for the listing in place (the same query, a few photos apart), when the ones in place stay
+    /// until the new ones are whole.
+    ///
+    /// A source that reads its months in the background shows its rows without them meanwhile, all
+    /// in one section. Right for a listing that is new; under a grid that is somewhere in the
+    /// listing in place, every section it shows is replaced by that one of 73,000 rows, and a few
+    /// hundred rows from the end the lazy grid laid them all out to find its place: the app was
+    /// killed (the view benchmark's `arrival` scenario, 2026-12-10). Cutting that section in pieces
+    /// didn't help and made opening the grid take seconds; sending the grid to its first thumbnail
+    /// as the months change held four times out of five.
+    func months(listed: DateTimeline, for query: LibraryQuery, isCurrent: Bool) -> DateTimeline {
+        guard listed.isComplete else {
+            if let monthsInPlace, monthsInPlace.query == query, isCurrent {
+                return monthsInPlace.timeline
+            }
+            return listed
+        }
+        // Not while the source still shows the listing of the query before: these are its months.
+        if isCurrent {
+            monthsInPlace = (listed, query)
+        }
+        return listed
+    }
+
     /// Changes closer together than this belong to one zoom, and keep its anchor.
     private static let zoomGap: Duration = .milliseconds(400)
 
@@ -754,6 +871,8 @@ final class GridViewport {
     /// itself: it then follows the end as the rows change, until the user scrolls or the grid is
     /// sent elsewhere.
     var isPinnedToEnd = false
+    /// True while the user scrolls, their fingers on it or not yet stopped: not the grid's own scrolls.
+    var isUserScrolling = false
     /// True when the last report of the scroll view found the content's height changed: rows came
     /// or went.
     private(set) var rowsChanged = false
@@ -762,13 +881,17 @@ final class GridViewport {
     /// How long a new listing is waited for before the grid goes anyway.
     static let listingPatience: Duration = .seconds(1)
 
-    /// Notes where the grid goes once the listing of a new query is in: its rows or its months
-    /// change (`takeAwaitedListing()`). Not at once: until then the grid shows the old listing, and
-    /// a scroll to one of its rows leaves `ScrollPosition` holding that row's identifier. When the
-    /// new listing keeps the row's section but not the row (the order turned: March 2007 now at
-    /// the top, the row 73,999 in the months still unread), the lazy grid built every cell looking
-    /// for it, and the app was killed for want of memory (seen 2026-12-02, reproduced by the view
-    /// benchmark's `order` scenario).
+    /// Notes where the grid goes once the listing of a new query is in: the source no longer applies
+    /// the query (`LibrarySource.isApplyingQuery`), and then its rows or its months change, or a
+    /// moment goes by (`takeAwaitedListing()`). Not at once: until then the grid shows the old
+    /// listing, and a scroll to one of its rows leaves `ScrollPosition` holding that row's
+    /// identifier. When the new listing keeps the row's section but not the row (the order turned:
+    /// March 2007 now at the top, the row 73,999 in the months still unread), the lazy grid built
+    /// every cell looking for it, and the app was killed for want of memory (seen 2026-12-02,
+    /// reproduced by the view benchmark's `order` scenario). Nor on a change of the content's
+    /// height alone, which was taken for the new listing: a grid that just opened still corrects
+    /// its estimates, and went to the end of the old listing (the same scenario, one run in five,
+    /// found 2026-12-10).
     func awaitListing(opensAt place: GridPlace) {
         awaitedListing = place
         isPinnedToEnd = false
@@ -788,6 +911,11 @@ final class GridViewport {
     /// Where the grid was last seen scrolled while its width stayed the same: read once the cells
     /// have reported their frames (`updateVisibleRows`), which the scroll view's own report precedes.
     private var settled: (row: Int, top: CGFloat)?
+    /// The first thumbnail showing whole when the grid last stood still, and how far under the top.
+    var settledCell: (row: Int, top: CGFloat)? {
+        settled
+    }
+
     /// The thumbnail kept where it is while the width changes, and when the width last changed.
     private var held: (row: Int, top: CGFloat)?
     private var lastResize: ContinuousClock.Instant?
@@ -846,8 +974,27 @@ final class GridViewport {
     /// passes when a library's view appears (measured with a probe: a visible area of 100 × 100,
     /// then 24 wide, then the real one), and a scroll made in a provisional size is lost: the place
     /// is aligned again each time the size changes, for a moment.
-    func arrive(at place: GridPlace) {
+    ///
+    /// With `monthsArePending`, the months of the rows aren't all read yet: the place is kept for
+    /// when they are (`takePlaceAwaitingMonths()`), unless the grid is taken elsewhere meanwhile.
+    func arrive(at place: GridPlace, monthsArePending: Bool) {
         arrival = (place, containerSize, .now + Self.settlingTime)
+        placeAwaitingMonths = monthsArePending && !place.isEnd && place != .start ? place : nil
+    }
+
+    /// The place the grid opened at before the months of its rows were read, to go back to once
+    /// they are; nil when it opened with its months, or was taken elsewhere since.
+    private var placeAwaitingMonths: GridPlace?
+
+    func takePlaceAwaitingMonths() -> GridPlace? {
+        defer { placeAwaitingMonths = nil }
+        return placeAwaitingMonths
+    }
+
+    /// The user scrolls, or the grid goes to another row for them (an arrow key, a month picked):
+    /// it is no longer at the place it opened at.
+    func leavePlace() {
+        placeAwaitingMonths = nil
     }
 
     /// The place to scroll to again, when the visible area changed size since it was last aligned.
@@ -878,6 +1025,11 @@ final class GridViewport {
     /// False until the scroll view has reported its size: nothing can be aligned in it before.
     var hasSize: Bool {
         containerSize.height > 0
+    }
+
+    /// The scroll view's container as last reported, for the log.
+    var size: CGSize {
+        containerSize
     }
 
     /// The first thumbnail showing whole, and how far its top is under the top of the visible area:

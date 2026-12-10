@@ -12,7 +12,9 @@ final class ScaleLibrarySource: LibrarySource {
     let displayName = "Scale"
     private(set) var assets: AssetCollection = .empty
     private(set) var timeline: DateTimeline?
-    let capabilities: Set<LibraryCapability> = [.rating, .flag, .keywords, .captureDate, .location, .deletion, .duplication, .editing]
+    /// What the Photos library can do, adding files included: the grid then takes drops, and a view
+    /// that takes them is not the same view as one that doesn't (see `LibraryContentView`).
+    let capabilities: Set<LibraryCapability> = [.favorite, .rating, .flag, .keywords, .captureDate, .location, .deletion, .duplication, .adding, .editing]
     let queryCapabilities: Set<QueryCapability> = [.rating, .flag, .edited, .favorite, .captureDates, .search]
     var query = LibraryQuery.default {
         didSet {
@@ -27,6 +29,12 @@ final class ScaleLibrarySource: LibrarySource {
         }
     }
 
+    /// The query `assets` lists: behind `query` for a moment when the listing is published late.
+    private var listedQuery = LibraryQuery.default
+    var isApplyingQuery: Bool {
+        listedQuery != query
+    }
+
     @ObservationIgnored private var listing: Task<Void, Never>?
     /// The months of the first rows only, the rest pending for a moment, as the Photos library
     /// publishes them for a new listing (`PhotosTimeline.firstRows`).
@@ -37,18 +45,20 @@ final class ScaleLibrarySource: LibrarySource {
     /// dependency on its own version.
     private var version = 0
     @ObservationIgnored let count: Int
+    /// The photos left, by the index they were made with, newest first.
+    @ObservationIgnored private var listed: [Int]
     @ObservationIgnored private let image: CGImage?
     @ObservationIgnored private let dates: [Date]
     @ObservationIgnored private let size: (width: Int, height: Int)
 
-    /// `count` photos, newest first, spread evenly over `months` months before now.
-    init(count: Int, months: Int, imageWidth: Int = 600, imageHeight: Int = 400) {
+    /// `count` photos, newest first, over `months` months before now: spread evenly, or with
+    /// `unevenMonths` in months of very different sizes, as a real library has them.
+    init(count: Int, months: Int, unevenMonths: Bool = false, imageWidth: Int = 600, imageHeight: Int = 400) {
         self.count = count
+        listed = Array(0 ..< count)
         size = (imageWidth, imageHeight)
         image = Self.makeImage(width: imageWidth, height: imageHeight)
-        let step = Double(months) * 30.44 * 86400 / Double(max(count, 1))
-        let now = Date.now.timeIntervalSince1970
-        dates = (0 ..< count).map { Date(timeIntervalSince1970: now - Double($0) * step) }
+        dates = unevenMonths ? Self.unevenDates(count: count, months: months) : Self.evenDates(count: count, months: months)
         publish()
     }
 
@@ -56,11 +66,10 @@ final class ScaleLibrarySource: LibrarySource {
     /// collection over the same rows and the months built again.
     func publish() {
         version += 1
-        let ordered = query.ascending ? Array(dates.reversed()) : dates
-        let count = count
-        let ascending = query.ascending
-        let size = size
-        assets = AssetCollection(count: count) { Self.makeAsset(ascending ? count - 1 - $0 : $0, date: ordered[$0], size: size) }
+        if listedQuery != query {
+            listedQuery = query
+        }
+        let ordered = list()
         completion?.cancel()
         guard readsDatesLate else {
             timeline = DateTimeline(dates: ordered)
@@ -70,12 +79,70 @@ final class ScaleLibrarySource: LibrarySource {
         for date in ordered.prefix(1000) {
             first.append(date)
         }
-        timeline = first.timeline(pendingUpTo: count)
+        timeline = first.timeline(pendingUpTo: ordered.count)
         completion = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(1500))
             guard !Task.isCancelled else { return }
             self?.timeline = DateTimeline(dates: ordered)
         }
+    }
+
+    /// Lists the photos left, in the order of the query; returns their dates in that order.
+    private func list() -> [Date] {
+        let rows = query.ascending ? Array(listed.reversed()) : listed
+        let dates = dates
+        let ordered = rows.map { dates[$0] }
+        let size = size
+        assets = AssetCollection(count: rows.count) { Self.makeAsset(rows[$0], date: ordered[$0], size: size) }
+        return ordered
+    }
+
+    /// What deleting a photo of the Photos library does: the listing loses the row at once, and the
+    /// months in place stay until the dates are read again, a second and a half later.
+    func remove(listedRow row: Int) {
+        listed.remove(at: query.ascending ? listed.count - 1 - row : row)
+        version += 1
+        let ordered = list()
+        completion?.cancel()
+        completion = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(1500))
+            guard !Task.isCancelled else { return }
+            self?.timeline = DateTimeline(dates: ordered)
+        }
+    }
+
+    private static func evenDates(count: Int, months: Int) -> [Date] {
+        let step = Double(months) * 30.44 * 86400 / Double(max(count, 1))
+        let now = Date.now.timeIntervalSince1970
+        return (0 ..< count).map { Date(timeIntervalSince1970: now - Double($0) * step) }
+    }
+
+    /// Months of a handful to more than a thousand photos, the oldest third of them small, always
+    /// the same from one run to the next: the grid estimates where a far row is from the rows it
+    /// has measured, and even months make that estimate exact.
+    private static func unevenDates(count: Int, months: Int) -> [Date] {
+        let month = 30.44 * 86400
+        let now = Date.now.timeIntervalSince1970
+        var state: UInt64 = 0x9E37_79B9_7F4A_7C15
+        let weights = (0 ..< months).map { index in
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            let noise = Double(state >> 40) / Double(1 << 24)
+            return pow(noise, 3) * (Double(index) > 0.6 * Double(months) ? 0.05 : 1) + 0.002
+        }
+        let total = weights.reduce(0, +)
+        var dates: [Date] = []
+        dates.reserveCapacity(count)
+        for (index, weight) in weights.enumerated() {
+            let size = max(Int((weight / total * Double(count)).rounded()), 1)
+            for photo in 0 ..< size where dates.count < count {
+                dates.append(Date(timeIntervalSince1970: now - (Double(index) + Double(photo) / Double(size)) * month))
+            }
+        }
+        // What rounding left out goes to the oldest month.
+        while dates.count < count {
+            dates.append(Date(timeIntervalSince1970: now - Double(months) * month))
+        }
+        return dates
     }
 
     static func id(_ index: Int) -> LibraryAsset.ID {
@@ -99,7 +166,20 @@ final class ScaleLibrarySource: LibrarySource {
 
     /// The row a photo is listed at, the order of the query turned in.
     func index(of id: LibraryAsset.ID) -> Int? {
-        row(of: id).map { query.ascending ? count - 1 - $0 : $0 }
+        guard let made = row(of: id) else { return nil }
+        // Sorted: the photos keep their order when some are removed.
+        var low = 0
+        var high = listed.count
+        while low < high {
+            let middle = (low + high) / 2
+            if listed[middle] < made {
+                low = middle + 1
+            } else {
+                high = middle
+            }
+        }
+        guard low < listed.count, listed[low] == made else { return nil }
+        return query.ascending ? listed.count - 1 - low : low
     }
 
     func load() async {}

@@ -8,12 +8,15 @@ import SwiftUI
 /// (`PhotoFlightOverlay`, shared by both ways), what the editor tells of its canvas, and the way
 /// back into the grid when the editor closes.
 ///
-/// Going back: closing takes a picture of the canvas and starts the flight at once (`begin`),
-/// towards where the photo's cell was when it was opened if it is the same photo (the grid comes
-/// back where it was); the grid, made anew, tells where the cell really is (`cellDidLayout`) and
-/// when its thumbnail is in (`cellDidShow`), and leaves the cell out meanwhile (`hiddenAssetID`).
-/// Only `hiddenAssetID` is observed: cells report here on every layout, and only the photo's own
-/// cell counts.
+/// Going back: closing takes a picture of the canvas, shows it over the canvas and hides the canvas
+/// itself (`begin`, `hidesCanvas`), so that the grid shows from the first frame of the flight: it
+/// is under the editor, where it was. The photo flies to its cell when that cell is on screen,
+/// which is left out of the grid meanwhile (`hiddenAssetID`). When the editor stepped to a photo
+/// the grid doesn't show, the grid goes to it and tells where the cell is once it is laid out
+/// (`cellDidLayout`) and has its thumbnail (`cellDidShow`). The editor itself is taken away in a
+/// later turn of the main thread, while the photo flies (`LibraryContentView.closeEditor`).
+/// Only `hiddenAssetID` and `hidesCanvas` are observed: cells report here on every layout, and
+/// only the photo's own cell counts.
 @MainActor
 @Observable
 final class PhotoLanding {
@@ -36,32 +39,49 @@ final class PhotoLanding {
 
     /// The photo the grid leaves out while it flies to its cell.
     private(set) var hiddenAssetID: LibraryAsset.ID?
+    /// True from the moment the editor is asked to close until it is gone: its canvas shows
+    /// nothing, and the grid under it shows. Read by the one view that hides the canvas, so that
+    /// hiding it costs the main thread a few milliseconds, not the turn that removes the editor.
+    private(set) var hidesCanvas = false
     @ObservationIgnored private var row: Int?
     @ObservationIgnored private var cellHasImage = false
     @ObservationIgnored private var cellFrame: CGRect?
     @ObservationIgnored private var watching: Task<Void, Never>?
 
-    /// Takes a picture of the canvas and starts the photo's way back to its cell, at `row` of the
-    /// listing, towards `estimate` until the cell tells where it is. Nothing when the canvas shows
-    /// nothing, the photo is no longer listed, or there is no window to fly over.
-    func begin(assetID: LibraryAsset.ID, row: Int?, renderer: CanvasRenderer?, displayScale: CGFloat, estimate: CGRect?, in window: NSWindow?) {
+    /// Takes a picture of the canvas, hides the canvas and starts the photo's way back to its
+    /// cell, at `row` of the listing: towards `cell`, where the grid shows it now, or once the cell
+    /// tells where it is. All of it shows at the end of this turn of the main thread, together.
+    /// False, and nothing done, when the canvas shows nothing, the photo is no longer listed, or
+    /// there is no window to fly over.
+    @discardableResult
+    func begin(assetID: LibraryAsset.ID, row: Int?, renderer: CanvasRenderer?, displayScale: CGFloat, cell: CGRect?, in window: NSWindow?) -> Bool {
         end()
         guard let window, let row, let renderer, canvasFrame.width > 0, canvasFrame.height > 0,
-              let drawn = Self.photoRect(of: renderer, inViewOfSize: canvasFrame.size) else { return }
+              let drawn = Self.photoRect(of: renderer, inViewOfSize: canvasFrame.size) else { return false }
         let start = ContinuousClock.now
         let pixels = min(Self.maximumPixels, max(drawn.width, drawn.height) * displayScale)
-        guard let image = renderer.snapshot(maxPixelSize: pixels) else { return }
+        guard let image = renderer.snapshot(maxPixelSize: pixels) else { return false }
         Self.logger.notice("Took the canvas of \(assetID, privacy: .public) at \(image.width)x\(image.height) in \((ContinuousClock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
-        flight.begin(in: window, image: image, from: drawn.offsetBy(dx: canvasFrame.minX, dy: canvasFrame.minY), backdrop: canvasFrame,
+        // No black behind the photo: the canvas goes at once, and what is behind is the grid.
+        flight.begin(in: window, image: image, from: drawn.offsetBy(dx: canvasFrame.minX, dy: canvasFrame.minY), backdrop: nil,
                      ends: PhotoFlightOverlay.Ends(cornerRadius: (0, Self.cellCornerRadius), endImage: nil, backdropFadesIn: false))
-        if let estimate {
-            flight.fly(to: estimate)
-            flight.commitNow()
-        }
         hiddenAssetID = assetID
+        hidesCanvas = true
         self.row = row
+        if let cell {
+            // The cell is there with its thumbnail: nothing to wait for but the flight.
+            cellFrame = cell
+            cellHasImage = true
+            flight.fly(to: cell)
+        }
         let closedAt = ContinuousClock.now
         watching = Task { [weak self] in await self?.land(closedAt: closedAt) }
+        return true
+    }
+
+    /// The editor is gone, or another one opens: its canvas hides nothing any more.
+    func canvasLeft() {
+        hidesCanvas = false
     }
 
     /// Where the canvas draws the photo, in the canvas's points; the whole photo when it is zoomed in,

@@ -3,6 +3,23 @@
 What changed in Qaama for its users, day by day. Newest first. Each feature is described in more
 detail in `docs/FEATURES.md`.
 
+## 2026-12-10
+
+### Library
+- A filter, a search or another sort shows its photos from the start of the list (from its end
+  when the newest photos are at the bottom), instead of leaving the grid wherever it was scrolled.
+
+### Fixes
+- Going back from a photo to the grid is much quicker in a large library: the grid is there at
+  once, where it was, and the photo shrinks back into its thumbnail instead of waiting over a
+  black screen for the grid to show.
+- The grid opens again on the photos it showed when the app was quit: it used to open several
+  hundred photos away in a large Photos library.
+- The app could stop responding, then quit, while looking at photos near the end of a large
+  Photos library as the library was being updated; it no longer does.
+- Changing the order of the photos (newest at the top or at the bottom) right after a window
+  opened could leave the app not responding until it quit; it no longer does.
+
 ## 2026-12-09
 
 ### Editor

@@ -25,7 +25,8 @@ final class PhotoFlightOverlay {
         var cornerRadius: (start: CGFloat, end: CGFloat)
         /// The picture the photo shows once there, faded in during the flight (a softened copy).
         var endImage: CGImage?
-        /// The black of the editor's canvas around the photo: fades in (opening) or out (closing).
+        /// The black of the editor's canvas around the photo fades in with the flight (opening).
+        /// Closing has none: the canvas is hidden as the flight starts, over the grid.
         var backdropFadesIn: Bool
     }
 
@@ -131,9 +132,10 @@ final class PhotoFlightOverlay {
                 photo.contents = endImage
                 photo.add(basic("contents", from: from, to: endImage), forKey: "contents")
             }
-            let backdropEnd: Float = ends.backdropFadesIn ? 1 : 0
-            backdrop.add(basic("opacity", from: backdrop.opacity, to: backdropEnd), forKey: "opacity")
-            backdrop.opacity = backdropEnd
+            if ends.backdropFadesIn {
+                backdrop.add(basic("opacity", from: backdrop.opacity, to: Float(1)), forKey: "opacity")
+                backdrop.opacity = 1
+            }
             scheduleLanding()
         }
         target = rect

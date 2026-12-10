@@ -692,7 +692,8 @@ can feed a website one day. Dates are when the feature landed.
 - Newest photos at the top or at the bottom of every library sorted by date, for every library
   and device at once; at the bottom, as in Photos, a library opens on its latest photos and stays
   there as photos arrive, until scrolled. A library's Sort menu still turns its own order around
-  (2026-12-02).
+  (2026-12-02). A filter, a search or another sort shows its photos from where a library opens,
+  the start of the list or its end, whatever the grid showed before (2026-12-10).
 - Export tab, Credits: a default author and copyright, written into the metadata of every photo
   exported, dragged or shared; the export window can set others. A JPEG or HEIC original that
   leaves without an edit gets them around its untouched image data, not encoded again; other

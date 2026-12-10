@@ -14,9 +14,14 @@ final class LibraryWindow {
     static let photoCount = 74000
     static let monthCount = 237
 
-    let source = ScaleLibrarySource(count: photoCount, months: monthCount)
+    let source: ScaleLibrarySource
     let control = LibraryWindowControl()
     private(set) var window: BenchWindow!
+
+    /// With `unevenMonths`, months of very different sizes (see `ScaleLibrarySource`).
+    init(unevenMonths: Bool = false) {
+        source = ScaleLibrarySource(count: Self.photoCount, months: Self.monthCount, unevenMonths: unevenMonths)
+    }
 
     /// Opens the window and tells how long it took to come up.
     func open(size: NSSize = NSSize(width: 1440, height: 900)) async -> Turns {

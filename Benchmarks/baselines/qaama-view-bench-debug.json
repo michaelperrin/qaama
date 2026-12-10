@@ -3,6 +3,158 @@
   "machine" : "Mac14,9, macOS Version 27.2.1 (Build 26B131)",
   "results" : [
     {
+      "budget" : 0.5,
+      "detail" : "1 when the first photo on screen is of another day once the months are in, not milliseconds; row 61267: “Nov 23 – 25, 2024” then “Nov 23 – 25, 2024”; row 30011: “20 Dec 2019” then “20 Dec 2019”; row 5003: “May 21 – 23, 2015” then “May 21 – 23, 2015”",
+      "name" : "arrival\/kept-place-moved",
+      "samples" : [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "detail" : "74000 photos, months read 1.5 s after the rows; the window opened on a place kept, until idle; time in turns over 8 ms per run",
+      "name" : "arrival\/kept-place.long",
+      "samples" : [
+        553.9805,
+        702.504291,
+        1105.3595
+      ]
+    },
+    {
+      "detail" : "74000 photos, months read 1.5 s after the rows; the window opened on a place kept, until idle; worst main-thread turn per run, 3 runs; median busy 718.8 ms",
+      "name" : "arrival\/kept-place.worst",
+      "samples" : [
+        473.680667,
+        566.0725,
+        969.52625
+      ]
+    },
+    {
+      "budget" : 6000,
+      "detail" : "cells the grid made for the new listing, not milliseconds",
+      "name" : "arrival\/new-query-far-down-cells",
+      "samples" : [
+        103
+      ]
+    },
+    {
+      "budget" : 20,
+      "detail" : "how far the grid is afterwards from where the library opened, in points, not milliseconds; it showed “Oct 29 – Nov 24, 2008”, then “Nov 9 – Dec 10, 2026”",
+      "name" : "arrival\/new-query-far-down-offset",
+      "samples" : [
+        12
+      ]
+    },
+    {
+      "detail" : "74000 photos newest first, the grid 394 rows from the end; a search typed, until idle; time in turns over 8 ms per run",
+      "name" : "arrival\/new-query-far-down.long",
+      "samples" : [
+        231.07833399999998
+      ]
+    },
+    {
+      "detail" : "74000 photos newest first, the grid 394 rows from the end; a search typed, until idle; worst main-thread turn per run, 1 runs; median busy 265.8 ms",
+      "name" : "arrival\/new-query-far-down.worst",
+      "samples" : [
+        77.17175
+      ]
+    },
+    {
+      "budget" : 6000,
+      "detail" : "cells the grid made while the months went and came back, not milliseconds",
+      "name" : "arrival\/relisted-near-the-end-cells",
+      "samples" : [
+        123,
+        150,
+        157
+      ]
+    },
+    {
+      "budget" : 0.5,
+      "detail" : "1 when the first photo on screen is of another day afterwards, not milliseconds; “Oct 18 – 20, 2026” then “Oct 18 – 20, 2026”; “Oct 18 – 20, 2026” then “Oct 18 – 20, 2026”; “Oct 18 – 20, 2026” then “Oct 18 – 20, 2026”",
+      "name" : "arrival\/relisted-near-the-end-moved",
+      "samples" : [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "detail" : "74000 photos, the grid 394 rows from the end; listed again, months 1.5 s late, until idle; time in turns over 8 ms per run",
+      "name" : "arrival\/relisted-near-the-end.long",
+      "samples" : [
+        180.521624,
+        181.002792,
+        200.648125
+      ]
+    },
+    {
+      "detail" : "74000 photos, the grid 394 rows from the end; listed again, months 1.5 s late, until idle; worst main-thread turn per run, 3 runs; median busy 204.5 ms",
+      "name" : "arrival\/relisted-near-the-end.worst",
+      "samples" : [
+        115.388334,
+        117.972583,
+        129.309666
+      ]
+    },
+    {
+      "budget" : 6000,
+      "detail" : "cells the grid made per return, not milliseconds; the grid showed “Oct 18 – 20, 2026 · 74000 photos” before, and after: [\"Oct 18 – 20, 2026 · 73997 photos · 1 selected\"]",
+      "name" : "editor-return\/close-cells",
+      "samples" : [
+        30,
+        30,
+        30,
+        30,
+        30
+      ]
+    },
+    {
+      "detail" : "74000 photos, oldest first, months of 1 to 1,600, row 73606, window 1800x1052; Escape, from the editor to the grid, until idle; time in turns over 8 ms per run",
+      "name" : "editor-return\/close.long",
+      "samples" : [
+        328.278541,
+        330.220542,
+        350.561625,
+        357.484208,
+        375.88975
+      ]
+    },
+    {
+      "detail" : "74000 photos, oldest first, months of 1 to 1,600, row 73606, window 1800x1052; Escape, from the editor to the grid, until idle; worst main-thread turn per run, 5 runs; median busy 355.3 ms",
+      "name" : "editor-return\/close.worst",
+      "samples" : [
+        216.670417,
+        328.278541,
+        330.220542,
+        357.484208,
+        375.88975
+      ]
+    },
+    {
+      "detail" : "74000 photos, oldest first, months of 1 to 1,600, row 73606, window 1800x1052; a change of the Photos library that changed no row, while a photo is open over the grid; time in turns over 8 ms per run",
+      "name" : "editor-return\/notification-while-editing.long",
+      "samples" : [
+        182.857375,
+        184.773041,
+        189.869083,
+        193.533292,
+        214.33575
+      ]
+    },
+    {
+      "detail" : "74000 photos, oldest first, months of 1 to 1,600, row 73606, window 1800x1052; a change of the Photos library that changed no row, while a photo is open over the grid; worst main-thread turn per run, 5 runs; median busy 190.4 ms",
+      "name" : "editor-return\/notification-while-editing.worst",
+      "samples" : [
+        148.11675,
+        153.368125,
+        184.773041,
+        193.533292,
+        214.33575
+      ]
+    },
+    {
       "budget" : 16,
       "detail" : "6000x4000 generated photo, Exposure moved 60 times as a drag does; AdjustmentsInspector 280x900; every main-thread turn over 1 ms during a 60-frame drag at 60 Hz, then until idle; busy 1031 of 1134 ms",
       "name" : "editor\/inspector-drag-60hz",

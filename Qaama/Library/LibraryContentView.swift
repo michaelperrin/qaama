@@ -1,6 +1,7 @@
 import EditModel
 import EditorKit
 import LibraryKit
+import OSLog
 import SwiftUI
 
 /// Detail column of a library: the thumbnail grid or, for libraries that know where their photos
@@ -8,6 +9,8 @@ import SwiftUI
 /// window's inspector on their right (the system's, `inspector(isPresented:)`): the selected
 /// photos' Info panel next to the grid and the map, the editor's tabs next to the canvas.
 struct LibraryContentView: View {
+    private static let logger = Logger(subsystem: "fr.michaelperrin.qaama", category: "LibraryContentView")
+
     let source: any LibrarySource
     /// The albums the photos can be filed in; nil for libraries without albums (folders).
     var albums: AlbumFiling?
@@ -21,6 +24,8 @@ struct LibraryContentView: View {
     var notice: String?
     /// The stay in the editor, from opening a photo to closing; it moves from photo to photo by itself.
     @State private var editorSession: EditorSession?
+    /// What the editor's canvas, column and toolbar share: one for each stay, made with its session.
+    @State private var editorPanel: EditorPanelState?
     /// Where the photo open in the editor was opened from in the grid; nil when it wasn't on screen.
     @State private var photoOpening: PhotoOpening?
     /// What the grid's cells show and where, for a photo opened to grow from its cell.
@@ -153,41 +158,17 @@ struct LibraryContentView: View {
         }
     }
 
-    @ViewBuilder
-    private var content: some View {
-        if let editorSession {
-            // The selection plays no part while a photo is open: none is read here.
-            EditorView(session: editorSession, filing: filingAction([]), location: locationAction([]), removeFromAlbum: albumsCommand([])?.action.remove.map { remove in { remove([]) } },
-                       opening: photoOpening, landing: photoLanding)
-                .navigationTitle(title ?? source.displayName)
-                .navigationSubtitle("Editing")
-                .toolbar {
-                    // Icon-only toolbar buttons get the system's round Liquid Glass bezel.
-                    ToolbarItem(placement: .navigation) {
-                        Button("Back", systemImage: "chevron.left") { closeEditor(editorSession) }
-                            .help("Back to the photos")
-                    }
-                }
-                // Escape puts the neutral gray picker down when it is in hand, and leaves the
-                // editor otherwise, as its Close button did. On a button of its own: the toolbar's
-                // must go back to the photos whatever the canvas is doing.
-                .background {
-                    Button("") {
-                        if editorSession.model.isPickingNeutralGray {
-                            editorSession.model.endPickingNeutralGray()
-                        } else {
-                            closeEditor(editorSession)
-                        }
-                    }
-                    .keyboardShortcut(.cancelAction)
-                    .hidden()
-                }
-        } else {
-            browser
-        }
-    }
-
-    /// The grid or the map, with the Info panel and the toolbar they share.
+    /// The grid or the map, with the Info panel and the toolbar they share, and over them the
+    /// editor's canvas while a photo is open.
+    ///
+    /// The grid stays in place under the editor, with its cells and where it is scrolled: closing
+    /// the editor takes the canvas away and the grid is there. A grid made anew for each return
+    /// held the main thread 1.3 to 1.8 s with 74,000 photos of the Photos library (400 to 600 cells
+    /// made for the thirty on screen, their rows read from PhotoKit), while the photo flying back
+    /// waited over nothing (see docs/PLAN.md). The window therefore has one inspector and one
+    /// toolbar, whose content is the grid's or the editor's: two of each would be two columns.
+    /// What the covered grid must not do meanwhile is its own business (`AssetGridView.isCovered`,
+    /// `SettledWidth.isHeld`).
     ///
     /// Nothing here reads the selection or what changes with the listing (the photos, their months,
     /// the indexing): the views that show them read them for themselves (the notices, the subtitle,
@@ -196,8 +177,9 @@ struct LibraryContentView: View {
     /// a click on a photo then update those views and the grid, not this body and its toolbar
     /// (measured by the view benchmark with 74,000 photos, in Release: such a notification went
     /// from 62 to 27 ms, 20 of which are the benchmark's own; Escape on one photo from 39 to 22 ms).
-    private var browser: some View {
+    private var content: some View {
         let showsMap = showsMap
+        let isEditing = editorSession != nil
         return Group {
             Group {
                 if showsMap {
@@ -206,12 +188,14 @@ struct LibraryContentView: View {
                             MapIndexingNotice(source: source)
                         }
                 } else {
-                    // The grid waits for a side column to have slid in or out before taking its new width.
-                    SettledWidth(trailingColumnWidth: EditorInspector.width) {
+                    // The grid waits for a side column to have slid in or out before taking its new
+                    // width, and for the editor over it to have gone before taking any new size.
+                    SettledWidth(trailingColumnWidth: EditorInspector.width, isHeld: isEditing) {
                         AssetGridView(source: source, selection: $selection, onOpen: openEditor,
                                       onAdjustDate: adjustDate, onLocation: runLocation, albums: albumsAction, onDuplicate: duplicate,
                                       onNewFolder: askNewFolder, onDropFiles: dropFilesAction, onDelete: askToDelete, onRestore: restore,
-                                      navigator: navigator, place: gridPlace, openings: gridOpenings, landing: photoLanding)
+                                      navigator: navigator, place: gridPlace, openings: gridOpenings, landing: photoLanding,
+                                      isCovered: isEditing)
                             .safeAreaInset(edge: .top, spacing: 0) {
                                 GridNotice(source: source, notice: notice, deleteAll: deleteAllAction)
                             }
@@ -221,81 +205,133 @@ struct LibraryContentView: View {
             // Without it the row settles at the grid's ideal width, one column of thumbnails.
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .overlay {
+            if let editorSession, let editorPanel {
+                // The selection plays no part while a photo is open: none is read here.
+                EditorPane(session: editorSession, panel: editorPanel, filing: filingAction([]), location: locationAction([]),
+                           removeFromAlbum: albumsCommand([])?.action.remove.map { remove in { remove([]) } },
+                           opening: photoOpening, landing: photoLanding)
+                    .modifier(LeavingCanvas(landing: photoLanding))
+                    // Escape puts the neutral gray picker down when it is in hand, and leaves the
+                    // editor otherwise, as its Close button did. On a button of its own: the toolbar's
+                    // must go back to the photos whatever the canvas is doing.
+                    .background {
+                        Button("") {
+                            if editorSession.model.isPickingNeutralGray {
+                                editorSession.model.endPickingNeutralGray()
+                            } else {
+                                closeEditor(editorSession)
+                            }
+                        }
+                        .keyboardShortcut(.cancelAction)
+                        .hidden()
+                    }
+            }
+        }
         // The system's inspector: the same floating panel as the sidebar, which the map runs beneath.
+        // One column for the grid and the editor: it stays put when a photo is opened or closed.
         // The Info form is light: unlike the editor's, nothing depends on it staying alive.
         .inspector(isPresented: $isInspectorVisible) {
-            SelectionInspector(source: source, selection: $selection, onAdjustDate: adjustDate, model: infoModel)
-                .inspectorColumnWidth(EditorInspector.width)
+            if let editorSession, let editorPanel {
+                EditorInspectorPane(session: editorSession, panel: editorPanel)
+            } else {
+                SelectionInspector(source: source, selection: $selection, onAdjustDate: adjustDate, model: infoModel)
+                    .inspectorColumnWidth(EditorInspector.width)
+            }
         }
         .navigationTitle(title ?? source.displayName)
         // The grid's subtitle starts with the dates on screen, which change as it scrolls: set from
         // a view of its own, so scrolling doesn't run this body again.
         .background {
-            if showsMap {
+            if isEditing {
+                Color.clear.navigationSubtitle("Editing")
+            } else if showsMap {
                 MapSubtitle(map: map, source: source, selection: $selection, showsOnlyMap: showsOnlyMap)
             } else {
                 GridSubtitle(navigator: navigator, source: source, selection: $selection)
             }
         }
         .toolbar {
-            // Back leaves a group of the map for the map first, then goes to the library shown before.
-            if visits != nil || isShowingMapGroup {
+            if let editorSession, let editorPanel {
+                // Icon-only toolbar buttons get the system's round Liquid Glass bezel.
                 ToolbarItem(placement: .navigation) {
-                    HistoryButtons(back: backAction, forward: forwardAction)
+                    Button("Back", systemImage: "chevron.left") { closeEditor(editorSession) }
+                        .help("Back to the photos")
                 }
-            }
-            // Go to Month follows, in a capsule of its own, as View › Go to Month… follows Back and
-            // Forward: dimmed next to the map, so the toolbar doesn't move from the grid to the map.
-            // In a group of one: a lone item went to the leading edge of the toolbar, or into the
-            // capsule of the slider after it (seen with a probe, macOS 27.2).
-            ToolbarItem(placement: .navigation) {
-                ControlGroup {
-                    MonthButton(navigator: navigator, source: source, isShowingMap: showsMap)
-                }
-            }
-            if source.hasPlaces, !showsOnlyMap {
-                ToolbarItem {
-                    LibraryDisplayPicker(display: Binding(get: { showsMap ? .map : .grid }, set: show))
-                }
-            }
-            if showsMap {
-                ToolbarItem {
-                    SatelliteToggle()
-                }
+                EditorToolbar(session: editorSession, panel: editorPanel, isInspectorVisible: $isInspectorVisible)
             } else {
-                ToolbarItem {
-                    ThumbnailSizeSlider()
-                }
-                // In a capsule of its own (its drawn symbol gives it one): sharing the slider's, the
-                // button let most clicks go nowhere in a narrow window, as one item with the slider
-                // took none (macOS 27.2).
-                ToolbarItem {
-                    ThumbnailFitToggle()
-                }
-            }
-            LibraryQueryToolbar(source: source, panels: filterPanels ?? ownFilterPanels, presets: presetSaving, showsSort: !showsMap)
-            if source.capabilities.contains(.editing) {
-                // Share, Favorite and Rotate Left share a capsule, as in Photos and in the editor.
-                ToolbarSpacer(.fixed, placement: .primaryAction)
-                ToolbarItem(placement: .primaryAction) {
-                    SelectionShareLink(source: source, selection: $selection)
-                }
-                if source.capabilities.contains(.favorite) {
-                    ToolbarItem(placement: .primaryAction) {
-                        SelectionFavoriteButton(source: source, selection: $selection) { decide(.favorite($0)) }
-                    }
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    SelectionRotateButton(selection: $selection) { geometryChangeAction(selection)?.run(.rotateLeft) }
-                }
-            }
-            ToolbarSpacer(.fixed, placement: .primaryAction)
-            ToolbarItem(placement: .primaryAction) {
-                InspectorVisibilityToggle(isVisible: $isInspectorVisible)
+                libraryToolbar(showsMap: showsMap)
             }
         }
-        .searchable(text: searchText, placement: .toolbar, prompt: "Search names and keywords")
-        .searchSuggestions {}
+        // The search field is the grid's and the map's: on a view of its own, which goes while a
+        // photo is open, where a modifier on the content would stay with the grid under the editor.
+        .background {
+            if !isEditing {
+                Color.clear
+                    .searchable(text: searchText, placement: .toolbar, prompt: "Search names and keywords")
+                    .searchSuggestions {}
+            }
+        }
+    }
+
+    /// The toolbar next to the grid and the map.
+    @ToolbarContentBuilder
+    private func libraryToolbar(showsMap: Bool) -> some ToolbarContent {
+        // Back leaves a group of the map for the map first, then goes to the library shown before.
+        if visits != nil || isShowingMapGroup {
+            ToolbarItem(placement: .navigation) {
+                HistoryButtons(back: backAction, forward: forwardAction)
+            }
+        }
+        // Go to Month follows, in a capsule of its own, as View › Go to Month… follows Back and
+        // Forward: dimmed next to the map, so the toolbar doesn't move from the grid to the map.
+        // In a group of one: a lone item went to the leading edge of the toolbar, or into the
+        // capsule of the slider after it (seen with a probe, macOS 27.2).
+        ToolbarItem(placement: .navigation) {
+            ControlGroup {
+                MonthButton(navigator: navigator, source: source, isShowingMap: showsMap)
+            }
+        }
+        if source.hasPlaces, !showsOnlyMap {
+            ToolbarItem {
+                LibraryDisplayPicker(display: Binding(get: { showsMap ? .map : .grid }, set: show))
+            }
+        }
+        if showsMap {
+            ToolbarItem {
+                SatelliteToggle()
+            }
+        } else {
+            ToolbarItem {
+                ThumbnailSizeSlider()
+            }
+            // In a capsule of its own (its drawn symbol gives it one): sharing the slider's, the
+            // button let most clicks go nowhere in a narrow window, as one item with the slider
+            // took none (macOS 27.2).
+            ToolbarItem {
+                ThumbnailFitToggle()
+            }
+        }
+        LibraryQueryToolbar(source: source, panels: filterPanels ?? ownFilterPanels, presets: presetSaving, showsSort: !showsMap)
+        if source.capabilities.contains(.editing) {
+            // Share, Favorite and Rotate Left share a capsule, as in Photos and in the editor.
+            ToolbarSpacer(.fixed, placement: .primaryAction)
+            ToolbarItem(placement: .primaryAction) {
+                SelectionShareLink(source: source, selection: $selection)
+            }
+            if source.capabilities.contains(.favorite) {
+                ToolbarItem(placement: .primaryAction) {
+                    SelectionFavoriteButton(source: source, selection: $selection) { decide(.favorite($0)) }
+                }
+            }
+            ToolbarItem(placement: .primaryAction) {
+                SelectionRotateButton(selection: $selection) { geometryChangeAction(selection)?.run(.rotateLeft) }
+            }
+        }
+        ToolbarSpacer(.fixed, placement: .primaryAction)
+        ToolbarItem(placement: .primaryAction) {
+            InspectorVisibilityToggle(isVisible: $isInspectorVisible)
+        }
     }
 
     /// The map's photos and where it was left; loaded when the map first shows.
@@ -537,7 +573,7 @@ struct LibraryContentView: View {
     /// The selection, where the grid is scrolled and the photo open in the editor, as they are now.
     private var currentPlace: LibraryPlace {
         if let editorSession {
-            return LibraryPlace(selection: selection, grid: gridPlace.left, editedAssetID: editorSession.model.assetID)
+            return LibraryPlace(selection: selection, grid: gridPlace.read(), editedAssetID: editorSession.model.assetID)
         }
         return LibraryPlace(selection: selection, grid: showsMap ? nil : gridPlace.read())
     }
@@ -555,9 +591,6 @@ struct LibraryContentView: View {
     /// Where the grid is, for the next time this library shows; nil when it shows none (the map,
     /// a group opened from it).
     private var gridPlaceToKeep: GridPlace? {
-        if editorSession != nil {
-            return gridPlace.left
-        }
         if showsMap || isShowingMapGroup {
             return nil
         }
@@ -583,12 +616,11 @@ struct LibraryContentView: View {
             return
         }
         selection = place.selection
+        // The grid goes where it was, under the editor too: it is there when the editor closes.
+        gridPlace.pending = place.grid
         if let id = place.editedAssetID, source.asset(id: id) != nil {
-            gridPlace.open(id, leavingGridAt: place.grid)
             photoOpening = nil
-            editorSession = EditorSession(assetID: id, source: source)
-        } else {
-            gridPlace.pending = place.grid
+            show(EditorSession(assetID: id, source: source))
         }
     }
 
@@ -614,8 +646,8 @@ struct LibraryContentView: View {
     /// Nothing opens where photos can't be edited: a deleted photo is restored first.
     private func openEditor(_ id: LibraryAsset.ID) {
         guard source.capabilities.contains(.editing) else { return }
-        gridPlace.open(id, leavingGridAt: gridPlace.read())
         photoLanding.end()
+        photoLanding.canvasLeft()
         photoOpening = gridOpenings.opening(for: id)
         if let photoOpening {
             fly(photoOpening)
@@ -626,8 +658,14 @@ struct LibraryContentView: View {
         if infoModel.asset?.id == id, let histogram = infoModel.histogram {
             session.model.seedHistogram(histogram)
         }
-        // After the flight is committed: swapping the grid for the editor holds the main thread
+        // After the flight is committed: putting the editor over the grid holds the main thread
         // for a while (see `PhotoFlightOverlay`).
+        show(session)
+    }
+
+    /// Puts the editor over the grid, for a new stay.
+    private func show(_ session: EditorSession) {
+        editorPanel = EditorPanelState()
         editorSession = session
     }
 
@@ -802,7 +840,6 @@ struct LibraryContentView: View {
                 session.show(next)
             } else {
                 selection = []
-                gridPlace.close(on: id, row: nil)
                 editorSession = nil
                 photoOpening = nil
             }
@@ -815,23 +852,68 @@ struct LibraryContentView: View {
     }
 
     /// Returns to the grid, from the toolbar's Back button (or Escape) and View › Back.
+    ///
+    /// In two turns of the main thread. The first one is short: a picture of the canvas flies off
+    /// towards the photo's cell and the canvas itself is hidden, so the grid, which is under it,
+    /// shows from the first frame. The second one takes the editor away (its toolbar, its column:
+    /// 0.3 to 0.5 s with 74,000 photos), while the render server moves the photo. In one turn, the
+    /// grid only showed once the photo had landed (Michaël, 2026-12-10).
     private func closeEditor(_ session: EditorSession) {
-        // Back in the grid, the photo last edited is the one selected, and the grid is where it was.
+        // Asked again while it leaves (Escape twice).
+        guard !photoLanding.hidesCanvas else { return }
+        let clock = ContinuousClock()
+        let start = clock.now
         let id = session.model.assetID
         let row = source.index(of: id)
-        // Before the editor goes, while its canvas still shows the photo.
-        // Towards where the cell was when the photo was opened: the grid comes back where it was.
-        let estimate = photoOpening?.assetID == id ? photoOpening?.frame : nil
-        photoLanding.begin(assetID: id, row: row, renderer: session.model.renderer, displayScale: displayScale,
-                           estimate: estimate, in: NSApp.keyWindow)
-        selection = [id]
-        gridPlace.close(on: id, row: row)
-        editorSession = nil
-        photoOpening = nil
+        // The grid is under the editor, where it was: the photo flies to its cell if it shows there.
+        let cell = gridOpenings.opening(for: id)?.frame
+        let flies = photoLanding.begin(assetID: id, row: row, renderer: session.model.renderer, displayScale: displayScale,
+                                       cell: cell, in: NSApp.keyWindow)
+        // The editor stepped to a photo the grid doesn't show: the grid goes to it.
+        if cell == nil, let row {
+            gridPlace.pending = GridPlace(assetID: id, row: row, top: nil)
+        }
+        let leave = {
+            guard editorSession === session else { return }
+            // Back in the grid, the photo last edited is the one selected.
+            selection = [id]
+            editorSession = nil
+            photoOpening = nil
+            photoLanding.canvasLeft()
+            GridBuildMeter.shared.follow()
+            let left = clock.now
+            MainThreadTurn.afterThisTurn {
+                let format = Duration.UnitsFormatStyle.units(allowed: [.milliseconds])
+                Self.logger.notice("""
+                Back in the grid \((clock.now - start).formatted(format), privacy: .public) after closing \(id, privacy: .public) \
+                (row \(row ?? -1, privacy: .public), its cell \(cell == nil ? "off screen" : "on screen", privacy: .public), \
+                the grid shown after \((left - start).formatted(format), privacy: .public)): \
+                \(GridBuildMeter.shared.followed.description, privacy: .public)
+                """)
+            }
+        }
+        guard flies else { return leave() }
+        // Once this turn has shown the grid and the photo taking off, in a turn of its own.
+        MainThreadTurn.afterThisTurn {
+            Task { leave() }
+        }
     }
 
     private var searchText: Binding<String> {
         Binding(get: { source.query.searchText }, set: { source.query.searchText = $0 })
+    }
+}
+
+/// Hides the editor's canvas from the moment the editor is asked to close: the grid under it shows
+/// while the photo flies back, before the editor itself is gone. The only view that reads
+/// `PhotoLanding.hidesCanvas`, so hiding the canvas updates nothing else.
+private struct LeavingCanvas: ViewModifier {
+    let landing: PhotoLanding
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(landing.hidesCanvas ? 0 : 1)
+            .allowsHitTesting(!landing.hidesCanvas)
     }
 }
 

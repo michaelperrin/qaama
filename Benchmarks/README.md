@@ -13,7 +13,10 @@ optimizations are decided on numbers and regressions show. Never linked into the
   clicks through). The editor inspector per slider
   tick, the library window with 74,000 photos (first display, sidebar, selection, ⌘A, updates,
   the order turned to the newest last and back while the Photos library would relist it, the window
-  zoomed to the screen and back).
+  zoomed to the screen and back, the editor closed near the end of a library listed oldest first,
+  with months of very different sizes: the turn that brings the grid back, and how many cells it
+  makes for it; the window opened on a place kept while the months are still being read, and the
+  library listed again under a grid near its end: the grid must stay on its photos).
 
 ```sh
 cd Benchmarks/Core && swift run -c release qaama-bench --root ../..

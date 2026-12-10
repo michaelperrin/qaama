@@ -58,6 +58,23 @@ final class GridWidthSettler {
     @ObservationIgnored private var windowResize: WindowResize?
     /// The width of the column on the trailing side when it is shown (the inspector); 0 without one.
     @ObservationIgnored var trailingColumnWidth: CGFloat = 0
+    /// True while something covers the grid (the editor): once it has a width it keeps it whatever
+    /// its place becomes, and its height too while the window is resized, and takes the size
+    /// offered when it shows again. A grid nobody sees must not make its rows again at every step
+    /// of a window being resized, nor when the editor's column comes and goes. Covering and
+    /// uncovering change nothing by themselves: the grid is not laid out for them.
+    @ObservationIgnored var isHeld = false {
+        didSet {
+            if oldValue, !isHeld {
+                settle()
+            }
+        }
+    }
+
+    /// True when the grid stays as it is whatever it is offered.
+    private var holdsSize: Bool {
+        isHeld && pinned != nil
+    }
 
     /// How long the width must have stayed the same to be taken as the one to lay the grid out at.
     private static let quietTime: Duration = .milliseconds(100)
@@ -66,7 +83,7 @@ final class GridWidthSettler {
     func placeChanged(from old: CGRect, to new: CGRect) {
         offered = new.size
         // Neither followed nor waited out: the end of the window's resize says when to settle.
-        guard windowResize == nil, new.width != pinned else { return }
+        guard windowResize == nil, new.width != pinned, !holdsSize else { return }
         if let pinned {
             let leadingEdgeMoved = new.minX != old.minX
             if leadingEdgeMoved, !keepsTrailingEdge {
@@ -100,6 +117,11 @@ final class GridWidthSettler {
     func windowWillResize(byHand: Bool) {
         quietUntil = nil
         keepsTrailingEdge = false
+        guard !holdsSize else {
+            windowResize = byHand ? .byHand : .animated(began: .now)
+            pinnedHeight = offered.height
+            return
+        }
         guard !byHand else {
             windowResize = .byHand
             pinned = nil
@@ -140,9 +162,10 @@ final class GridWidthSettler {
     private func settle() {
         waiting = nil
         quietUntil = nil
-        guard windowResize == nil, offered.width > 0 else { return }
+        guard windowResize == nil, offered.width > 0, !holdsSize else { return }
         keepsTrailingEdge = false
         if pinned != offered.width {
+            Self.logger.notice("Grid width settled at \(Int(self.offered.width), privacy: .public), from \(self.pinned.map { "\(Int($0))" } ?? "free", privacy: .public)")
             pinned = offered.width
         }
         if pinnedHeight != nil {
@@ -159,6 +182,8 @@ final class GridWidthSettler {
 struct SettledWidth<Content: View>: View {
     /// The width of the inspector next to the content, which it leaves to the content when hidden.
     var trailingColumnWidth: CGFloat = 0
+    /// True while the content is covered: it keeps its size until it shows again (`GridWidthSettler.isHeld`).
+    var isHeld = false
     @ViewBuilder let content: Content
     @State private var settler = GridWidthSettler()
 
@@ -174,6 +199,7 @@ struct SettledWidth<Content: View>: View {
             // Known after the layout: the first frame of a hold may still keep the other edge.
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { old, new in settler.placeChanged(from: old, to: new) }
             .onChange(of: trailingColumnWidth, initial: true) { settler.trailingColumnWidth = trailingColumnWidth }
+            .onChange(of: isHeld, initial: true) { settler.isHeld = isHeld }
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.willStartLiveResizeNotification)) { _ in
                 settler.windowWillResize(byHand: GridWidthSettler.liveResizeIsByHand)
             }
