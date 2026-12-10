@@ -1,10 +1,20 @@
 import AppKit
 import SwiftUI
 
-/// A window for the app's views that never shows nor takes the focus: off screen, behind the other
-/// windows, in an app without a Dock icon that never activates. The maintainer works meanwhile.
+/// A window for the app's views that never shows nor takes the focus: off screen, in an app without
+/// a Dock icon that never activates. The maintainer works meanwhile.
+///
+/// Off screen takes more than an origin: a window ordered in is brought back onto a screen, opaque
+/// and in front of the other apps' windows, whatever `orderBack` says (seen on macOS 27.2,
+/// 2026-12-10, with a watcher of the window server's list). AppKit does it to any window
+/// (`constrainFrameRect`, which `UnconstrainedWindow` refuses), and the window of the library's
+/// views is moved even so, which `init` places again. The window is also nearly transparent and
+/// lets clicks through wherever it is, should a later system move it again; `init` then says so
+/// on the standard error.
 final class BenchWindow {
     static let offScreen = NSPoint(x: -20000, y: -20000)
+    /// Shows nothing, and the system's animations still run in a window that is on a screen.
+    static let invisibleAlpha: CGFloat = 0.01
 
     let window: NSWindow
 
@@ -16,20 +26,30 @@ final class BenchWindow {
         if toolbar {
             style.insert(.fullSizeContentView)
         }
-        window = NSWindow(contentRect: NSRect(origin: Self.offScreen, size: size), styleMask: style, backing: .buffered, defer: false)
+        window = UnconstrainedWindow(contentRect: NSRect(origin: Self.offScreen, size: size), styleMask: style, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
+        window.alphaValue = Self.invisibleAlpha
+        window.ignoresMouseEvents = true
+        // No window scaling up or fading out on the maintainer's screen, should it get there.
+        window.animationBehavior = .none
         window.contentViewController = controller
         window.setContentSize(size)
         window.setFrameOrigin(Self.offScreen)
         window.orderBack(nil)
+        // Ordered in, the window of the library's views is still centered on the main screen and
+        // made narrower than asked (1358 points for 1440 as for 1800, on a screen of 1800: the
+        // scenarios were not measuring the window they describe). Asked again, both hold.
+        window.setContentSize(size)
+        window.setFrameOrigin(Self.offScreen)
+        if NSScreen.screens.contains(where: { $0.frame.intersects(window.frame) }) {
+            FileHandle.standardError.write(Data("BenchWindow: the system moved the window onto a screen, at \(window.frame.origin)\n".utf8))
+        }
     }
 
     /// For what only runs on screen (the system's animations: a sidebar or an inspector that
     /// collapses): on the main screen, nearly transparent and letting clicks through. Still never
     /// activated, so it takes no focus.
     func putOnScreenInvisibly() {
-        window.alphaValue = 0.01
-        window.ignoresMouseEvents = true
         if let screen = NSScreen.main {
             window.setFrameOrigin(NSPoint(x: screen.visibleFrame.minX, y: screen.visibleFrame.minY))
         }
@@ -39,7 +59,6 @@ final class BenchWindow {
     func putOffScreen() {
         window.setFrameOrigin(Self.offScreen)
         window.orderBack(nil)
-        window.alphaValue = 1
     }
 
     func close() {
@@ -78,5 +97,12 @@ final class BenchWindow {
                                            charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode)
         else { return false }
         return window.performKeyEquivalent(with: event)
+    }
+}
+
+/// A window the system leaves where it is put and as large as asked, off every screen included.
+class UnconstrainedWindow: NSWindow {
+    override func constrainFrameRect(_ frameRect: NSRect, to _: NSScreen?) -> NSRect {
+        frameRect
     }
 }

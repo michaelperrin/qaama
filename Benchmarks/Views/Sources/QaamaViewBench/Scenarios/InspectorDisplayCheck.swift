@@ -215,21 +215,17 @@ private struct ShownInspector: View {
 /// and never activated, as `BenchWindow.putOnScreenInvisibly()` does: off screen, a switch that is
 /// turned off keeps drawing its knob on the right (its animation never runs), in the old
 /// inspector as in the new one.
-private final class TallWindow: NSWindow {
+private final class TallWindow: UnconstrainedWindow {
     init(size: NSSize, @ViewBuilder content: () -> some View) {
         let origin = NSScreen.main.map { NSPoint(x: $0.visibleFrame.minX, y: $0.visibleFrame.maxY - size.height) } ?? BenchWindow.offScreen
         super.init(contentRect: NSRect(origin: origin, size: size), styleMask: [.titled], backing: .buffered, defer: false)
         isReleasedWhenClosed = false
-        alphaValue = 0.01
+        alphaValue = BenchWindow.invisibleAlpha
         ignoresMouseEvents = true
         contentViewController = NSHostingController(rootView: content().frame(maxWidth: .infinity, maxHeight: .infinity))
         setContentSize(size)
         setFrameOrigin(origin)
         orderFrontRegardless()
-    }
-
-    override func constrainFrameRect(_ frameRect: NSRect, to _: NSScreen?) -> NSRect {
-        frameRect
     }
 
     override func close() {

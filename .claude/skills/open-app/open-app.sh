@@ -2,7 +2,13 @@
 # Builds the app of the current worktree and opens it, after quitting the instance of that same
 # worktree if one runs: building under a running instance makes its Photos writes fail (46104).
 # Instances built from other worktrees are left alone, and named at the end.
+#
+# --background opens it behind the other apps, without the focus: for a check the agent makes by
+# itself while the maintainer works on something else.
 set -uo pipefail
+
+background=0
+[[ ${1:-} == --background ]] && background=1
 
 root=$(git rev-parse --show-toplevel) || { echo "Not inside the Qaama repository." >&2; exit 1; }
 app="$root/build/DerivedData/Build/Products/Debug/Qaama.app"
@@ -42,8 +48,13 @@ if [[ ${pipestatus[1]} -ne 0 ]]; then
     exit 1
 fi
 
-open -n "$app"
-echo "Opened $app"
+if (( background )); then
+    open -g -n "$app"
+    echo "Opened $app in the background"
+else
+    open -n "$app"
+    echo "Opened $app"
+fi
 
 others=$(pgrep -fl "/Qaama.app/Contents/MacOS/Qaama" | grep -v -F "$executable")
 if [[ -n $others ]]; then

@@ -281,3 +281,8 @@ open -n build/DerivedData/Build/Products/Debug/Qaama.app
 - Ad hoc signing with a free developer account; the app is sandboxed with the Photos and
   user-selected-files entitlements. Folder access persists through security-scoped bookmarks.
 - Large downloads (Core ML models) stay out of the repository; document where to get them.
+- A window opened by a test, a probe or the benchmark never shows nor takes the focus: the
+  maintainer works meanwhile. An origin off screen and `orderBack` are not enough, the system
+  brings the window back onto the screen, opaque (see `BenchWindow`, to make it as it does, and
+  check where the window is once ordered in). Open the app yourself only when nothing else
+  answers, with `open-app.sh --background`, and say so.

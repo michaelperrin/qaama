@@ -8,7 +8,9 @@ optimizations are decided on numbers and regressions show. Never linked into the
   (24 MP and proxy, memory growth included), the editor's main-actor work, retouch fills, folder
   scans and catalog writes at 1,000 and 5,000 photos, the date timeline of 74,000, export.
 - `Views` (`qaama-view-bench`): the app's real SwiftUI views, compiled through a symbolic link to
-  `Qaama/`, in windows kept off screen that never take the focus. The editor inspector per slider
+  `Qaama/`, in windows kept off screen that never take the focus (`BenchWindow`; the few
+  scenarios that need the system's animations put theirs on the screen, at 1% opacity and letting
+  clicks through). The editor inspector per slider
   tick, the library window with 74,000 photos (first display, sidebar, selection, ⌘A, updates,
   the order turned to the newest last and back while the Photos library would relist it, the window
   zoomed to the screen and back).

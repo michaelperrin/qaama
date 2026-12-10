@@ -3862,6 +3862,31 @@ Interface
           position, en 24 Mpx comme sur le proxy, sans mémoire qui grimpe ; la sélection de 50
           photos lue plusieurs fois, `OutgoingPhoto` en double, la fermeture d'un menu, le
           défilement de la grille, `itemsNeedingMetadata`, l'export.
+      - Fenêtres du banc au premier plan (10/12/2026), Michaël : « C'est possible d'éviter le
+        steal focus de fenêtre pendant tes tests de développement ? Quand tu travailles, je me
+        retrouve très souvent avec des fenêtres en premier plan et je ne peux plus voir ce que je
+        fais. Si c'est indispensable, c'est pas grave, tu peux continuer ;) » (déjà demandé le
+        11/11 pour les sondes). Mesuré avec un observateur de la liste du serveur de fenêtres
+        (`CGWindowListCopyWindowInfo`, toutes les 40 ms) : sur macOS 27.2, la fenêtre « hors
+        écran » du banc ne l'était plus. À son affichage (`orderBack`), le système la ramenait sur
+        l'écran principal, opaque, parmi ou devant les fenêtres des autres applis (rang 0 sur 3
+        dans un essai isolé), sans prendre le clavier ; celle de la bibliothèque était en plus
+        réduite à 1358 points de large pour 1440 comme pour 1800 demandés. 80 états visibles
+        relevés sur quatre scénarios. Les scénarios ne mesuraient donc pas la fenêtre qu'ils
+        décrivent (`editor-return` : 18 cellules par retour à 1358 de large, 30 à 1800).
+        Corrigé dans `BenchWindow` : la fenêtre refuse la contrainte du système
+        (`UnconstrainedWindow`), reprend sa place et sa taille après son affichage, et reste
+        quasi transparente et traversée par les clics où qu'elle soit ; un message sur la sortie
+        d'erreur si un système futur la déplace encore. Vérifié avec le même observateur sur
+        `grid`, `window-zoom`, `editor-display`, `editor-open` et `editor-return` : aucun état
+        visible, et l'appli au premier plan ne change jamais. Restent posés à l'écran, à 1 %
+        d'opacité, les trois cas qui exigent les animations du système (repli de la barre
+        latérale, zoom de la fenêtre, contrôle d'affichage de l'inspecteur). Les références
+        enregistrées pendant que la fenêtre était réduite sont à refaire (lesquelles : inconnu).
+        `open-app.sh --background` ouvre l'appli sans la mettre au premier plan, pour une
+        vérification de l'agent (non essayé : l'appli de Michaël tournait). Noté au passage, non
+        élucidé : les mesures de sélection de `grid-only` valent 9 à 14 ms ou 25 à 28 ms d'une
+        passe à l'autre, sans lien avec la place de la fenêtre.
       - Gains rapides (1/12/2026), Michaël : « Et pourquoi pas appliquer quelques uns des
         autres gains que tu proposes, même s'ils ne sont pas majeurs, si ce sont des quick wins
         tu peux. » Boucles par couleur et par pixel optimisées en Debug aussi : le cube du
