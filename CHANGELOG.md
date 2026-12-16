@@ -27,6 +27,8 @@ detail in `docs/FEATURES.md`.
   submenu, and Manage Presets…, at the bottom of that menu and in Image › Adjustments, creates
   and renames folders, moves presets into them by dragging or from a menu, and deletes presets
   and folders, all undoable. Saving a preset asks which folder it goes in.
+- The Copy Adjustments and Paste Adjustments buttons under the presets are gone: the commands
+  stay in Image › Adjustments, with ⇧⌘C and ⇧⌘V, and in the thumbnails' context menu.
 - The switches of the adjustments and of the masks take the app's colors when on, lavender to
   pink to peach, and the title of a group that is off is dimmed: what applies to the photo is
   read at a glance, where on and off were both gray.

@@ -106,6 +106,8 @@ private struct PresetsCard: View, Equatable {
         identities = [ObjectIdentifier(model), ObjectIdentifier(presets)]
     }
 
+    // Copy and Paste Adjustments are in the Image › Adjustments menu, with their shortcuts, and in
+    // the thumbnails' context menu: buttons here only repeated them.
     var body: some View {
         Section("Presets") {
             HStack {
@@ -140,14 +142,6 @@ private struct PresetsCard: View, Equatable {
                 Button("Save Preset…") { model.requestPresetName() }
                     .disabled(!canSave)
             }
-            HStack {
-                // Shortcuts live in the Image › Adjustments menu.
-                Button("Copy Adjustments") { model.copyAdjustments() }
-                    .disabled(!model.isOpen)
-                Button("Paste Adjustments") { model.pasteAdjustments() }
-                    .disabled(!model.isOpen || AdjustmentsClipboard.shared.adjustments == nil)
-            }
-            .controlSize(.small)
         }
     }
 

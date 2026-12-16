@@ -4939,6 +4939,9 @@ Interface
         la fenêtre).
       - Leçon de sonde : une feuille attachée ramène la fenêtre hôte sur l'écran (vue à
         (-150, -127)) malgré `UnconstrainedWindow` ; replacer la fenêtre après l'ouverture.
+      - Dans la foulée, Michaël sur les boutons Copy / Paste Adjustments de la carte : « et après
+        supprimer ces boutons ? Je sais pas s'ils font sens, je crois pas ». Retirés : ils
+        doublaient Image › Adjustments (⇧⌘C, ⇧⌘V) et le menu contextuel des vignettes.
 
 - [ ] Extension d'édition pour Photos (`PHEditingExtension`) et extension de partage.
 - [ ] HDR (gain map, EDR sur écran compatible), vidéo courte peut‑être.
