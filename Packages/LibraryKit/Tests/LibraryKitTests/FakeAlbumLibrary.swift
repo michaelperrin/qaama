@@ -88,6 +88,21 @@ actor FakeAlbumLibrary: PhotosAlbumLibrary {
         journal.append("delete \(id)")
     }
 
+    func rename(_ id: String, to title: String) throws -> String {
+        let previous: String
+        if let album = albums[id] {
+            previous = album.title
+            albums[id]?.title = title
+        } else if let folder = folders[id] {
+            previous = folder.title
+            folders[id]?.title = title
+        } else {
+            throw PhotosAlbumError.albumUnavailable
+        }
+        journal.append("rename \(id)")
+        return previous
+    }
+
     func add(_ assetIDs: [String], toAlbum id: String) throws -> [String] {
         guard var content = albums[id] else { throw PhotosAlbumError.albumUnavailable }
         let added = assetIDs.filter { !content.assetIDs.contains($0) }

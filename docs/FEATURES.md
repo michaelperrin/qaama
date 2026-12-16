@@ -336,6 +336,9 @@ can feed a website one day. Dates are when the feature landed.
     the context menu of the sidebar's Albums row) or inside a folder (its context menu); a new
     album opens right away.
   - Delete Album… in an album's context menu, after confirmation; the photos stay in the library.
+  - Rename Album and Rename Folder in the context menu of an album or a folder of albums: the
+    name becomes a field in its row, as in the Finder; Return or a click elsewhere keeps it, Escape
+    gives it up. Undoable (2026-12-16).
   - Albums and folders of albums dragged in the sidebar: up or down among their neighbors, onto a
     folder to put them in it, onto the Albums row or between rows of another folder to take them
     out. A folder moves with everything in it. The sidebar lists albums in the order Photos keeps
@@ -419,6 +422,11 @@ can feed a website one day. Dates are when the feature landed.
   the one shown and moves the photos into it. They stay in the grid, which shows the folders inside
   the one it lists, and the new folder shows in the sidebar. Undo moves them back and removes the
   folder when nothing else was put in it.
+- Rename Folder (2026-12-16) in the context menu of a subfolder in the sidebar: the name becomes a
+  field in its row, as for albums. The folder is renamed on disk, its photos stay the same photos
+  (rating, flag, keywords, edit and preview follow), and the folder shown, or the rows open below
+  it, follow the new name. A name taken or not allowed for a folder is refused. Undoable. The folder
+  added itself is renamed in the Finder.
 - Move photos to another folder (2026-12-03) by dragging them from the grid onto a folder of the
   same library in the sidebar, or onto one of its subfolders; a closed folder held over opens after
   a moment, as in the Finder. Undoable.

@@ -8,7 +8,8 @@ import SwiftUI
 /// user added with their subdirectories, and the filter presets the user saved. The Photos and folder sections are outlines over `SidebarItem`, so every
 /// row selects the same way.
 ///
-/// Albums are managed from here: the context menus create albums and folders and delete albums,
+/// Albums are managed from here: the context menus create albums and folders, rename them in
+/// their row (as subfolders on disk are) and delete albums,
 /// photos dragged from the grid onto an album are added to it, and albums and folders are dragged
 /// up or down, into a folder or out of it. Photos of a folder dragged onto another folder of the
 /// same library, or one of its subfolders, move there.
@@ -26,6 +27,9 @@ struct SidebarView: View {
     @State private var albumError: String?
     @State private var keywordError: String?
     @State private var moveError: String?
+    /// The row whose name is being edited in place: an album, a folder of albums, a subfolder on disk.
+    @State private var renamingID: SidebarItem.ID?
+    @State private var renameError: String?
     /// The import being named, and what is typed for it.
     @State private var renamedImport: ImportRecord?
     @State private var importName = ""
@@ -145,6 +149,21 @@ struct SidebarView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(keywordError ?? "")
+        }
+        .alert("Couldn't Rename the Folder", isPresented: Binding(get: { renameError != nil }, set: {
+            if !$0 {
+                renameError = nil
+            }
+        })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(renameError ?? "")
+        }
+        // A subfolder renamed, undone or redone: what named it by its path follows.
+        .onChange(of: catalog.folders.compactMap(\.lastFolderRename)) { before, now in
+            for rename in now where !before.contains(rename) {
+                follow(rename)
+            }
         }
         .alert("Couldn't Update the Albums", isPresented: Binding(get: { albumError != nil }, set: {
             if !$0 {
@@ -345,6 +364,10 @@ struct SidebarView: View {
                             if let folder = item.folder {
                                 Button("Rescan Folder") { folder.rescan() }
                                 Button("Remove Folder", role: .destructive) { remove(folder) }
+                            } else if item.isRenamable {
+                                // A subfolder only: the folder added is named by the Finder, in a
+                                // parent the app may not write in.
+                                Button("Rename Folder") { renamingID = item.id }
                             }
                         }
                 }
@@ -487,11 +510,67 @@ struct SidebarView: View {
     }
 
     /// A label that takes drops over the whole row; the row is tinted while something is dragged
-    /// over it (`DropTargetHighlight`).
+    /// over it (`DropTargetHighlight`). A field covers its name while the row is renamed.
+    ///
+    /// Over the name, never in its place: the row keeps its size and its views. A row that grew
+    /// (a field is taller than a name) or changed its views had SwiftUI reload it in AppKit's
+    /// outline during a layout, which threw for a row holding others (a folder; seen twice on
+    /// Rename Folder, macOS 27.2: `NSOutlineView reloadItem:reloadChildren:`, then
+    /// `NSLayoutConstraint setActive:`).
     private func dropTarget(_ item: SidebarItem) -> some View {
-        Label(item.title, systemImage: item.symbol)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(.rect)
+        Label {
+            Text(item.title)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .opacity(renamingID == item.id ? 0 : 1)
+                .overlay {
+                    if renamingID == item.id {
+                        InlineNameField(name: item.title) { rename(item, to: $0) }
+                    }
+                }
+        } icon: {
+            Image(systemName: item.symbol)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(.rect)
+    }
+
+    /// Ends the renaming of a row with the name typed (nil: given up). A name left blank or as it
+    /// was changes nothing; otherwise the change is one undoable step.
+    private func rename(_ item: SidebarItem, to typed: String?) {
+        renamingID = nil
+        guard let name = typed?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty, name != item.title else { return }
+        Task {
+            do {
+                switch item.role {
+                case let .album(album):
+                    try await catalog.photosAlbumEditor.rename(album.id, isFolder: false, to: name, undoManager: undoManager)
+                case let .albumFolder(id):
+                    try await catalog.photosAlbumEditor.rename(id, isFolder: true, to: name, undoManager: undoManager)
+                case let .folder(folder, path):
+                    try await folder.renameFolder(at: path, to: name, undoManager: undoManager)
+                case .plain, .albumsRoot, .keyword, .keywordsRoot, .photosLibrary:
+                    break
+                }
+            } catch let error as PhotosAlbumError {
+                albumError = error.localizedDescription
+            } catch {
+                renameError = error.localizedDescription
+            }
+        }
+    }
+
+    /// Moves the selection and the open rows naming a renamed subfolder, or one inside it, to its new path.
+    private func follow(_ rename: FolderRename) {
+        if let selection {
+            let followed = rename.selection(after: selection)
+            if followed != selection {
+                self.selection = followed
+            }
+        }
+        let prefix = "\(rename.folderID)/"
+        expanded = Set(expanded.map { id in
+            id.hasPrefix(prefix) ? prefix + rename.path(after: String(id.dropFirst(prefix.count))) : id
+        })
     }
 
     private func targeted(_ item: SidebarItem, _ isTargeted: Bool) {
@@ -513,7 +592,10 @@ struct SidebarView: View {
         case let .albumFolder(id):
             Button("New Album…") { albumDialog = .newAlbum(folderID: id, assetIDs: []) }
             Button("New Folder…") { albumDialog = .newFolder(parentID: id) }
+            Divider()
+            Button("Rename Folder") { renamingID = item.id }
         case let .album(album):
+            Button("Rename Album") { renamingID = item.id }
             Button("Delete Album…", role: .destructive) { albumDialog = .delete(album) }
         case .plain, .keyword, .keywordsRoot, .folder, .photosLibrary:
             EmptyView()
@@ -1001,6 +1083,16 @@ private struct SidebarItem: Identifiable {
             case let .albumFolder(id): .some(id)
             case .album, .plain, .keyword, .keywordsRoot, .folder, .photosLibrary: nil
             }
+        }
+    }
+
+    /// Whether the row's name can be edited in place: an album or a folder of albums, or a
+    /// subfolder on disk (not the folder added itself).
+    var isRenamable: Bool {
+        switch role {
+        case .album, .albumFolder: true
+        case let .folder(_, path): !path.isEmpty
+        case .plain, .albumsRoot, .keyword, .keywordsRoot, .photosLibrary: false
         }
     }
 

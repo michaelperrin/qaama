@@ -298,6 +298,55 @@ struct FolderPhotoFilingTests {
         #expect(fixture.names(in: fixture.root) == ["Taken", "a.png", "b.png", "c.png"])
     }
 
+    @Test func renamingASubfolderKeepsItsPhotosAndUndoingGivesItsNameBack() async throws {
+        let fixture = try await makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.base) }
+        let source = fixture.source
+        let manager = makeUndoManager()
+        let a = try #require(await fixture.asset(named: "a.png"))
+        try await source.setRating(3, for: a)
+        try await source.moveToNewFolder([a.id], named: "Trip", in: "", undoManager: nil)
+        await source.waitUntilFilesAreIdle()
+        await wait { source.subfolders.map(\.path) == ["Trip"] && !source.isScanning }
+
+        let renamed = try await step(manager) { try await source.renameFolder(at: "Trip", to: " Iceland ", undoManager: manager) }
+        await source.waitUntilFilesAreIdle()
+        #expect(renamed == "Iceland")
+        #expect(manager.undoActionName == "Rename Folder")
+        #expect(fixture.names(in: fixture.root.appendingPathComponent("Iceland")) == ["a.png", "a.png.qaama"])
+        #expect(source.lastFolderRename?.from == "Trip" && source.lastFolderRename?.to == "Iceland")
+        await wait { source.fileURL(for: a)?.deletingLastPathComponent().lastPathComponent == "Iceland" }
+        #expect(source.asset(id: a.id)?.rating == 3, "the same photo, with its decisions")
+        await wait { source.subfolders.map(\.path) == ["Iceland"] && !source.isScanning }
+        #expect(source.subfolders.map(\.path) == ["Iceland"])
+
+        manager.undo()
+        await source.waitUntilFilesAreIdle()
+        #expect(fixture.names(in: fixture.root) == ["Trip", "b.png", "c.png"])
+        #expect(source.lastFolderRename?.to == "Trip")
+        await wait { source.subfolders.map(\.path) == ["Trip"] && !source.isScanning }
+        #expect(source.asset(id: a.id)?.rating == 3)
+
+        // A change of case alone, which a case-insensitive volume sees as the same name.
+        try await source.renameFolder(at: "Trip", to: "TRIP", undoManager: nil)
+        await source.waitUntilFilesAreIdle()
+        #expect(fixture.names(in: fixture.root) == ["TRIP", "b.png", "c.png"])
+    }
+
+    @Test func aSubfolderIsRenamedOnlyToAFreeAndProperName() async throws {
+        let fixture = try await makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.base) }
+        let source = fixture.source
+        for name in ["Trip", "Taken"] {
+            try FileManager.default.createDirectory(at: fixture.root.appendingPathComponent(name), withIntermediateDirectories: true)
+        }
+        for name in ["", ".hidden", "a/b", "a:b", "Taken"] {
+            await #expect(throws: LibrarySourceError.self) { try await source.renameFolder(at: "Trip", to: name, undoManager: nil) }
+        }
+        await #expect(throws: LibrarySourceError.self) { try await source.renameFolder(at: "", to: "Elsewhere", undoManager: nil) }
+        #expect(fixture.names(in: fixture.root) == ["Taken", "Trip", "a.png", "b.png", "c.png"])
+    }
+
     @Test func aPairMovesTogetherWhicheverHalfIsChosen() async throws {
         let fixture = try await makeFixture(images: ["DSCF0001.jpg", "other.png"], rawTwinOf: "DSCF0001.jpg")
         defer { try? FileManager.default.removeItem(at: fixture.base) }

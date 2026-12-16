@@ -71,6 +71,30 @@ public nonisolated struct PhotoKitAlbumLibrary: PhotosAlbumLibrary {
         Self.logger.notice("Deleted album folder \(id, privacy: .public)")
     }
 
+    public func rename(_ id: String, to title: String) async throws -> String {
+        let collection = try Self.collection(id)
+        guard collection.canPerform(.rename) else { throw PhotosAlbumError.notAllowed(collection.localizedTitle ?? "Album") }
+        let previous = collection.localizedTitle ?? ""
+        guard previous != title else { return previous }
+        // PhotoKit runs the change block once, on its own queue: a single hand-over.
+        let handOver = UncheckedSendable(collection)
+        try await Self.performRequest {
+            switch handOver.value {
+            case let album as PHAssetCollection:
+                guard let request = PHAssetCollectionChangeRequest(for: album) else { return false }
+                request.title = title
+            case let folder as PHCollectionList:
+                guard let request = PHCollectionListChangeRequest(for: folder) else { return false }
+                request.title = title
+            default:
+                return false
+            }
+            return true
+        }
+        Self.logger.notice("Renamed \(id, privacy: .public)")
+        return previous
+    }
+
     public func add(_ assetIDs: [String], toAlbum id: String) async throws -> [String] {
         let album = try Self.album(id, allowing: .addContent)
         let members = Set(Self.memberIDs(of: album))
@@ -172,8 +196,8 @@ public nonisolated struct PhotoKitAlbumLibrary: PhotosAlbumLibrary {
             made.withLock { $0 = isMade }
         }
         guard made.withLock({ $0 }) else {
-            logger.error("Photos gave no change request for the move")
-            throw PhotosAlbumError.changeFailed("Photos refused to change this folder")
+            logger.error("Photos gave no change request")
+            throw PhotosAlbumError.changeFailed("Photos refused the change")
         }
     }
 

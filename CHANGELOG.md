@@ -44,6 +44,9 @@ detail in `docs/FEATURES.md`.
   away the crop too, which its place didn't tell.
 
 ### Library
+- Albums and folders of albums of the Apple Photos library are renamed from their context menu
+  in the sidebar, right in their row, and so are the subfolders of a folder on disk, whose photos
+  keep their ratings, keywords and edits. Undoable.
 - Back, Forward and Go to Month sit at the left of the toolbar, before the window's title, as in
   the Finder, instead of after it in the middle of the toolbar.
 - A star button in the toolbar, next to Favorite, rates the selected photos, or the photo open in

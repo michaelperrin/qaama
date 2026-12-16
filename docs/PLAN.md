@@ -577,7 +577,38 @@ Bibliothèque
           unique par dossier et, soit accepter les photos pour les refuser au lâcher
           (bricolage : le curseur ment), soit donner un sens au dépôt de photos sur un dossier
           (un nouvel album dedans). Pour un album rangé loin : Add to Album › Search… (⌥⌘A).
-      - Reste : renommer un album ou un dossier, supprimer un dossier, glisser sur
+      - Renommer un album ou un dossier d'albums, fait le 16/12/2026. Demande de Michaël :
+        « Implémenter le renommage d'un album ou d'un dossier (à voir si on fait une modale ou de
+        l'inline) pour Apple Photos. A voir si on implémente le renommage de dossier pour les
+        photos locales. » Retenu : dans la ligne, comme Photos et le Finder dans leur barre
+        latérale et comme les masques (que Michaël avait voulus « inline plutôt que dans une
+        modale »), par `InlineNameField` ; Rename Album / Rename Folder au menu contextuel, sans
+        points de suspension (aucune question de plus). `PhotosAlbumLibrary.rename` (titre de la
+        demande de changement PhotoKit, après `canPerform(.rename)`), étape annulable de
+        `PhotosAlbumEditor` qui suit les identifiants recréés par une annulation. Un nom vide ou
+        inchangé ne fait rien. Pas de double-clic : dans la barre latérale il n'est pas d'usage,
+        et la ligne sert déjà au glisser.
+        Sous-dossiers sur disque faits aussi : `FolderLibrarySource.renameFolder(at:to:)` renomme
+        le répertoire (les sidecars suivent) et réécrit les chemins du catalogue
+        (`CatalogStore.relocateDirectory`) : mêmes identifiants, donc décisions, retouches et
+        aperçus suivent. `FolderRename`, publié par la source à chaque renommage (annulations
+        comprises), fait suivre la sélection et les lignes ouvertes de la barre latérale. Pas le
+        dossier ajouté lui-même : le bac à sable n'ouvre pas son parent, et le signet le perdrait.
+        Ne suivent pas encore : un filtre enregistré sur ce sous-dossier, l'historique
+        Précédent/Suivant.
+        Deux leçons à l'essai de Michaël. Plantage reproduit deux fois sur Rename Folder d'un
+        dossier d'albums (un album, sans enfants, passait) : le champ, plus haut que le nom, et le
+        glisser retiré pendant l'édition changeaient la ligne ; SwiftUI la rechargeait dans
+        l'`NSOutlineView` pendant une mise en page (`reloadItem:reloadChildren:`), qui levait une
+        exception (`NSLayoutConstraint setActive:`). Le champ se pose désormais par-dessus le nom
+        (masqué), la ligne garde sa taille et ses vues. Puis le focus : « au bout d'un moment en
+        mode renommage c'est impossible d'avoir le focus dans la case d'édition […] dès qu'on
+        clique sur la case, ça sort du mode édition ». Le champ apparaissait pendant la fermeture
+        du menu contextuel, la liste reprenait le clavier, et une ligne de liste ne laisse pas un
+        champ le prendre au clic. `InlineNameField` redemande le clavier jusqu'à l'avoir, et une
+        perte dans la première demi-seconde le fait redemander au lieu de terminer. Vérifié par
+        Michaël : « Ça marche ».
+      - Reste : supprimer un dossier, glisser sur
         Favoris, faire suivre le jumeau JPEG d'un RAW ajouté à un album, filtrer les albums de
         la barre latérale par leur nom. (Raccourci pour Remove from Album : ⌫, le 17/11/2026.)
 - [x] Supprimer, dupliquer, retirer de l'album depuis l'éditeur, fait le 17/11/2026 à la demande

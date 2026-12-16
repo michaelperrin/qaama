@@ -28,6 +28,9 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
     public private(set) var subfolders: [FolderNode] = []
     /// Message to show when the folder could not be listed.
     public private(set) var loadError: String?
+    /// The last subfolder renamed, undos and redos included, for what names it by its path (the
+    /// sidebar's selection and open rows) to follow.
+    public private(set) var lastFolderRename: FolderRename?
 
     public var capabilities: Set<LibraryCapability> {
         [.favorite, .rating, .flag, .keywords, .captureDate, .location, .originalLocation, .deletion, .duplication, .moving, .adding, .editing]
@@ -558,6 +561,8 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
         /// Photos to move inside the folder, each one image or a pair, after making `creating` (New
         /// Folder with Selection) and before removing `removing` if the move left it empty (its undo).
         case move([[FileMove]], creating: URL?, removing: URL?)
+        /// A subfolder to rename, by its path from the root and the path it is to have.
+        case renameFolder(from: String, to: String)
     }
 
     @discardableResult
@@ -613,10 +618,7 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
     }
 
     public func moveToNewFolder(_ assetIDs: [LibraryAsset.ID], named name: String, in parentPath: String, undoManager: UndoManager?) async throws {
-        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, !name.hasPrefix("."), !name.contains("/"), !name.contains(":") else {
-            throw LibrarySourceError.invalidFolderName(name)
-        }
+        let name = try Self.folderName(name)
         let parent = try directory(at: parentPath)
         let destination = parent.appendingPathComponent(name, isDirectory: true)
         guard !FileManager.default.fileExists(atPath: destination.path(percentEncoded: false)) else {
@@ -626,6 +628,30 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
         guard !photos.isEmpty else { throw LibrarySourceError.assetUnavailable }
         let inverse = try await fileSteps.run(.move(photos, creating: destination, removing: nil))
         fileSteps.register(inverse, named: "New Folder with Selection", with: undoManager)
+    }
+
+    /// Renames the subfolder at `path` (never the folder itself, whose parent the app may not write
+    /// in) and returns its new path. Its photos keep their identifiers and sidecars, which travel
+    /// with it; the catalog follows at once. Undoing gives it back its name.
+    @discardableResult
+    public func renameFolder(at path: String, to name: String, undoManager: UndoManager?) async throws -> String {
+        let name = try Self.folderName(name)
+        var components = path.split(separator: "/").map(String.init)
+        guard let old = components.popLast() else { throw LibrarySourceError.movingFailed("“\(displayName)” can't be renamed from Qaama.") }
+        guard old != name else { return path }
+        let newPath = (components + [name]).joined(separator: "/")
+        let inverse = try await fileSteps.run(.renameFolder(from: path, to: newPath))
+        fileSteps.register(inverse, named: "Rename Folder", with: undoManager)
+        return newPath
+    }
+
+    /// A name typed for a folder, trimmed; throws when a folder can't take it.
+    private static func folderName(_ name: String) throws -> String {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, !name.hasPrefix("."), !name.contains("/"), !name.contains(":") else {
+            throw LibrarySourceError.invalidFolderName(name)
+        }
+        return name
     }
 
     /// The undo moves the copies to the Trash. The folder is scanned again by the source that scans
@@ -787,6 +813,27 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
             logger.notice("Moved \(outcome.moved.count) photos in \((clock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
             guard !outcome.moved.isEmpty else { return nil }
             return .move(outcome.moved.map { $0.map(\.reversed) }, creating: removing, removing: creating)
+        case let .renameFolder(from, to):
+            let source = try directory(at: from), destination = try directory(at: to)
+            try await Task.detached(priority: .userInitiated) {
+                let manager = FileManager.default
+                // A change of case only names the same folder on a case-insensitive volume.
+                let isSameFolder = from.lowercased() == to.lowercased()
+                guard isSameFolder || !manager.fileExists(atPath: destination.path(percentEncoded: false)) else {
+                    throw LibrarySourceError.folderExists(destination.lastPathComponent)
+                }
+                do {
+                    try manager.moveItem(at: source, to: destination)
+                } catch {
+                    throw LibrarySourceError.movingFailed(error.localizedDescription)
+                }
+            }.value
+            // The listing follows at once, as for a move; the scan then finds the files where the catalog says.
+            _ = try? await store.relocateDirectory(inFolder: id, from: from, to: to)
+            lastFolderRename = FolderRename(folderID: id, from: from, to: to)
+            rescan()
+            logger.notice("Renamed a subfolder of \(self.displayName, privacy: .public) in \((clock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
+            return .renameFolder(from: to, to: from)
         }
     }
 

@@ -284,6 +284,21 @@ public final nonisolated class CatalogStore: Sendable {
         }
     }
 
+    /// Writes that the items under the directory at `old` (a path from the folder's root) are now
+    /// under `new`, missing ones included: Qaama just renamed the directory. See `relocate(inFolder:paths:)`.
+    public func relocateDirectory(inFolder folderID: UUID, from old: String, to new: String) async throws {
+        let prefix = old + "/"
+        let escaped = prefix.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "%", with: "\\%").replacingOccurrences(of: "_", with: "\\_")
+        let found = try await writer.read { db in
+            try String.fetchAll(db, sql: "SELECT relativePath FROM item WHERE folderID = ? AND relativePath LIKE ? ESCAPE '\\'",
+                                arguments: [folderID, escaped + "%"])
+        }
+        // LIKE ignores the case of ASCII letters: the prefix itself is checked again here.
+        let paths = found.filter { $0.hasPrefix(prefix) }.map { ($0, new + "/" + $0.dropFirst(prefix.count)) }
+        try await relocate(inFolder: folderID, paths: Dictionary(paths) { first, _ in first })
+    }
+
     /// Deletes items missing for longer than `retention`.
     public func purgeMissing(olderThan retention: TimeInterval = 30 * 24 * 3600, now: Date = .now) async throws -> Int {
         try await writer.write { db in

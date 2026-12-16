@@ -44,6 +44,9 @@ public nonisolated protocol PhotosAlbumLibrary: Sendable {
     func deleteAlbum(id: String) async throws
     /// Deletes a folder that holds nothing; throws `folderNotEmpty` otherwise.
     func deleteFolder(id: String) async throws
+    /// Gives an album or a folder of albums another title and returns the title it had, which
+    /// renaming it back takes.
+    func rename(_ id: String, to title: String) async throws -> String
     /// Adds photos to an album and returns those that weren't in it yet.
     func add(_ assetIDs: [String], toAlbum id: String) async throws -> [String]
     /// Removes photos from an album and returns those that were in it.

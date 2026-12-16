@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// Changes the albums of the Photos library: new albums and folders, deleted albums, albums and
-/// folders moved, photos added to or removed from an album. Every change is one undoable step.
+/// folders renamed or moved, photos added to or removed from an album. Every change is one undoable step.
 ///
 /// Changes run one after the other, undos and redos included (`UndoableSteps`). An album or folder
 /// created again by an undo gets a new identifier from Photos; the editor remembers which one
@@ -69,6 +69,15 @@ public final class PhotosAlbumEditor {
         steps.register(inverse, named: "Delete Album", with: undoManager)
     }
 
+    /// Gives an album or a folder of albums another title; a title left blank changes nothing.
+    /// Undoing gives it back the title it had.
+    public func rename(_ id: String, isFolder: Bool, to title: String, undoManager: UndoManager?) async throws {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return }
+        let inverse = try await steps.run(.rename(id: id, title: title))
+        steps.register(inverse, named: isFolder ? "Rename Folder" : "Rename Album", with: undoManager)
+    }
+
     /// Adds photos to an album, which becomes the last album. Returns the number of photos added:
     /// those already in the album are left alone, and an undo doesn't take them out.
     @discardableResult
@@ -119,6 +128,7 @@ public final class PhotosAlbumEditor {
         case add([String], albumID: String)
         case remove([String], albumID: String)
         case move(id: String, place: PhotosAlbumPlace)
+        case rename(id: String, title: String)
     }
 
     /// Makes a change and returns the step that reverts it; nil when nothing changed.
@@ -165,6 +175,11 @@ public final class PhotosAlbumEditor {
             guard previous != place else { return nil }
             list?.reload()
             return .move(id: id, place: previous)
+        case let .rename(id, title):
+            let previous = try await library.rename(current(id), to: title)
+            guard previous != title else { return nil }
+            list?.reload()
+            return .rename(id: id, title: previous)
         }
     }
 

@@ -233,6 +233,58 @@ struct PhotosAlbumEditorTests {
         #expect(await library.albums[album] != nil)
     }
 
+    @Test func renamingAnAlbumOrAFolderIsUndoneAndRedone() async throws {
+        let (editor, library, defaults, suite) = makeEditor()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let manager = makeUndoManager()
+        let folder = try await editor.createFolder(titled: "Trips", undoManager: nil)
+        let album = try await editor.createAlbum(titled: "Untitled Album", inFolder: folder, containing: ["a"], undoManager: nil)
+
+        try await step(manager) { try await editor.rename(album, isFolder: false, to: "  Iceland ", undoManager: manager) }
+        #expect(await library.albums[album]?.title == "Iceland")
+        #expect(manager.undoActionName == "Rename Album")
+        try await step(manager) { try await editor.rename(folder, isFolder: true, to: "Travels", undoManager: manager) }
+        #expect(await library.folders[folder]?.title == "Travels")
+        #expect(manager.undoActionName == "Rename Folder")
+
+        manager.undo()
+        await editor.waitUntilIdle()
+        #expect(await library.folders[folder]?.title == "Trips")
+        manager.undo()
+        await editor.waitUntilIdle()
+        #expect(await library.albums[album]?.title == "Untitled Album")
+        #expect(await library.albums[album]?.assetIDs == ["a"], "renaming leaves the photos alone")
+
+        manager.redo()
+        await editor.waitUntilIdle()
+        #expect(await library.albums[album]?.title == "Iceland")
+    }
+
+    @Test func aBlankOrUnchangedTitleLeavesNothingToUndo() async throws {
+        let (editor, library, defaults, suite) = makeEditor()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let manager = UndoManager()
+        let album = try await editor.createAlbum(titled: "Iceland", undoManager: nil)
+        try await editor.rename(album, isFolder: false, to: "   ", undoManager: manager)
+        try await editor.rename(album, isFolder: false, to: "Iceland", undoManager: manager)
+        #expect(await library.albums[album]?.title == "Iceland")
+        #expect(!manager.canUndo)
+    }
+
+    @Test func renamingAnAlbumDeletedAndBroughtBackReachesItsNewIdentifier() async throws {
+        let (editor, library, defaults, suite) = makeEditor()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let manager = makeUndoManager()
+        let album = try await editor.createAlbum(titled: "Iceland", undoManager: nil)
+        try await step(manager) { try await editor.deleteAlbum(id: album, undoManager: manager) }
+        manager.undo()
+        await editor.waitUntilIdle()
+        let again = try #require(await library.albumID(titled: "Iceland"))
+        #expect(again != album)
+        try await editor.rename(album, isFolder: false, to: "Reykjavík", undoManager: nil)
+        #expect(await library.albums[again]?.title == "Reykjavík")
+    }
+
     @Test func aFailedChangeIsReportedAndLeavesNothingToUndo() async throws {
         let (editor, _, defaults, suite) = makeEditor()
         defer { defaults.removePersistentDomain(forName: suite) }
