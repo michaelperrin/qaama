@@ -117,6 +117,8 @@ struct MasksSection: View, Equatable {
                     model.commitChange()
                 })
                 .labelsHidden()
+                .toggleStyle(.sunriseSwitch)
+                .controlSize(.mini)
             } else {
                 Image(systemName: "photo").foregroundStyle(.secondary).frame(width: 20)
             }

@@ -5,6 +5,11 @@ detail in `docs/FEATURES.md`.
 
 ## 2026-12-16
 
+### Editor
+- The switches of the adjustments and of the masks take the app's colors when on, lavender to
+  pink to peach, and the title of a group that is off is dimmed: what applies to the photo is
+  read at a glance, where on and off were both gray.
+
 ### Library
 - The Filter Folders field sits at the top of the Folders section, above All Files, as Filter
   Albums sits at the top of Albums.

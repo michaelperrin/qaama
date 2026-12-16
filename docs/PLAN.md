@@ -1892,6 +1892,43 @@ Bibliothèque
             montraient donc rien de plus. Écart avec Pages : ses deux boutons sont un contrôle
             segmenté (segment choisi en gris clair, icône sombre), comme notre sélecteur
             Grille / Carte ; nos bascules seront un disque gris à icône blanche.
+            Bascules de l'inspecteur (16/12/2026). Retour de Michaël sur l'accent gris : « les
+            switchs gris dans la barre d'ajustements ne donnent pas assez clairement l'indication
+            de l'état activé (gris sur gris). Devrait-on repasser à des switch bleus ? » Réponse :
+            pas l'accent de l'appli, les seules bascules, dont la couleur porte l'état. Cinq
+            variantes rendues par sonde, en clair et en sombre (gris actuel, bleu système, bleu
+            désaturé, le même avec le titre atténué, vert système) ; choix de Michaël : « le bleu
+            désaturé avec le titre atténué ». Fait : couleur nommée `SwitchTint` (69, 122, 194 en
+            clair ; 92, 143, 209 en sombre), donnée par `.tint` à la bascule seule
+            (`Color.switchTint`), et titre de la carte coupée en couleur tertiaire
+            (`SectionSwitch`) ; la bascule d'un calque de masque prend la même teinte. Leçon de
+            sonde : une bascule SwiftUI y reste dessinée « fenêtre inactive » (remplissage blanc
+            à 5 %) même avec `isActive`, `isKeyWindow`, `controlActiveState` et les notifications
+            forcés ; les variantes ont été peintes sur la couche de remplissage (deuxième
+            sous-couche d'une bascule activée), le gris recalé sur une capture de Michaël. Pas vu
+            à l'écran : que `.tint` atteint bien la bascule mini dans l'appli active.
+            Vu par Michaël dans l'appli : « C'est bien oui ! ». Puis une envie de couleur propre
+            à l'appli, prise aux coches du site : « juste pour voir si on pourrait avoir une
+            petite couleur "flagship" spécifique à l'app. Ça se trouve ça va être moche ». Essais
+            par sonde : rose, lavande et pêche unis (jolis en sombre, trop pâles en clair), un
+            pêche plus soutenu (#f7b487, son préféré des unis, « même au bleu qu'on avait
+            choisi »), et le dégradé du site à 165° (« j'aime beaucoup […] ça donne un petit
+            effet "flagship" du logiciel »), à resserrer pour que le pêche vienne plus tôt.
+            Prévenu que la bascule du système ne prend qu'une couleur unie ; arbitrage de
+            Michaël : « je partirais bien sur du personnalisé. Pas besoin que ça ressemble à 100 %
+            au système », arrêts « 0 / 40 / 85 », ramenés à 0 / 30 / 75 après essais dans l'appli
+            (« quasi parfait », mais le pêche « un peu plus visible dans le dégradé finalement »),
+            et fin sur le pêche pastel du site (#fdd3b3) : j'avais d'abord mis le pêche soutenu de
+            mon propre chef, que Michaël a vu « plus soutenu » que la planche qu'il avait choisie.
+            Fait : `SunriseSwitchStyle`
+            (`.toggleStyle(.sunriseSwitch)`), aux mesures de la bascule mini du système (36 × 16,
+            bouton 21 × 13), dégradé lavande, rose, pêche (`SunriseGradient`, la ligne de
+            CSS recalculée pour la taille de la piste) ; sans couleur dans une fenêtre inactive,
+            estompée si désactivée, liseré avec « Augmenter le contraste », un bouton dessous
+            pour le clavier et une bascule du système donnée à VoiceOver. `SwitchTint` retiré.
+            Rendu par sonde (le composant est du SwiftUI pur, il s'y dessine vraiment, l'état
+            inactif en posant `controlActiveState`). Pas vu : le clic, l'animation du bouton,
+            l'anneau de focus au clavier, VoiceOver.
             Sélection (16/11/2026, retour de Michaël après essai du gris : « les photos
             sélectionnées sur la mosaïque se distinguent peu des autres »). Le liseré suivait
             l'accent, qu'une photo avale une fois gris. Premier essai : anneau épais de la

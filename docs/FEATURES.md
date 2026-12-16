@@ -508,7 +508,9 @@ can feed a website one day. Dates are when the feature landed.
 - A switch on every group (white balance, light, curves, color, color mixer, detail, denoise,
   black and white, effects, vignette): off, the group no longer applies but keeps its values, so
   a photo can be compared with and without it; undoable, saved with the edit, per mask layer
-  (2026-11-11).
+  (2026-11-11). A switch that is on is filled with the app's colors, lavender to pink to peach
+  like a rising sun, and the title of a group that is off is dimmed, so what applies is read at a
+  glance down the column (2026-12-16).
 - Compact sliders: the color ones show on their track what each end does (cooler to warmer,
   green to magenta, gray to vivid, the hues a color range can turn to, darker to lighter); a
   value that was changed stands out; double-click a slider or its name to reset it (2026-11-11).

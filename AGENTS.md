@@ -156,6 +156,11 @@ site/             The website: a standalone Astro project (its own package.json)
   photos the interface stays quiet. Color what must stand out with `Color.accentColor` or `.tint`,
   never with a fixed blue, and keep color for what informs (a gradient on a slider's track). A
   selected photo is marked with `SelectionRing`, not with the accent, which a photo swallows.
+  A switch is the exception: gray on gray, on read like off, so the editor inspector's switches
+  are the app's own (`.toggleStyle(.sunriseSwitch)`, `SunriseSwitchStyle`), filled when on with
+  the gradient of the icon and the website (`SunriseGradient`), and the title of a card that is
+  off is dimmed (`SectionSwitch`). It is the one control drawn by us instead of the system: what
+  it must keep doing by itself is listed on the type.
 - The grid stays in place under the editor (`LibraryContentView`): the editor's canvas is an
   overlay on it, and the window has one inspector and one toolbar, whose content is the grid's or
   the editor's (`EditorPane`, `EditorInspectorPane`, `EditorToolbar`). A grid made anew at each
