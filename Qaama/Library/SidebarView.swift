@@ -9,7 +9,7 @@ import SwiftUI
 /// row selects the same way.
 ///
 /// Albums are managed from here: the context menus create albums and folders, rename them in
-/// their row (as subfolders on disk are) and delete albums,
+/// their row (as subfolders on disk are) and delete them,
 /// photos dragged from the grid onto an album are added to it, and albums and folders are dragged
 /// up or down, into a folder or out of it. Photos of a folder dragged onto another folder of the
 /// same library, or one of its subfolders, move there.
@@ -420,9 +420,16 @@ struct SidebarView: View {
             if case .newAlbum = asked {
                 selection = .photosAlbum(id)
             }
-        }, onDeleted: { album in
-            if selection == .photosAlbum(album.id) {
+        }, onDeleted: { deleted in
+            // What was shown goes with the album, or with the folder it was in.
+            switch (deleted, selection) {
+            case let (.delete(album), .photosAlbum(id)) where id == album.id:
                 selection = .photos
+            case let (.deleteFolder(_, _, contents, _), .photosAlbum(id)) where contents.contains(id),
+                 let (.deleteFolder(_, _, contents, _), .photosAlbumFolder(id)) where contents.contains(id):
+                selection = .photos
+            default:
+                break
             }
         })
     }
@@ -594,6 +601,10 @@ struct SidebarView: View {
             Button("New Folder…") { albumDialog = .newFolder(parentID: id) }
             Divider()
             Button("Rename Folder") { renamingID = item.id }
+            Button("Delete Folder…", role: .destructive) {
+                let contents = PhotosAlbumNode.folderContents(id, in: catalog.photosAlbums.tree)
+                albumDialog = .deleteFolder(id: id, title: item.title, contents: contents?.ids ?? [id], albumCount: contents?.albumCount ?? 0)
+            }
         case let .album(album):
             Button("Rename Album") { renamingID = item.id }
             Button("Delete Album…", role: .destructive) { albumDialog = .delete(album) }

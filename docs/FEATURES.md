@@ -336,6 +336,10 @@ can feed a website one day. Dates are when the feature landed.
     the context menu of the sidebar's Albums row) or inside a folder (its context menu); a new
     album opens right away.
   - Delete Album… in an album's context menu, after confirmation; the photos stay in the library.
+  - Delete Folder… in the context menu of a folder of albums, after confirmation: the albums and
+    folders in it go with it, the photos stay in the library. Undo brings everything back, albums
+    with their photos, where the folder was. A folder holding a smart album made in Photos is
+    left alone, since an undo couldn't make it again: it is deleted in Photos (2026-12-16).
   - Rename Album and Rename Folder in the context menu of an album or a folder of albums: the
     name becomes a field in its row, as in the Finder; Return or a click elsewhere keeps it, Escape
     gives it up. Undoable (2026-12-16).

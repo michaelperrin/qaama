@@ -285,6 +285,66 @@ struct PhotosAlbumEditorTests {
         #expect(await library.albums[again]?.title == "Reykjavík")
     }
 
+    @Test func aFolderIsDeletedWithEverythingInItAndUndoingBringsItAllBackInPlace() async throws {
+        let (editor, library, defaults, suite) = makeEditor()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let manager = makeUndoManager()
+        let before = try await editor.createAlbum(titled: "Before", undoManager: nil)
+        let trips = try await editor.createFolder(titled: "Trips", undoManager: nil)
+        let after = try await editor.createAlbum(titled: "After", undoManager: nil)
+        let iceland = try await editor.createAlbum(titled: "Iceland", inFolder: trips, containing: ["a", "b"], undoManager: nil)
+        let year = try await editor.createFolder(titled: "2026", inFolder: trips, undoManager: nil)
+        let japan = try await editor.createAlbum(titled: "Japan", inFolder: year, containing: ["c"], undoManager: nil)
+        try await editor.add(["d"], toAlbum: japan, undoManager: nil)
+        #expect(editor.lastAlbumID == japan)
+
+        try await step(manager) { try await editor.deleteFolder(id: trips, undoManager: manager) }
+        #expect(manager.undoActionName == "Delete Folder")
+        #expect(await library.folders.isEmpty)
+        #expect(await library.albums.keys.sorted() == [after, before].sorted(), "the albums inside went with it")
+
+        manager.undo()
+        await editor.waitUntilIdle()
+        let folder = try #require(await library.folders.first { $0.value.title == "Trips" }?.key)
+        #expect(await library.children(of: nil) == [before, folder, after], "back between its neighbors")
+        let inside = await library.children(of: folder)
+        #expect(inside.count == 2)
+        let newIceland = try #require(await library.albumID(titled: "Iceland"))
+        #expect(await library.assetIDs(inAlbum: newIceland) == ["a", "b"])
+        let newJapan = try #require(await library.albumID(titled: "Japan"))
+        #expect(await library.albums[newJapan]?.folderID == inside.last)
+        #expect(await library.assetIDs(inAlbum: newJapan) == ["c", "d"])
+        #expect(editor.lastAlbumID == newJapan, "the last album follows its new identifier")
+
+        // Steps made before the deletion still reach what was created again.
+        try await editor.add(["e"], toAlbum: iceland, undoManager: nil)
+        #expect(await library.assetIDs(inAlbum: newIceland) == ["a", "b", "e"])
+
+        manager.redo()
+        await editor.waitUntilIdle()
+        #expect(await library.folders.isEmpty)
+        manager.undo()
+        await editor.waitUntilIdle()
+        let again = try #require(await library.albumID(titled: "Iceland"))
+        #expect(await library.assetIDs(inAlbum: again) == ["a", "b", "e"])
+    }
+
+    @Test func aFolderHoldingASmartAlbumIsNotDeleted() async throws {
+        let (editor, library, defaults, suite) = makeEditor()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let manager = UndoManager()
+        let folder = try await editor.createFolder(titled: "Trips", undoManager: nil)
+        let inner = try await editor.createFolder(titled: "2026", inFolder: folder, undoManager: nil)
+        let smart = try await editor.createAlbum(titled: "Recent", inFolder: inner, undoManager: nil)
+        await library.markSmart(smart)
+        await #expect(throws: PhotosAlbumError.cannotRestore(folder: "Trips", album: "Recent")) {
+            try await editor.deleteFolder(id: folder, undoManager: manager)
+        }
+        #expect(await library.folders[folder] != nil)
+        #expect(await library.albums[smart] != nil)
+        #expect(!manager.canUndo)
+    }
+
     @Test func aFailedChangeIsReportedAndLeavesNothingToUndo() async throws {
         let (editor, _, defaults, suite) = makeEditor()
         defer { defaults.removePersistentDomain(forName: suite) }

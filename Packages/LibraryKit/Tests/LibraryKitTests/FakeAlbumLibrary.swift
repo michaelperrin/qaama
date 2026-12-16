@@ -88,6 +88,74 @@ actor FakeAlbumLibrary: PhotosAlbumLibrary {
         journal.append("delete \(id)")
     }
 
+    /// Titles of albums that stand for smart albums, which a folder snapshot refuses.
+    private(set) var smartAlbumIDs: Set<String> = []
+
+    func markSmart(_ id: String) {
+        smartAlbumIDs.insert(id)
+    }
+
+    func folderSnapshot(id: String) throws -> PhotosAlbumFolderSnapshot {
+        guard let folder = folders[id] else { throw PhotosAlbumError.folderUnavailable }
+        let siblings = order[folder.parentID] ?? []
+        let next = siblings.firstIndex(of: id).flatMap { siblings.dropFirst($0 + 1).first }
+        return try PhotosAlbumFolderSnapshot(content: content(of: id, root: folder.title), place: PhotosAlbumPlace(folderID: folder.parentID, nextID: next))
+    }
+
+    private func content(of id: String, root: String) throws -> PhotosAlbumFolderContent {
+        let children: [PhotosAlbumFolderContent.Child] = try (order[id] ?? []).map { child in
+            if let album = albums[child] {
+                guard !smartAlbumIDs.contains(child) else { throw PhotosAlbumError.cannotRestore(folder: root, album: album.title) }
+                return .album(id: child, title: album.title, assetIDs: album.assetIDs)
+            }
+            return try .folder(content(of: child, root: root))
+        }
+        return PhotosAlbumFolderContent(id: id, title: folders[id]?.title ?? "", children: children)
+    }
+
+    func deleteFolderAndContents(id: String) throws {
+        guard let folder = folders[id] else { throw PhotosAlbumError.folderUnavailable }
+        func remove(_ id: String) {
+            for child in order[id] ?? [] {
+                if albums.removeValue(forKey: child) == nil {
+                    remove(child)
+                }
+            }
+            order[id] = nil
+            folders[id] = nil
+        }
+        remove(id)
+        order[folder.parentID]?.removeAll { $0 == id }
+        journal.append("delete tree \(id)")
+    }
+
+    func restoreFolder(_ content: PhotosAlbumFolderContent, inFolder parentID: String?) throws -> [String: String] {
+        if let parentID, folders[parentID] == nil {
+            throw PhotosAlbumError.folderUnavailable
+        }
+        var ids: [String: String] = [:]
+        func create(_ folder: PhotosAlbumFolderContent, in parent: String?) {
+            let id = nextID("folder")
+            ids[folder.id] = id
+            folders[id] = (folder.title, parent)
+            order[parent, default: []].append(id)
+            for child in folder.children {
+                switch child {
+                case let .album(old, title, assetIDs):
+                    let album = nextID("album")
+                    ids[old] = album
+                    albums[album] = PhotosAlbumContent(title: title, folderID: id, assetIDs: assetIDs)
+                    order[id, default: []].append(album)
+                case let .folder(inner):
+                    create(inner, in: id)
+                }
+            }
+        }
+        create(content, in: parentID)
+        journal.append("restore tree \(ids[content.id] ?? "")")
+        return ids
+    }
+
     func rename(_ id: String, to title: String) throws -> String {
         let previous: String
         if let album = albums[id] {

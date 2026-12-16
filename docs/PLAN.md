@@ -608,7 +608,19 @@ Bibliothèque
         champ le prendre au clic. `InlineNameField` redemande le clavier jusqu'à l'avoir, et une
         perte dans la première demi-seconde le fait redemander au lieu de terminer. Vérifié par
         Michaël : « Ça marche ».
-      - Reste : supprimer un dossier, glisser sur
+      - Supprimer un dossier d'albums, fait le 16/12/2026 (Michaël : « Implémenter la
+        suppression d'un dossier d'album »). Comme Photos, le dossier part avec tout ce qu'il
+        contient ; Delete Folder… au menu contextuel, confirmation qui dit combien d'albums
+        partent. Une seule demande PhotoKit, qui nomme chaque album et sous-dossier (ce que
+        Photos fait des albums d'un dossier supprimé seul n'est pas documenté ; un album resté
+        reviendrait en double à l'annulation). Annulation : l'arbre entier recréé en un seul
+        bloc de changements (une demande de création prend les substituts de son contenu),
+        albums avec leurs photos, puis remis devant son ancien voisin ; chaque ancien
+        identifiant renvoie au nouveau (`replacements`), si bien que les étapes plus anciennes
+        et le dernier album suivent. Un album intelligent fait dans Photos ne se recrée pas par
+        PhotoKit (il reviendrait en album ordinaire) : un dossier qui en tient un est refusé
+        (`cannotRestore`), à supprimer dans Photos. Vérifié par Michaël : « Ça marche ».
+      - Reste : glisser sur
         Favoris, faire suivre le jumeau JPEG d'un RAW ajouté à un album, filtrer les albums de
         la barre latérale par leur nom. (Raccourci pour Remove from Album : ⌫, le 17/11/2026.)
 - [x] Supprimer, dupliquer, retirer de l'album depuis l'éditeur, fait le 17/11/2026 à la demande

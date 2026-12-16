@@ -47,6 +47,9 @@ detail in `docs/FEATURES.md`.
 - Albums and folders of albums of the Apple Photos library are renamed from their context menu
   in the sidebar, right in their row, and so are the subfolders of a folder on disk, whose photos
   keep their ratings, keywords and edits. Undoable.
+- A folder of albums of the Apple Photos library can be deleted from its context menu in the
+  sidebar, with the albums in it; the photos stay in the library, and Undo brings the folder
+  back with its albums.
 - Back, Forward and Go to Month sit at the left of the toolbar, before the window's title, as in
   the Finder, instead of after it in the middle of the toolbar.
 - A star button in the toolbar, next to Favorite, rates the selected photos, or the photo open in

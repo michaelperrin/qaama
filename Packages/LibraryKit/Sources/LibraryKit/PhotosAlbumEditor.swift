@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Changes the albums of the Photos library: new albums and folders, deleted albums, albums and
+/// Changes the albums of the Photos library: new albums and folders, deleted albums and folders, albums and
 /// folders renamed or moved, photos added to or removed from an album. Every change is one undoable step.
 ///
 /// Changes run one after the other, undos and redos included (`UndoableSteps`). An album or folder
@@ -69,6 +69,13 @@ public final class PhotosAlbumEditor {
         steps.register(inverse, named: "Delete Album", with: undoManager)
     }
 
+    /// Deletes a folder of albums with every album and folder in it; the photos stay in the library.
+    /// Undoing creates them all again, with their photos, where the folder was.
+    public func deleteFolder(id: String, undoManager: UndoManager?) async throws {
+        let inverse = try await steps.run(.deleteFolderAndContents(id: id))
+        steps.register(inverse, named: "Delete Folder", with: undoManager)
+    }
+
     /// Gives an album or a folder of albums another title; a title left blank changes nothing.
     /// Undoing gives it back the title it had.
     public func rename(_ id: String, isFolder: Bool, to title: String, undoManager: UndoManager?) async throws {
@@ -129,6 +136,9 @@ public final class PhotosAlbumEditor {
         case remove([String], albumID: String)
         case move(id: String, place: PhotosAlbumPlace)
         case rename(id: String, title: String)
+        /// A folder deleted with what it holds, and the same folder created again from what it held.
+        case deleteFolderAndContents(id: String)
+        case restoreFolder(PhotosAlbumFolderSnapshot)
     }
 
     /// Makes a change and returns the step that reverts it; nil when nothing changed.
@@ -180,6 +190,24 @@ public final class PhotosAlbumEditor {
             guard previous != title else { return nil }
             list?.reload()
             return .rename(id: id, title: previous)
+        case let .deleteFolderAndContents(id):
+            let id = current(id)
+            let snapshot = try await library.folderSnapshot(id: id)
+            try await library.deleteFolderAndContents(id: id)
+            list?.reload()
+            return .restoreFolder(snapshot)
+        case let .restoreFolder(snapshot):
+            let parentID = snapshot.place.folderID.map(current)
+            let ids = try await library.restoreFolder(snapshot.content, inFolder: parentID)
+            for (old, new) in ids {
+                replace(old, with: new)
+            }
+            // Created last in its folder: put back before the neighbor it had, which may be gone.
+            if let next = snapshot.place.nextID, let id = ids[snapshot.content.id] {
+                _ = try? await library.move(id, to: PhotosAlbumPlace(folderID: parentID, nextID: current(next)))
+            }
+            list?.reload()
+            return .deleteFolderAndContents(id: snapshot.content.id)
         }
     }
 

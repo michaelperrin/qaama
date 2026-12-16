@@ -15,6 +15,47 @@ public nonisolated struct PhotosAlbumContent: Hashable, Sendable {
     }
 }
 
+/// A folder of albums and everything in it, in order, under the identifiers they had: what
+/// creating it again after its deletion takes.
+public nonisolated struct PhotosAlbumFolderContent: Hashable, Sendable {
+    /// An album (its identifier, title and photos in the album's order) or a folder inside.
+    public indirect enum Child: Hashable, Sendable {
+        case album(id: String, title: String, assetIDs: [String])
+        case folder(PhotosAlbumFolderContent)
+    }
+
+    public var id: String
+    public var title: String
+    public var children: [Child]
+
+    public init(id: String, title: String, children: [Child] = []) {
+        self.id = id
+        self.title = title
+        self.children = children
+    }
+
+    /// How many albums it holds, at any depth.
+    public var albumCount: Int {
+        children.reduce(0) { count, child in
+            switch child {
+            case .album: count + 1
+            case let .folder(folder): count + folder.albumCount
+            }
+        }
+    }
+}
+
+/// A folder of albums as it was before its deletion: what it held, and where it was.
+public nonisolated struct PhotosAlbumFolderSnapshot: Hashable, Sendable {
+    public var content: PhotosAlbumFolderContent
+    public var place: PhotosAlbumPlace
+
+    public init(content: PhotosAlbumFolderContent, place: PhotosAlbumPlace) {
+        self.content = content
+        self.place = place
+    }
+}
+
 /// Where an album or a folder sits among the albums: the folder holding it, and what comes right
 /// after it there. Named by its neighbor rather than by an index, which the albums the sidebar
 /// doesn't list (shared ones) would shift.
@@ -44,6 +85,14 @@ public nonisolated protocol PhotosAlbumLibrary: Sendable {
     func deleteAlbum(id: String) async throws
     /// Deletes a folder that holds nothing; throws `folderNotEmpty` otherwise.
     func deleteFolder(id: String) async throws
+    /// A folder, what it holds and where it is: what creating it again takes. Throws
+    /// `cannotRestore` when it holds what couldn't be created again (a smart album).
+    func folderSnapshot(id: String) async throws -> PhotosAlbumFolderSnapshot
+    /// Deletes a folder with every album and folder in it, as one change; the photos stay in the library.
+    func deleteFolderAndContents(id: String) async throws
+    /// Creates a folder again with everything it held, last in `parentID` (nil: the top level), and
+    /// returns the identifier each folder and album now has, by the one it had.
+    func restoreFolder(_ content: PhotosAlbumFolderContent, inFolder parentID: String?) async throws -> [String: String]
     /// Gives an album or a folder of albums another title and returns the title it had, which
     /// renaming it back takes.
     func rename(_ id: String, to title: String) async throws -> String
@@ -65,6 +114,8 @@ public nonisolated enum PhotosAlbumError: Error, LocalizedError, Sendable, Equat
     case notAllowed(String)
     case folderNotEmpty
     case folderIntoItself
+    /// A folder holding a smart album, named by their titles: deleted, it couldn't be brought back.
+    case cannotRestore(folder: String, album: String)
     case changeFailed(String)
 
     public var errorDescription: String? {
@@ -74,6 +125,8 @@ public nonisolated enum PhotosAlbumError: Error, LocalizedError, Sendable, Equat
         case let .notAllowed(title): "Photos doesn't allow this change to “\(title)”."
         case .folderNotEmpty: "The folder isn't empty."
         case .folderIntoItself: "A folder can't go inside itself."
+        case let .cannotRestore(folder, album):
+            "“\(folder)” holds the smart album “\(album)”, which couldn't be brought back after an undo. Delete the folder in Photos."
         case let .changeFailed(reason): "Photos couldn't make the change: \(reason)"
         }
     }

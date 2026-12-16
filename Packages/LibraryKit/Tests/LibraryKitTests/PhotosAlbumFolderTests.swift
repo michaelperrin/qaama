@@ -18,6 +18,14 @@ struct PhotosAlbumFolderTests {
         #expect(list.folder(id: "gone") == nil)
     }
 
+    @Test func aFolderNamesEverythingInItForItsDeletion() throws {
+        let travels = try #require(PhotosAlbumNode.folderContents("travels", in: list.tree))
+        #expect(travels.ids == ["travels", "asia", "japan", "iceland"])
+        #expect(travels.albumCount == 2)
+        #expect(PhotosAlbumNode.folderContents("asia", in: list.tree)?.ids == ["asia", "japan"])
+        #expect(PhotosAlbumNode.folderContents("portfolio", in: list.tree) == nil, "an album isn't a folder")
+    }
+
     @Test func aFolderIsOnlyLookedAtAndEdited() {
         let source = PhotosLibrarySource(folder: PhotosAlbumFolder(id: "travels", title: "Travels"))
         #expect(source.displayName == "Travels")

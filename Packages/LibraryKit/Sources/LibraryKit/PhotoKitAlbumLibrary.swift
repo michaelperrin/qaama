@@ -95,6 +95,75 @@ public nonisolated struct PhotoKitAlbumLibrary: PhotosAlbumLibrary {
         return previous
     }
 
+    public func folderSnapshot(id: String) async throws -> PhotosAlbumFolderSnapshot {
+        let folder = try Self.folder(id, allowing: .delete)
+        let parent = Self.parentFolder(of: folder)
+        let siblings = Self.identifiers(of: Self.children(of: parent))
+        let next = siblings.firstIndex(of: id).flatMap { siblings.dropFirst($0 + 1).first }
+        return try PhotosAlbumFolderSnapshot(content: Self.content(of: folder, in: folder),
+                                             place: PhotosAlbumPlace(folderID: parent?.localIdentifier, nextID: next))
+    }
+
+    public func deleteFolderAndContents(id: String) async throws {
+        let folder = try Self.folder(id, allowing: .delete)
+        var albums: [PHAssetCollection] = [], folders: [PHCollectionList] = [folder]
+        Self.collect(in: folder, albums: &albums, folders: &folders)
+        // Everything named, not only the folder: what Photos does with the albums of a folder deleted
+        // alone isn't documented, and an album left behind would come back twice after an undo.
+        // PhotoKit runs the change block once, on its own queue: a single hand-over.
+        let handOver = UncheckedSendable((albums, folders))
+        try await Self.perform {
+            let (albums, folders) = handOver.value
+            if !albums.isEmpty {
+                PHAssetCollectionChangeRequest.deleteAssetCollections(albums as NSArray)
+            }
+            PHCollectionListChangeRequest.deleteCollectionLists(folders as NSArray)
+        }
+        Self.logger.notice("Deleted album folder \(id, privacy: .public) with \(albums.count) albums and \(folders.count - 1) folders")
+    }
+
+    public func restoreFolder(_ content: PhotosAlbumFolderContent, inFolder parentID: String?) async throws -> [String: String] {
+        let parent = try parentID.map { try Self.folder($0, allowing: .addContent) }
+        let created = OSAllocatedUnfairLock<[String: String]>(initialState: [:])
+        let handOver = UncheckedSendable(parent)
+        // One change for the whole tree: a creation request takes the placeholders of what goes in it.
+        try await Self.perform {
+            func create(_ folder: PhotosAlbumFolderContent) -> PHObjectPlaceholder {
+                let request = PHCollectionListChangeRequest.creationRequestForCollectionList(withTitle: folder.title)
+                var children: [PHObjectPlaceholder] = []
+                for child in folder.children {
+                    switch child {
+                    case let .album(id, title, assetIDs):
+                        let album = PHAssetCollectionChangeRequest.creationRequestForAssetCollection(withTitle: title)
+                        let assets = Self.assets(assetIDs)
+                        if !assets.isEmpty {
+                            album.addAssets(assets as NSArray)
+                        }
+                        let placeholder = album.placeholderForCreatedAssetCollection
+                        created.withLock { $0[id] = placeholder.localIdentifier }
+                        children.append(placeholder)
+                    case let .folder(inner):
+                        children.append(create(inner))
+                    }
+                }
+                if !children.isEmpty {
+                    request.addChildCollections(children as NSArray)
+                }
+                let placeholder = request.placeholderForCreatedCollectionList
+                created.withLock { $0[folder.id] = placeholder.localIdentifier }
+                return placeholder
+            }
+            let root = create(content)
+            if let parent = handOver.value {
+                PHCollectionListChangeRequest(for: parent)?.addChildCollections([root] as NSArray)
+            }
+        }
+        let ids = created.withLock { $0 }
+        guard ids[content.id] != nil else { throw PhotosAlbumError.changeFailed("no folder was created") }
+        Self.logger.notice("Created album folder \(ids[content.id] ?? "", privacy: .public) again with \(content.albumCount) albums")
+        return ids
+    }
+
     public func add(_ assetIDs: [String], toAlbum id: String) async throws -> [String] {
         let album = try Self.album(id, allowing: .addContent)
         let members = Set(Self.memberIDs(of: album))
@@ -232,6 +301,50 @@ public nonisolated struct PhotoKitAlbumLibrary: PhotosAlbumLibrary {
             return folder
         }
         throw PhotosAlbumError.albumUnavailable
+    }
+
+    /// What a folder holds, at any depth; `root` is the folder deleted, named when a smart album
+    /// makes it impossible to bring back.
+    private static func content(of folder: PHCollectionList, in root: PHCollectionList) throws -> PhotosAlbumFolderContent {
+        var children: [PhotosAlbumFolderContent.Child] = []
+        var failure: PhotosAlbumError?
+        PHCollection.fetchCollections(in: folder, options: nil).enumerateObjects { collection, _, stop in
+            do {
+                if let album = collection as? PHAssetCollection {
+                    // A smart album keeps rules PhotoKit can't write: created again, it would be a plain album.
+                    guard album.assetCollectionType == .album else {
+                        throw PhotosAlbumError.cannotRestore(folder: root.localizedTitle ?? "Folder", album: album.localizedTitle ?? "Album")
+                    }
+                    children.append(.album(id: album.localIdentifier, title: album.localizedTitle ?? "Album", assetIDs: memberIDs(of: album)))
+                } else if let inner = collection as? PHCollectionList {
+                    try children.append(.folder(content(of: inner, in: root)))
+                }
+            } catch {
+                failure = error as? PhotosAlbumError ?? .changeFailed(error.localizedDescription)
+                stop.pointee = true
+            }
+        }
+        if let failure {
+            throw failure
+        }
+        return PhotosAlbumFolderContent(id: folder.localIdentifier, title: folder.localizedTitle ?? "Folder", children: children)
+    }
+
+    /// Every album and folder inside a folder, at any depth.
+    private static func collect(in folder: PHCollectionList, albums: inout [PHAssetCollection], folders: inout [PHCollectionList]) {
+        var inner: [PHCollectionList] = [], found: [PHAssetCollection] = []
+        PHCollection.fetchCollections(in: folder, options: nil).enumerateObjects { collection, _, _ in
+            if let album = collection as? PHAssetCollection {
+                found.append(album)
+            } else if let list = collection as? PHCollectionList {
+                inner.append(list)
+            }
+        }
+        albums += found
+        for list in inner {
+            folders.append(list)
+            collect(in: list, albums: &albums, folders: &folders)
+        }
     }
 
     /// The user folder holding a collection; nil at the top level. The library's root folder, which

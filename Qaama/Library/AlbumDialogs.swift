@@ -2,18 +2,21 @@ import LibraryKit
 import SwiftUI
 
 /// A question about albums waiting for the user's answer: the name of a new album or folder, or
-/// the confirmation of a deletion.
+/// the confirmation of the deletion of an album or a folder.
 enum AlbumDialog {
     /// A new album in a folder (nil: at the top level), holding these photos.
     case newAlbum(folderID: String?, assetIDs: [LibraryAsset.ID])
     /// A new folder of albums in another folder (nil: at the top level).
     case newFolder(parentID: String?)
     case delete(PhotosAlbum)
+    /// A folder of albums, with the identifiers of everything in it (its own included) and how many
+    /// albums go with it.
+    case deleteFolder(id: String, title: String, contents: Set<String>, albumCount: Int)
 
     fileprivate var isNaming: Bool {
         switch self {
         case .newAlbum, .newFolder: true
-        case .delete: false
+        case .delete, .deleteFolder: false
         }
     }
 
@@ -30,13 +33,13 @@ extension View {
     /// `editor` is nil where there are no albums: nothing is ever shown then.
     func albumDialogs(_ dialog: Binding<AlbumDialog?>, editor: PhotosAlbumEditor?, error: Binding<String?>,
                       onCreated: @escaping (AlbumDialog, String) -> Void = { _, _ in },
-                      onDeleted: @escaping (PhotosAlbum) -> Void = { _ in }) -> some View
+                      onDeleted: @escaping (AlbumDialog) -> Void = { _ in }) -> some View
     {
         modifier(AlbumDialogs(dialog: dialog, editor: editor, error: error, onCreated: onCreated, onDeleted: onDeleted))
     }
 }
 
-/// Asks for the name of a new album or folder, or confirms the deletion of an album, then has the
+/// Asks for the name of a new album or folder, or confirms the deletion of an album or a folder, then has the
 /// editor make the change. Shared by the sidebar and the grid.
 private struct AlbumDialogs: ViewModifier {
     @Binding var dialog: AlbumDialog?
@@ -45,7 +48,8 @@ private struct AlbumDialogs: ViewModifier {
     @Binding var error: String?
     /// Called with what was asked for and the identifier of the album or folder created.
     let onCreated: (AlbumDialog, String) -> Void
-    let onDeleted: (PhotosAlbum) -> Void
+    /// Called with what was deleted, once it is.
+    let onDeleted: (AlbumDialog) -> Void
 
     @State private var name = ""
     @Environment(\.undoManager) private var undoManager
@@ -58,12 +62,17 @@ private struct AlbumDialogs: ViewModifier {
                 Button("Cancel", role: .cancel) {}
             }
             .confirmationDialog(deletionTitle, isPresented: isPresented { !$0.isNaming }, titleVisibility: .visible, presenting: dialog) { asked in
-                if case let .delete(album) = asked {
-                    Button("Delete Album", role: .destructive) { delete(album) }
+                switch asked {
+                case .delete:
+                    Button("Delete Album", role: .destructive) { delete(asked) }
+                case .deleteFolder:
+                    Button("Delete Folder", role: .destructive) { delete(asked) }
+                case .newAlbum, .newFolder:
+                    EmptyView()
                 }
                 Button("Cancel", role: .cancel) {}
-            } message: { _ in
-                Text("The photos stay in your library.")
+            } message: { asked in
+                Text(deletionMessage(asked))
             }
             .onChange(of: dialog?.isNaming) { _, isNaming in
                 if isNaming == true, let dialog {
@@ -88,10 +97,19 @@ private struct AlbumDialogs: ViewModifier {
     }
 
     private var deletionTitle: String {
-        if case let .delete(album) = dialog {
-            return "Delete the album “\(album.title)”?"
+        switch dialog {
+        case let .delete(album): "Delete the album “\(album.title)”?"
+        case let .deleteFolder(_, title, _, _): "Delete the folder “\(title)”?"
+        case .newAlbum, .newFolder, nil: ""
         }
-        return ""
+    }
+
+    private func deletionMessage(_ asked: AlbumDialog) -> String {
+        guard case let .deleteFolder(_, _, _, albumCount) = asked, albumCount > 0 else {
+            return "The photos stay in your library."
+        }
+        let albums = albumCount == 1 ? "The album in it is" : "The \(albumCount) albums in it are"
+        return "\(albums) deleted too. The photos stay in your library."
     }
 
     private func create(_ asked: AlbumDialog) {
@@ -107,7 +125,7 @@ private struct AlbumDialogs: ViewModifier {
                 case let .newFolder(parentID):
                     let id = try await editor.createFolder(titled: title, inFolder: parentID, undoManager: undoManager)
                     onCreated(asked, id)
-                case .delete:
+                case .delete, .deleteFolder:
                     break
                 }
             } catch {
@@ -116,12 +134,19 @@ private struct AlbumDialogs: ViewModifier {
         }
     }
 
-    private func delete(_ album: PhotosAlbum) {
+    private func delete(_ asked: AlbumDialog) {
         guard let editor else { return }
         Task {
             do {
-                try await editor.deleteAlbum(id: album.id, undoManager: undoManager)
-                onDeleted(album)
+                switch asked {
+                case let .delete(album):
+                    try await editor.deleteAlbum(id: album.id, undoManager: undoManager)
+                case let .deleteFolder(id, _, _, _):
+                    try await editor.deleteFolder(id: id, undoManager: undoManager)
+                case .newAlbum, .newFolder:
+                    return
+                }
+                onDeleted(asked)
             } catch {
                 self.error = error.localizedDescription
             }

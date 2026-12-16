@@ -56,6 +56,34 @@ public nonisolated enum PhotosAlbumNode: Hashable, Sendable, Identifiable {
         }
     }
 
+    /// The folder `id` in `nodes`, at any depth, with every album and folder in it: their
+    /// identifiers (the folder's own included) and how many albums. Nil when it isn't there.
+    public static func folderContents(_ id: String, in nodes: [PhotosAlbumNode]) -> (ids: Set<String>, albumCount: Int)? {
+        for node in nodes {
+            guard case let .folder(folderID, _, children) = node else { continue }
+            if folderID == id {
+                var ids: Set<String> = [id]
+                var albums = 0
+                func visit(_ nodes: [PhotosAlbumNode]) {
+                    for node in nodes {
+                        ids.insert(node.id)
+                        if case let .folder(_, _, inner) = node {
+                            visit(inner)
+                        } else {
+                            albums += 1
+                        }
+                    }
+                }
+                visit(children)
+                return (ids, albums)
+            }
+            if let found = folderContents(id, in: children) {
+                return found
+            }
+        }
+        return nil
+    }
+
     /// Nil for albums, so `OutlineGroup` treats them as leaves.
     public var children: [PhotosAlbumNode]? {
         if case let .folder(_, _, children) = self {
