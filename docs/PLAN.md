@@ -4908,6 +4908,37 @@ Interface
         unique ‹ › 📅 (option A), plutôt que le calendrier à droite ou sans capsule ; les deux
         capsules retenues le 2/12 ne se font plus devant le titre.
       - Vu par Michaël dans l'app : « C'est beaucoup mieux ! ».
+- [x] Dossiers de presets d'ajustements (16/12/2026). Demande de Michaël : « Pour les
+      ajustements, ajouter une notion de dossiers pour les presets -> possibilité de créer des
+      nouveaux dossiers, de déplacer un preset dedans, etc. »
+      - Stockage : un dossier de presets est un sous-dossier de `Presets/` (Application Support),
+        un seul niveau ; le fichier reste lisible et se range aussi à la main dans le Finder.
+        `PresetStore` lit le dossier et ses sous-dossiers ; `Preset.id` devient « dossier/nom »
+        (deux dossiers peuvent tenir chacun un preset du même nom). Rien à migrer : les presets
+        existants sont à la racine, hors dossier.
+      - Menu « Apply Preset » : un sous-menu par dossier (dossiers en tête, comme le Finder sait
+        les garder), puis les presets hors dossier, puis « Manage Presets… » (aussi dans
+        Image › Adjustments), qui remplace le sous-menu « Delete Preset ».
+      - Feuille « Manage Presets » (`PresetManagerSheet`) : liste des dossiers dépliables et des
+        presets ; New Folder crée « untitled folder » et le renomme aussitôt dans sa ligne, comme
+        le Finder ; renommer dans la ligne (menu contextuel, double clic ou Retour, champ partagé
+        avec les masques : `InlineNameField`) ; déplacer par glisser sur un dossier (ou sur une
+        ligne du dossier visé, racine comprise) ou par « Move To » ; supprimer par le menu ou la
+        touche Effacer, sans confirmation, un dossier emportant ses presets. Un déplacement ou un
+        renommage ne remplace jamais un autre preset : erreur affichée.
+      - Choix : gérer dans une feuille plutôt que dans l'inspecteur, où une liste de presets
+        aurait poussé les curseurs vers le bas ; un menu ne peut pas porter de menu contextuel ni
+        de glisser-déposer. L'enregistrement passe d'une alerte à une feuille (nom + dossier, le
+        dernier dossier choisi proposé), une alerte ne pouvant tenir de menu local.
+      - Annulation : renommer, déplacer, créer et supprimer (preset ou dossier) passent par
+        l'`UndoManager` de la feuille, chaque inverse enregistrant le sien sous le même nom (Redo
+        Move Preset). Enregistrer un preset reste non annulable, comme avant.
+      - Vérifié : tests de `PresetStore` (`PresetFolderTests`), rendu des deux feuilles par sonde
+        hors écran. Non vérifié dans l'app : clics, glisser-déposer, renommage dans la ligne, et
+        quel gestionnaire d'annulation SwiftUI donne dans une feuille (celui de la feuille ou de
+        la fenêtre).
+      - Leçon de sonde : une feuille attachée ramène la fenêtre hôte sur l'écran (vue à
+        (-150, -127)) malgré `UnconstrainedWindow` ; replacer la fenêtre après l'ouverture.
 
 - [ ] Extension d'édition pour Photos (`PHEditingExtension`) et extension de partage.
 - [ ] HDR (gain map, EDR sur écran compatible), vidéo courte peut‑être.

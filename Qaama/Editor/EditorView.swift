@@ -213,7 +213,7 @@ struct EditorPane: View {
             .contextMenu { photoMenu }
             .modifier(InspectorControls(model: model, tab: $panel.inspectorTab, isVisible: $isInspectorVisible))
             .modifier(ShowOriginalKey(session: session))
-            .presetNamingPrompt(model: model, presets: panel.presets)
+            .presetSheets(model: model, presets: panel.presets)
             .focusedSceneValue(\.editor, model)
             .focusedSceneValue(\.exportAction, model.canExport ? ExportAction(openExport) : nil)
             .focusedSceneValue(\.exportOriginalsAction, model.asset.map { asset in ExportAction { originalsRequest = [asset] } })

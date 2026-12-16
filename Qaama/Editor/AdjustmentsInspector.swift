@@ -110,20 +110,30 @@ private struct PresetsCard: View, Equatable {
         Section("Presets") {
             HStack {
                 Menu("Apply Preset") {
-                    if presets.presets.isEmpty {
-                        Text("No presets yet")
-                    }
-                    ForEach(presets.presets) { preset in
-                        Button(preset.name) { model.apply(preset) }
-                    }
-                    if !presets.presets.isEmpty {
-                        Divider()
-                        Menu("Delete Preset") {
-                            ForEach(presets.presets) { preset in
-                                Button(preset.name, role: .destructive) { try? presets.delete(preset) }
+                    // Folders first, as the Finder can keep them, each a submenu of its presets.
+                    ForEach(presets.folders, id: \.self) { folder in
+                        Menu(folder) {
+                            let held = presets.presets(in: folder)
+                            if held.isEmpty {
+                                Text("No Presets")
+                            }
+                            ForEach(held) { preset in
+                                Button(preset.name) { model.apply(preset) }
                             }
                         }
                     }
+                    let loose = presets.presets(in: nil)
+                    if !presets.folders.isEmpty, !loose.isEmpty {
+                        Divider()
+                    }
+                    if presets.presets.isEmpty, presets.folders.isEmpty {
+                        Text("No presets yet")
+                    }
+                    ForEach(loose) { preset in
+                        Button(preset.name) { model.apply(preset) }
+                    }
+                    Divider()
+                    Button("Manage Presets…") { model.isManagingPresets = true }
                 }
                 .disabled(!model.isOpen)
                 Spacer()
@@ -581,45 +591,107 @@ private struct VignetteCard: View, Equatable {
     }
 }
 
-/// Asks for a preset's name when the model requests one, from the inspector's button or the Image
-/// menu. Attached to the whole column so it shows whichever tab is open.
-private struct PresetNamingPrompt: ViewModifier {
+/// Asks for a preset's name, and the folder to save it in, when the model requests one, from the
+/// inspector's button or the Image menu; and shows the sheet that sorts the presets into folders.
+/// Attached to the whole column so they show whichever tab is open.
+private struct PresetSheets: ViewModifier {
     @Bindable var model: EditorModel
     let presets: PresetStore
-    @State private var presetName = ""
-    @State private var presetError: String?
+    /// Where the last preset went: the next one is offered the same folder.
+    @State private var lastFolder: String?
 
     func body(content: Content) -> some View {
         content
-            .alert("Save Preset", isPresented: $model.isNamingPreset) {
-                TextField("Name", text: $presetName)
-                Button("Save") {
-                    do {
-                        try presets.save(model.adjustments, named: presetName)
-                        presetName = ""
-                    } catch {
-                        presetError = error.localizedDescription
-                    }
+            .sheet(isPresented: $model.isNamingPreset) {
+                SavePresetSheet(presets: presets, folder: presets.folders.contains(lastFolder ?? "") ? lastFolder : nil) { name, folder in
+                    try presets.save(model.adjustments, named: name, in: folder)
+                    lastFolder = folder
+                    model.isNamingPreset = false
+                } onCancel: {
+                    model.isNamingPreset = false
                 }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("The current adjustments will be saved under this name. Crop and straighten are not part of a preset.")
             }
-            .alert("Couldn't Save Preset", isPresented: Binding(get: { presetError != nil }, set: {
-                if !$0 {
-                    presetError = nil
-                }
-            })) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(presetError ?? "")
+            .sheet(isPresented: $model.isManagingPresets) {
+                PresetManagerSheet(presets: presets) { model.isManagingPresets = false }
             }
     }
 }
 
+/// Asks for the name of a new preset and the folder to save it in.
+private struct SavePresetSheet: View {
+    let presets: PresetStore
+    /// Saves under the name typed, in the folder chosen (nil: outside the folders); what it throws
+    /// is shown in the sheet.
+    let save: (String, String?) throws -> Void
+    let onCancel: () -> Void
+
+    @State private var name = ""
+    @State private var folder: String?
+    @State private var error: String?
+    @FocusState private var isNameFocused: Bool
+
+    init(presets: PresetStore, folder: String?, save: @escaping (String, String?) throws -> Void, onCancel: @escaping () -> Void) {
+        self.presets = presets
+        self.save = save
+        self.onCancel = onCancel
+        _folder = State(initialValue: folder)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Form {
+                Section {
+                    TextField("Name", text: $name)
+                        .focused($isNameFocused)
+                        .onSubmit(saveTyped)
+                    if !presets.folders.isEmpty {
+                        Picker("Folder", selection: $folder) {
+                            Text("None").tag(String?.none)
+                            Divider()
+                            ForEach(presets.folders, id: \.self) { Text($0).tag(Optional($0)) }
+                        }
+                    }
+                } header: {
+                    Text("Save Preset")
+                } footer: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("The current adjustments will be saved under this name. Crop and straighten are not part of a preset.")
+                            .foregroundStyle(.secondary)
+                        if let error {
+                            Text(error).foregroundStyle(.red)
+                        }
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            .scrollDisabled(true)
+            .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel, action: onCancel)
+                    .keyboardShortcut(.cancelAction)
+                Button("Save", action: saveTyped)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            .padding([.horizontal, .bottom], 20)
+        }
+        .frame(width: 400)
+        .onAppear { isNameFocused = true }
+    }
+
+    private func saveTyped() {
+        do {
+            try save(name, folder)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
 extension View {
-    func presetNamingPrompt(model: EditorModel, presets: PresetStore) -> some View {
-        modifier(PresetNamingPrompt(model: model, presets: presets))
+    func presetSheets(model: EditorModel, presets: PresetStore) -> some View {
+        modifier(PresetSheets(model: model, presets: presets))
     }
 }
 

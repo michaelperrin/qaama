@@ -487,8 +487,14 @@ can feed a website one day. Dates are when the feature landed.
 - A change that couldn't be saved or applied shows a warning sign in the toolbar, without
   stopping the work; a click on it tells what went wrong, and Dismiss removes it. A photo that
   couldn't be opened says why in its place (2026-12-02).
-- Presets: save the current adjustments under a name, apply or delete them from a menu; stored as
+- Presets: save the current adjustments under a name and apply them from a menu; stored as
   readable JSON files (2026-10-30).
+  - Preset folders (2026-12-16): the Apply Preset menu opens each folder as a submenu. Manage
+    Presets…, in that menu and in Image › Adjustments, lists the folders and the presets: New
+    Folder, rename in place (double click, Return or the context menu), drag a preset onto a
+    folder or use Move To, delete a preset or a folder with its presets. Every change is
+    undoable. Save Preset asks for the folder too. Folders are subfolders on disk, readable and
+    sortable in the Finder.
 - Copy and paste adjustments between photos (Image › Adjustments menu, ⇧⌘C, ⇧⌘V, and the
   thumbnails' context menu without opening the editor, to one photo or the whole selection);
   the crop stays with each photo; undoable (2026-10-30).

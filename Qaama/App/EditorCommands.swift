@@ -287,7 +287,7 @@ extension FocusedValues {
 /// canvas of the open photo, else the grid), Zoom to Fit and Actual Size, the thumbnail shape (square
 /// or whole photo), Go to Month, and the Image menu:
 /// Adjust Date & Time, Location (assign, remove, revert, copy, paste), Rating and Flag (`DecisionMenuItems`), the albums (Add to Album, Add to the last album, Remove from
-/// Album), Duplicate, Delete and Adjustments (copy, paste, create a preset). Act on the key window:
+/// Album), Duplicate, Delete and Adjustments (copy, paste, create and manage presets). Act on the key window:
 /// its inspector column, its export, its selection or open photo, its focused editor.
 ///
 /// The 1 to 5, 0, P, X and U keys belong to the items of the Rating and Flag submenus, so they work
@@ -509,6 +509,8 @@ struct EditorCommands: Commands {
                 Divider()
                 Button("Create Preset…") { editor?.requestPresetName() }
                     .disabled(editor?.isOpen != true || editor?.inspector.canSavePreset != true)
+                Button("Manage Presets…") { editor?.isManagingPresets = true }
+                    .disabled(editor?.isOpen != true)
                 Divider()
                 // The crop and the retouches stay; Revert to Original takes them too.
                 Button("Reset Adjustments") { editor?.resetAdjustments() }

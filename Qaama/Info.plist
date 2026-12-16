@@ -62,6 +62,16 @@
 			<key>UTTypeIdentifier</key>
 			<string>fr.michaelperrin.qaama.keyword</string>
 		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Qaama preset</string>
+			<key>UTTypeIdentifier</key>
+			<string>fr.michaelperrin.qaama.preset</string>
+		</dict>
 	</array>
 </dict>
 </plist>

@@ -641,6 +641,10 @@ public final class EditorModel {
         isNamingPreset = true
     }
 
+    /// Set when the user asks to sort the presets into folders (menu or inspector); the editor
+    /// shows the sheet that does.
+    public var isManagingPresets = false
+
     /// Replaces the adjustments of the layer being edited (the whole photo, or the selected mask)
     /// with a preset's; geometry and the other layers are untouched.
     public func apply(_ preset: Preset) {
