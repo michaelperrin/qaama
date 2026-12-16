@@ -318,7 +318,7 @@ struct LibraryContentView: View {
         }
         LibraryQueryToolbar(source: source, panels: filterPanels ?? ownFilterPanels, presets: presetSaving, showsSort: !showsMap)
         if source.capabilities.contains(.editing) {
-            // Share, Favorite and Rotate Left share a capsule, as in Photos and in the editor.
+            // Share, Favorite, Rating and Rotate Left share a capsule, as in the editor.
             ToolbarSpacer(.fixed, placement: .primaryAction)
             ToolbarItem(placement: .primaryAction) {
                 SelectionShareLink(source: source, selection: $selection)
@@ -326,6 +326,11 @@ struct LibraryContentView: View {
             if source.capabilities.contains(.favorite) {
                 ToolbarItem(placement: .primaryAction) {
                     SelectionFavoriteButton(source: source, selection: $selection) { decide(.favorite($0)) }
+                }
+            }
+            if source.capabilities.contains(.rating) {
+                ToolbarItem(placement: .primaryAction) {
+                    SelectionRatingMenu(source: source, selection: $selection) { decide(.rating($0)) }
                 }
             }
             ToolbarItem(placement: .primaryAction) {
@@ -1099,6 +1104,23 @@ private struct SelectionFavoriteButton: View {
         let isFavorite = !selection.isEmpty && selection.count <= AssetInfoModel.selectionLimit
             && selection.allSatisfy { source.asset(id: $0)?.isFavorite == true }
         FavoriteToolbarButton(isFavorite: isFavorite) { setFavorite(!isFavorite) }
+            .disabled(selection.isEmpty)
+    }
+}
+
+/// The toolbar's Rating, next to the grid: filled when the selected photos share a rating, read for
+/// a selection small enough to look up on every update (a larger one checks nothing, and offers
+/// Remove Rating), and disabled without a selection. A view of its own, so the photos are read here only.
+private struct SelectionRatingMenu: View {
+    let source: any LibrarySource
+    @Binding var selection: Set<LibraryAsset.ID>
+    let setRating: (Int) -> Void
+
+    var body: some View {
+        let shown = selection.count <= AssetInfoModel.selectionLimit ? selection.compactMap { source.asset(id: $0)?.rating } : []
+        let isTooLarge = shown.isEmpty && !selection.isEmpty
+        RatingToolbarMenu(rating: AssetInfoModel.shared(shown), hasRating: isTooLarge || shown.contains { $0 > 0 },
+                          setRating: setRating)
             .disabled(selection.isEmpty)
     }
 }

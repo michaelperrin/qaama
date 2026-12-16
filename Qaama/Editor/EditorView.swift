@@ -148,6 +148,13 @@ struct EditorToolbar: ToolbarContent {
                 }
             }
         }
+        if model.source.capabilities.contains(.rating), let asset = model.asset {
+            ToolbarItem(placement: .primaryAction) {
+                RatingToolbarMenu(rating: asset.rating, hasRating: asset.rating > 0) { rating in
+                    Task { await model.setRating(rating) }
+                }
+            }
+        }
         ToolbarItem(placement: .primaryAction) {
             RotateLeftButton { model.apply(.rotateLeft) }
                 .disabled(!model.isOpen)

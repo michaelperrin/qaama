@@ -38,6 +38,10 @@ detail in `docs/FEATURES.md`.
   away the crop too, which its place didn't tell.
 
 ### Library
+- A star button in the toolbar, next to Favorite, rates the selected photos, or the photo open in
+  the editor, from a menu of the five ratings; it is filled when they have one.
+- The ratings of the menus show their filled stars alone (★★★ rather than ★★★☆☆), easier to
+  tell apart at a glance.
 - The Filter Folders field sits at the top of the Folders section, above All Files, as Filter
   Albums sits at the top of Albums.
 

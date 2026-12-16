@@ -235,12 +235,16 @@ can feed a website one day. Dates are when the feature landed.
   that photo alone, without selecting it. Undoable.
 - Rating and flag from the context menus of the grid's thumbnails (acting on the selection when
   the photo is part of it) and of the photo open in the editor: a Rating submenu, as in the Image
-  menu, with the five ratings drawn as stars (★☆☆☆☆ to ★★★★★, the current one checked) and
-  Remove Rating (2026-12-03, a row of stars before); below a separator, Pick and Reject, checked
-  at the current flag, then Remove Flag. Choosing the current flag again clears it. Remove Flag
-  is offered only when a photo has one, Pick and Reject only for folder photos (Photos has no
-  flags). Undoable (2026-11-19).
-- Image › Rating and Image › Flag: rate (items drawn as stars, ★☆☆☆☆ to ★★★★★, keys 1–5, Remove
+  menu, with the five ratings drawn as stars (★ to ★★★★★, filled stars only since 2026-12-16,
+  the current one checked) and Remove Rating (2026-12-03, a row of stars before); below a
+  separator, Pick and Reject, checked at the current flag, then Remove Flag. Choosing the
+  current flag again clears it. Remove Flag is offered only when a photo has one, Pick and Reject
+  only for folder photos (Photos has no flags). Undoable (2026-11-19).
+- Rating from the toolbar (2026-12-16): a star button next to Favorite, in the grid (for the
+  selection, disabled without one) and in the editor (for the photo open), opens the five ratings
+  drawn as stars, the current one checked, and Remove Rating. The star is filled when the photos
+  share a rating. Shown only where the library stores ratings. Undoable.
+- Image › Rating and Image › Flag: rate (items drawn as stars, ★ to ★★★★★, keys 1–5, Remove
   Rating with 0) and pick,
   reject or unflag (P, X, U) the photos selected in the grid or the photo open in the editor; the
   menu checks the current value. Undoable (2026-11-06, Remove Rating 2026-11-19).
