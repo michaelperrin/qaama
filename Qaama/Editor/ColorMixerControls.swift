@@ -25,12 +25,6 @@ struct ColorMixerControls: View {
             slider("Saturation", \.saturation, gradient: SliderGradients.saturation(of: range))
             slider("Luminance", \.luminance, gradient: SliderGradients.luminance(of: range))
         }
-        if ranges != nil {
-            Button("Reset Color Mixer") {
-                model.adjustments.hsl = nil
-                model.commitChange(named: "Reset Color Mixer")
-            }
-        }
     }
 
     /// A slider on one component of the picked range.

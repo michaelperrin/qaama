@@ -62,7 +62,6 @@ struct AdjustmentsInspector: View {
             }
             CardReader { SelectiveClarityCard(model: model) }
             CardReader { VignetteCard(model: model) }
-            CardReader { HistoryCard(model: model) }
         }
         .formStyle(.grouped)
     }
@@ -187,6 +186,8 @@ private struct SliderGroupCard: View, Equatable {
     let group: AdjustmentGroup
     let sliders: [Slider]
     let isEnabled: Bool
+    /// The card holds something to reset.
+    let isTouched: Bool
     private nonisolated let identity: ObjectIdentifier
 
     init(_ title: LocalizedStringKey, _ group: AdjustmentGroup, model: EditorModel, sliders: [Slider]) {
@@ -195,12 +196,13 @@ private struct SliderGroupCard: View, Equatable {
         self.group = group
         self.sliders = sliders
         isEnabled = model.inspector.switches.isEnabled(group)
+        isTouched = model.inspector.touched.contains(.group(group))
         identity = ObjectIdentifier(model)
     }
 
     var body: some View {
         Section {
-            SectionSwitch(title, group: group, isEnabled: isEnabled, model: model)
+            SectionSwitch(title, group: group, isEnabled: isEnabled, isTouched: isTouched, model: model)
             SliderStack {
                 ForEach(sliders.indices, id: \.self) { index in
                     CardSlider(sliders[index], of: group, model: model)
@@ -214,7 +216,7 @@ private struct SliderGroupCard: View, Equatable {
     nonisolated static func == (lhs: SliderGroupCard, rhs: SliderGroupCard) -> Bool {
         // The title and the sliders are those of the group, fixed by the inspector: comparing the group
         // compares them, and they can't be read here, off the main actor (not Sendable).
-        lhs.identity == rhs.identity && lhs.group == rhs.group && lhs.isEnabled == rhs.isEnabled
+        lhs.identity == rhs.identity && lhs.group == rhs.group && lhs.isEnabled == rhs.isEnabled && lhs.isTouched == rhs.isTouched
     }
 }
 
@@ -233,19 +235,22 @@ private extension CardSlider {
 private struct WhiteBalanceCard: View, Equatable {
     let model: EditorModel
     let isEnabled: Bool
+    /// The card holds something to reset.
+    let isTouched: Bool
     let isPicking: Bool
     private nonisolated let identity: ObjectIdentifier
 
     init(model: EditorModel) {
         self.model = model
         isEnabled = model.inspector.switches.isEnabled(.whiteBalance)
+        isTouched = model.inspector.touched.contains(.group(.whiteBalance))
         isPicking = model.isPickingNeutralGray
         identity = ObjectIdentifier(model)
     }
 
     var body: some View {
         Section {
-            SectionSwitch("White Balance", group: .whiteBalance, isEnabled: isEnabled, model: model)
+            SectionSwitch("White Balance", group: .whiteBalance, isEnabled: isEnabled, isTouched: isTouched, model: model)
             SliderStack {
                 NeutralGrayRow(isPicking: .snapshot(isPicking) { isPicking in
                     if isPicking {
@@ -264,7 +269,7 @@ private struct WhiteBalanceCard: View, Equatable {
     }
 
     nonisolated static func == (lhs: WhiteBalanceCard, rhs: WhiteBalanceCard) -> Bool {
-        lhs.identity == rhs.identity && lhs.isEnabled == rhs.isEnabled && lhs.isPicking == rhs.isPicking
+        lhs.identity == rhs.identity && lhs.isEnabled == rhs.isEnabled && lhs.isTouched == rhs.isTouched && lhs.isPicking == rhs.isPicking
     }
 }
 
@@ -298,12 +303,13 @@ private struct NeutralGrayRow: View {
 }
 
 private extension SectionSwitch {
-    /// The switch of a group of adjustments, which turns it off and keeps its values.
-    init(_ title: LocalizedStringKey, group: AdjustmentGroup, isEnabled: Bool, model: EditorModel) {
+    /// The switch of a group of adjustments, which turns it off and keeps its values, and the
+    /// button that resets the group when `isTouched`.
+    init(_ title: LocalizedStringKey, group: AdjustmentGroup, isEnabled: Bool, isTouched: Bool, model: EditorModel) {
         self.init(title, isOn: .snapshot(isEnabled) { isEnabled in
             model.adjustments.setEnabled(isEnabled, for: group)
             model.commitChange()
-        })
+        }, reset: isTouched ? { model.reset(.group(group)) } : nil)
     }
 }
 
@@ -312,18 +318,21 @@ private struct CurvesCard: View, Equatable {
     let model: EditorModel
     let curves: Curves
     let isEnabled: Bool
+    /// The card holds something to reset.
+    let isTouched: Bool
     private nonisolated let identity: ObjectIdentifier
 
     init(model: EditorModel) {
         self.model = model
         curves = model.inspector.curves ?? Curves()
         isEnabled = model.inspector.switches.isEnabled(.curves)
+        isTouched = model.inspector.touched.contains(.group(.curves))
         identity = ObjectIdentifier(model)
     }
 
     var body: some View {
         Section {
-            SectionSwitch("Curves", group: .curves, isEnabled: isEnabled, model: model)
+            SectionSwitch("Curves", group: .curves, isEnabled: isEnabled, isTouched: isTouched, model: model)
             // Identity curves are stored as absent.
             CurveEditor(curves: .snapshot(curves) { model.adjustments.curves = $0.isIdentity ? nil : $0 }, onEditingEnded: model.commitChange)
                 .opacity(isEnabled ? 1 : 0.5)
@@ -332,7 +341,7 @@ private struct CurvesCard: View, Equatable {
     }
 
     nonisolated static func == (lhs: CurvesCard, rhs: CurvesCard) -> Bool {
-        lhs.identity == rhs.identity && lhs.curves == rhs.curves && lhs.isEnabled == rhs.isEnabled
+        lhs.identity == rhs.identity && lhs.curves == rhs.curves && lhs.isEnabled == rhs.isEnabled && lhs.isTouched == rhs.isTouched
     }
 }
 
@@ -341,25 +350,28 @@ private struct ColorMixerCard: View, Equatable {
     /// The ranges the mixer moved; nil when it is neutral.
     let ranges: Set<HSL.ColorRange>?
     let isEnabled: Bool
+    /// The card holds something to reset.
+    let isTouched: Bool
     private nonisolated let identity: ObjectIdentifier
 
     init(model: EditorModel) {
         self.model = model
         ranges = model.inspector.colorMixerRanges
         isEnabled = model.inspector.switches.isEnabled(.colorMixer)
+        isTouched = model.inspector.touched.contains(.group(.colorMixer))
         identity = ObjectIdentifier(model)
     }
 
     var body: some View {
         Section {
-            SectionSwitch("Color Mixer", group: .colorMixer, isEnabled: isEnabled, model: model)
+            SectionSwitch("Color Mixer", group: .colorMixer, isEnabled: isEnabled, isTouched: isTouched, model: model)
             ColorMixerControls(model: model, ranges: ranges)
                 .disabled(!isEnabled)
         }
     }
 
     nonisolated static func == (lhs: ColorMixerCard, rhs: ColorMixerCard) -> Bool {
-        lhs.identity == rhs.identity && lhs.ranges == rhs.ranges && lhs.isEnabled == rhs.isEnabled
+        lhs.identity == rhs.identity && lhs.ranges == rhs.ranges && lhs.isEnabled == rhs.isEnabled && lhs.isTouched == rhs.isTouched
     }
 }
 
@@ -371,18 +383,21 @@ private struct DenoiseCard: View, Equatable {
     /// what its engine picks for the file.
     let standard: DenoiseAmounts
     let isEnabled: Bool
+    /// The card holds something to reset.
+    let isTouched: Bool
     private nonisolated let identity: ObjectIdentifier
 
     init(model: EditorModel) {
         self.model = model
         standard = model.sourceImage?.defaultDenoise ?? .none
         isEnabled = model.inspector.switches.isEnabled(.denoise)
+        isTouched = model.inspector.touched.contains(.group(.denoise))
         identity = ObjectIdentifier(model)
     }
 
     var body: some View {
         Section {
-            SectionSwitch("Denoise", group: .denoise, isEnabled: isEnabled, model: model)
+            SectionSwitch("Denoise", group: .denoise, isEnabled: isEnabled, isTouched: isTouched, model: model)
             SliderStack {
                 slider("Luminance", \.luminance, standard: standard.luminance)
                 slider("Color", \.color, standard: standard.color)
@@ -398,7 +413,7 @@ private struct DenoiseCard: View, Equatable {
     }
 
     nonisolated static func == (lhs: DenoiseCard, rhs: DenoiseCard) -> Bool {
-        lhs.identity == rhs.identity && lhs.standard == rhs.standard && lhs.isEnabled == rhs.isEnabled
+        lhs.identity == rhs.identity && lhs.standard == rhs.standard && lhs.isEnabled == rhs.isEnabled && lhs.isTouched == rhs.isTouched
     }
 }
 
@@ -408,11 +423,13 @@ private struct MonochromeCard: View, Equatable {
     let model: EditorModel
     /// Nil until black and white is first switched on.
     let isOn: Bool?
+    let isTouched: Bool
     private nonisolated let identity: ObjectIdentifier
 
     init(model: EditorModel) {
         self.model = model
         isOn = model.inspector.monochromeSwitch
+        isTouched = model.inspector.touched.contains(.monochrome)
         identity = ObjectIdentifier(model)
     }
 
@@ -423,7 +440,7 @@ private struct MonochromeCard: View, Equatable {
                 monochrome.isEnabled = enabled
                 model.adjustments.monochrome = monochrome
                 model.commitChange()
-            })
+            }, reset: isTouched ? { model.reset(.monochrome) } : nil)
             // Hidden until black and white is first switched on; afterwards its mix stays in view.
             if let isOn {
                 SliderStack {
@@ -445,7 +462,7 @@ private struct MonochromeCard: View, Equatable {
     }
 
     nonisolated static func == (lhs: MonochromeCard, rhs: MonochromeCard) -> Bool {
-        lhs.identity == rhs.identity && lhs.isOn == rhs.isOn
+        lhs.identity == rhs.identity && lhs.isOn == rhs.isOn && lhs.isTouched == rhs.isTouched
     }
 }
 
@@ -454,24 +471,27 @@ private struct MonochromeCard: View, Equatable {
 private struct SelectiveClarityCard: View, Equatable {
     let model: EditorModel
     let isEnabled: Bool
+    /// The card holds something to reset.
+    let isTouched: Bool
     private nonisolated let identity: ObjectIdentifier
 
     init(model: EditorModel) {
         self.model = model
         isEnabled = model.inspector.switches.isEnabled(.selectiveClarity)
+        isTouched = model.inspector.touched.contains(.group(.selectiveClarity))
         identity = ObjectIdentifier(model)
     }
 
     var body: some View {
         Section {
-            SectionSwitch("Selective Clarity", group: .selectiveClarity, isEnabled: isEnabled, model: model)
+            SectionSwitch("Selective Clarity", group: .selectiveClarity, isEnabled: isEnabled, isTouched: isTouched, model: model)
             SelectiveClarityControls(model: model)
                 .disabled(!isEnabled)
         }
     }
 
     nonisolated static func == (lhs: SelectiveClarityCard, rhs: SelectiveClarityCard) -> Bool {
-        lhs.identity == rhs.identity && lhs.isEnabled == rhs.isEnabled
+        lhs.identity == rhs.identity && lhs.isEnabled == rhs.isEnabled && lhs.isTouched == rhs.isTouched
     }
 }
 
@@ -514,6 +534,7 @@ private struct SelectiveClarityControls: View {
 private struct VignetteCard: View, Equatable {
     let model: EditorModel
     let isOn: Bool
+    let isTouched: Bool
     /// Highlights only resist a darkening vignette.
     let darkens: Bool
     private nonisolated let identity: ObjectIdentifier
@@ -521,6 +542,7 @@ private struct VignetteCard: View, Equatable {
     init(model: EditorModel) {
         self.model = model
         isOn = model.inspector.vignetteSwitch
+        isTouched = model.inspector.touched.contains(.vignette)
         darkens = model.inspector.vignetteDarkens
         identity = ObjectIdentifier(model)
     }
@@ -532,7 +554,7 @@ private struct VignetteCard: View, Equatable {
                 vignette.isEnabled = enabled
                 model.adjustments.vignette = vignette
                 model.commitChange()
-            })
+            }, reset: isTouched ? { model.reset(.vignette) } : nil)
             // The sliders stay in view when the vignette is off: its settings are kept.
             SliderStack {
                 slider("Amount", \.amount, range: Vignette.amountRange)
@@ -555,40 +577,7 @@ private struct VignetteCard: View, Equatable {
     }
 
     nonisolated static func == (lhs: VignetteCard, rhs: VignetteCard) -> Bool {
-        lhs.identity == rhs.identity && lhs.isOn == rhs.isOn && lhs.darkens == rhs.darkens
-    }
-}
-
-/// Undo, Redo and Reset. The history is read here directly: it changes when a gesture ends, not
-/// while it runs.
-private struct HistoryCard: View, Equatable {
-    let model: EditorModel
-    let isIdentity: Bool
-    private nonisolated let identity: ObjectIdentifier
-
-    init(model: EditorModel) {
-        self.model = model
-        isIdentity = model.inspector.isIdentity
-        identity = ObjectIdentifier(model)
-    }
-
-    var body: some View {
-        Section {
-            HStack {
-                // Through the window's undo manager when there is one, so the Edit menu stays in step.
-                Button("Undo") { model.undoManager?.undo() ?? model.undo() }
-                    .disabled(!model.canUndo)
-                Button("Redo") { model.undoManager?.redo() ?? model.redo() }
-                    .disabled(!model.canRedo)
-                Spacer()
-                Button("Reset") { model.reset() }
-                    .disabled(isIdentity)
-            }
-        }
-    }
-
-    nonisolated static func == (lhs: HistoryCard, rhs: HistoryCard) -> Bool {
-        lhs.identity == rhs.identity && lhs.isIdentity == rhs.isIdentity
+        lhs.identity == rhs.identity && lhs.isOn == rhs.isOn && lhs.isTouched == rhs.isTouched && lhs.darkens == rhs.darkens
     }
 }
 

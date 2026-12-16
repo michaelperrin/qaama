@@ -59,6 +59,22 @@ public final class InspectorState {
         }
     }
 
+    /// Which cards hold something (`AdjustmentSet.isUntouched`), for their reset buttons.
+    public nonisolated struct TouchedParts: Equatable, Sendable {
+        private var touched: UInt16 = 0
+
+        public init(_ adjustments: AdjustmentSet) {
+            for (bit, part) in AdjustmentPart.allCases.enumerated() where !adjustments.isUntouched(part) {
+                touched |= 1 << bit
+            }
+        }
+
+        public func contains(_ part: AdjustmentPart) -> Bool {
+            guard let bit = AdjustmentPart.allCases.firstIndex(of: part) else { return false }
+            return touched & (1 << bit) != 0
+        }
+    }
+
     /// What the LUT card lays out: the table chosen and the switch; the intensity is a value.
     public nonisolated struct LUTChoice: Equatable, Sendable {
         public let name: String?
@@ -96,6 +112,8 @@ public final class InspectorState {
     // MARK: What the cards lay out
 
     public private(set) var switches: Switches
+    /// The cards of the layer being edited that hold something to reset.
+    public private(set) var touched: TouchedParts
     /// The black and white switch; nil until it is first switched on, when its mix isn't shown.
     public private(set) var monochromeSwitch: Bool?
     public private(set) var vignetteSwitch: Bool
@@ -109,8 +127,10 @@ public final class InspectorState {
     public private(set) var editingTarget: EditingTarget
     /// True when the layer being edited holds adjustments, which a preset can be saved from.
     public private(set) var canSavePreset: Bool
-    /// True when the recipe leaves the photo as it is: nothing to reset.
+    /// True when the recipe leaves the photo as it is: nothing to revert.
     public private(set) var isIdentity: Bool
+    /// True when some layer holds what the Adjustments tab set (`EditRecipe.hasAdjustments`).
+    public private(set) var hasAdjustments: Bool
 
     // MARK: What the sliders show
 
@@ -150,6 +170,7 @@ public final class InspectorState {
         let adjustments = index.map { recipe.layers[$0].adjustments } ?? recipe.global
         self.adjustments = adjustments
         switches = Switches(adjustments)
+        touched = TouchedParts(adjustments)
         monochromeSwitch = adjustments.monochrome?.isEnabled
         vignetteSwitch = adjustments.vignette?.isEnabled ?? false
         vignetteDarkens = (adjustments.vignette ?? Vignette()).amount < 0
@@ -159,6 +180,7 @@ public final class InspectorState {
         editingTarget = Self.editingTarget(at: index, in: recipe)
         canSavePreset = !adjustments.isIdentity
         isIdentity = recipe.isIdentity
+        hasAdjustments = recipe.hasAdjustments
         whiteBalance = SliderValues(.whiteBalance, of: adjustments)
         light = SliderValues(.light, of: adjustments)
         color = SliderValues(.color, of: adjustments)
@@ -195,6 +217,7 @@ public final class InspectorState {
         if adjustments != self.adjustments {
             self.adjustments = adjustments
             assign(\.switches, Switches(adjustments))
+            assign(\.touched, TouchedParts(adjustments))
             assign(\.monochromeSwitch, adjustments.monochrome?.isEnabled)
             assign(\.vignetteSwitch, adjustments.vignette?.isEnabled ?? false)
             assign(\.vignetteDarkens, (adjustments.vignette ?? Vignette()).amount < 0)
@@ -222,6 +245,7 @@ public final class InspectorState {
         assign(\.editingTarget, Self.editingTarget(at: index, in: recipe))
         assign(\.canSavePreset, !adjustments.isIdentity)
         assign(\.isIdentity, recipe.isIdentity)
+        assign(\.hasAdjustments, recipe.hasAdjustments)
     }
 
     /// Whether `ranges` are the ranges `hsl` moved, without building a set.

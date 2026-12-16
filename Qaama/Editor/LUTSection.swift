@@ -14,6 +14,8 @@ struct LUTSection: View, Equatable {
     let luts: LUTStore
     /// The table and the switch; the intensity is read by its slider alone.
     let lut: InspectorState.LUTChoice
+    /// The card holds something to reset.
+    let isTouched: Bool
     private nonisolated let identities: [ObjectIdentifier]
 
     @State private var isImporting = false
@@ -26,16 +28,17 @@ struct LUTSection: View, Equatable {
         self.model = model
         self.luts = luts
         lut = model.inspector.lutChoice
+        isTouched = model.inspector.touched.contains(.lut)
         identities = [ObjectIdentifier(model), ObjectIdentifier(luts)]
     }
 
     nonisolated static func == (lhs: LUTSection, rhs: LUTSection) -> Bool {
-        lhs.lut == rhs.lut && lhs.identities == rhs.identities
+        lhs.lut == rhs.lut && lhs.isTouched == rhs.isTouched && lhs.identities == rhs.identities
     }
 
     var body: some View {
         Section {
-            SectionSwitch("LUT", isOn: isEnabled)
+            SectionSwitch("LUT", isOn: isEnabled, reset: isTouched ? { [model] in model.reset(.lut) } : nil)
             Group {
                 // An empty library has nothing to choose from: lead to the one thing to do.
                 if luts.names.isEmpty, lut.name == nil {

@@ -152,7 +152,13 @@ enum InspectorDisplayCheck {
             try await check("whole-photo") { first.selectedLayerID = nil }
             try await check("other-photo") { shown.model = second }
             try await check("back-to-first") { shown.model = first }
-            try await check("reset") { first.reset() }
+            try await check("card-reset") { first.reset(.vignette) }
+            try await check("adjustments-reset") { first.resetAdjustments() }
+            try await check("revert") {
+                first.adjustments.exposure = 0.5
+                first.commitChange()
+                first.revertToOriginal()
+            }
             print("editor-display: \(checked.count) states, each drawn as a new inspector draws it")
             return []
         }

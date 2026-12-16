@@ -1126,9 +1126,26 @@ public final class EditorModel {
         scheduleSave()
     }
 
-    public func reset() {
+    /// Takes every edit away, crop and retouches included, as one undo step: the photo as it was
+    /// shot. Saved, it removes the recipe.
+    public func revertToOriginal() {
+        selectedLayerID = nil
         recipe = .identity
-        commitChange(named: "Revert to Original")
+        commitChange(named: EditActionName.revertToOriginal)
+    }
+
+    /// Takes away what the Adjustments tab set, on every layer, the masked layers with them; the
+    /// crop and the retouches stay.
+    public func resetAdjustments() {
+        selectedLayerID = nil
+        recipe = recipe.withoutAdjustments
+        commitChange(named: EditActionName.resetAdjustments)
+    }
+
+    /// Brings one card of the layer being edited back to how a photo starts.
+    public func reset(_ part: AdjustmentPart) {
+        adjustments.reset(part)
+        commitChange(named: EditActionName.reset(part))
     }
 
     /// Steps back one committed change. When the window has an undo manager, the Edit menu calls

@@ -259,7 +259,8 @@ struct EditorPane: View {
     }
 
     /// What can be done with the photo itself, on a secondary click: the items of the Image menu
-    /// that the grid's context menu has too. Only what applies is listed.
+    /// that the grid's context menu has too, and the two that take the edit away. Only what
+    /// applies is listed.
     @ViewBuilder
     private var photoMenu: some View {
         if let asset = model.asset {
@@ -270,6 +271,15 @@ struct EditorPane: View {
                               setFavorite: capabilities.contains(.favorite) ? { isFavorite in Task { await model.setFavorite(isFavorite) } } : nil,
                               setRating: capabilities.contains(.rating) ? { rating in Task { await model.setRating(rating) } } : nil,
                               setFlag: capabilities.contains(.flag) ? { flag in Task { await model.setFlag(flag) } } : nil)
+            Divider()
+        }
+        if model.inspector.hasAdjustments {
+            Button("Reset Adjustments") { model.resetAdjustments() }
+        }
+        if !model.inspector.isIdentity {
+            Button("Revert to Original") { model.revertToOriginal() }
+        }
+        if model.inspector.hasAdjustments || !model.inspector.isIdentity {
             Divider()
         }
         if let location {

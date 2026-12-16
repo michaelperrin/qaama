@@ -56,6 +56,23 @@ public struct EditRecipe: Codable, Hashable, Sendable {
         }
     }
 
+    /// True when a layer holds something the Adjustments tab set: a value stored, a switch turned
+    /// off, or a masked layer, even one with nothing to apply yet.
+    public var hasAdjustments: Bool {
+        layers.count > 1 || layers.contains { !$0.isEnabled || $0.adjustments != AdjustmentSet() }
+    }
+
+    /// The same recipe with nothing left of the Adjustments tab: the global layer emptied and the
+    /// masked layers gone. The crop and the retouches stay.
+    public var withoutAdjustments: EditRecipe {
+        var recipe = self
+        var global = layers.first ?? AdjustmentLayer()
+        global.adjustments = AdjustmentSet()
+        global.isEnabled = true
+        recipe.layers = [global]
+        return recipe
+    }
+
     /// Layers after the global one.
     public var maskedLayers: [AdjustmentLayer] {
         Array(layers.dropFirst())

@@ -509,7 +509,14 @@ struct EditorCommands: Commands {
                 Divider()
                 Button("Create Preset…") { editor?.requestPresetName() }
                     .disabled(editor?.isOpen != true || editor?.inspector.canSavePreset != true)
+                Divider()
+                // The crop and the retouches stay; Revert to Original takes them too.
+                Button("Reset Adjustments") { editor?.resetAdjustments() }
+                    .disabled(editor?.isOpen != true || editor?.inspector.hasAdjustments != true)
             }
+            // The photo open in the editor only: the grid has no command to revert several photos.
+            Button("Revert to Original") { editor?.revertToOriginal() }
+                .disabled(editor?.isOpen != true || editor?.inspector.isIdentity != false)
         }
     }
 

@@ -2634,6 +2634,33 @@ Export
       - Benchmark des vues `editor` sur machine chargée (charge 5 à 7) : tout bouge de +40 à
         +200 %, `editor/model-only` compris, que le changement ne touche pas ; non concluant,
         à refaire au calme. Rien de ce que lit un curseur n'a changé.
+- [x] Plus d'Undo / Redo / Reset en bas des ajustements, demandé par Michaël le 16/12/2026
+      (« Pour les ajustements je pense que Undo / Redo en bas ne servent à rien. Pour Reset, il
+      faudrait peut-être le placer ailleurs. Et faudrait-il un "Revert to original" quelque part
+      dans l'interface ? »). Constat en lisant le code : ce Reset remettait la recette à zéro,
+      recadrage, retouches et masques compris, sous le nom d'annulation « Revert to Original » ;
+      placé dans l'onglet Ajustements, rien ne le disait. Undo et Redo doublaient ⌘Z / ⇧⌘Z.
+      Proposition acceptée (« Oui pour tes 3 points. Ajouter le "Reset Adjustments". Pas besoin
+      du revert to original par lot. ») :
+      - Image › Revert to Original (`EditorModel.revertToOriginal()`) : tout part, une étape
+        d'annulation ; dans l'éditeur seulement (pas de commande sur la sélection de la grille).
+      - Image › Adjustments › Reset Adjustments (`resetAdjustments()`,
+        `EditRecipe.withoutAdjustments`) : les réglages de toutes les couches et les masques
+        partent, le recadrage et les retouches restent (les masques sont dans l'onglet
+        Ajustements, d'où ce choix). Les deux aussi dans le menu contextuel de la photo, listés
+        seulement quand ils ont un effet (`InspectorState.isIdentity`, `hasAdjustments`).
+      - Pas d'alerte de confirmation : tout s'annule, et le HIG la déconseille dans ce cas.
+      - Puis, sur une capture de Photomator (« peut être ajouter le petit bouton "revert"
+        (reset) pour chaque bloc d'ajustement ») : une flèche de retour à gauche de
+        l'interrupteur de chaque carte (`SectionSwitch`, `reset:`), affichée seulement quand la
+        carte contient quelque chose (`AdjustmentPart`, `AdjustmentSet.isUntouched`,
+        `reset(_:)`) ; elle ramène la carte à son état de départ (valeurs absentes, interrupteur
+        de groupe allumé ; noir et blanc, LUT et vignette éteints et oubliés), sur la couche en
+        cours d'édition, sous le nom « Reset Curves », etc. L'état « touchée » vient
+        d'`InspectorState.touched` (un masque de bits, comme les interrupteurs), qui ne change
+        pas pendant un glissé : une carte n'est pas reconstruite à chaque position de curseur.
+      - Vérifié : tests (EditModel, EditorKit, `editor-display` du benchmark des vues). Pas vu :
+        le clic sur la flèche et les menus dans l'appli.
 
 Qualité
 

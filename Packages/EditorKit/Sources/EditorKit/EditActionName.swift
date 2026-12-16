@@ -13,6 +13,19 @@ import Foundation
 /// several things at once gets the generic `several`.
 nonisolated enum EditActionName {
     static let several = "Adjustments"
+    static let revertToOriginal = "Revert to Original"
+    static let resetAdjustments = "Reset Adjustments"
+
+    /// "Reset Curves": the card's title after the verb.
+    static func reset(_ part: AdjustmentPart) -> String {
+        let title = switch part {
+        case let .group(group): groupName(group)
+        case .monochrome: "Black & White"
+        case .lut: "LUT"
+        case .vignette: "Vignette"
+        }
+        return "Reset \(title)"
+    }
 
     static func describing(from old: EditRecipe, to new: EditRecipe) -> String {
         var names: [String] = []

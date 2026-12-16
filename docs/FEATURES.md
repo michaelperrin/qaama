@@ -451,8 +451,8 @@ can feed a website one day. Dates are when the feature landed.
   full-size JPEG (2026-10-29).
 - No Save button: every change applies to the photo by itself, a moment after it is made, in the
   sidecar or in the Photos library, and at the latest when you move to another photo or go back
-  to the grid, or when the app quits. Undo, and the inspector's Reset, take it back. Escape goes back to the grid
-  (2026-11-30).
+  to the grid, or when the app quits. Undo, Reset Adjustments and Revert to Original take it
+  back. Escape goes back to the grid (2026-11-30).
 - A photo opened from the grid grows out of its thumbnail into the editor, and shows softened
   in its place until the original is decoded (2026-12-01).
 - Going back to the grid, the photo shrinks from the editor into its thumbnail (2026-12-02).
@@ -460,6 +460,11 @@ can feed a website one day. Dates are when the feature landed.
 - The editor opens on the inspector tab last chosen; the Info tab shows at once, with the
   histogram the grid's Info panel already had (2026-12-02).
 - Undo and redo per gesture, through the Edit menu and its shortcuts (2026-10-30).
+- Image › Revert to Original takes every edit away, crop and retouches included, and
+  Image › Adjustments › Reset Adjustments takes away the adjustments and the masks but keeps the
+  crop and the retouches. Both are in the photo's context menu too, and each is one undoable
+  step. Undo and Redo are in the Edit menu only, no longer at the bottom of the adjustments
+  (2026-12-16).
 - The Edit menu names what Undo and Redo take back: the setting moved (Undo Exposure, Undo
   Vignette Amount, Undo Red Hue), the switch flipped (Undo Turn Off Light) or the action
   (Undo Rotate Right, Undo Add Sky Mask, Undo Brush Stroke, Undo Apply Preset) (2026-11-18).
@@ -511,6 +516,9 @@ can feed a website one day. Dates are when the feature landed.
   (2026-11-11). A switch that is on is filled with the app's colors, lavender to pink to peach
   like a rising sun, and the title of a group that is off is dimmed, so what applies is read at a
   glance down the column (2026-12-16).
+- A card that holds something shows a reset arrow next to its switch: a click brings the whole
+  card back to how a photo starts, on the whole photo or the mask being edited, as one undoable
+  step. Down the column, the arrows also tell which cards were touched (2026-12-16).
 - Compact sliders: the color ones show on their track what each end does (cooler to warmer,
   green to magenta, gray to vivid, the hues a color range can turn to, darker to lighter); a
   value that was changed stands out; double-click a slider or its name to reset it (2026-11-11).

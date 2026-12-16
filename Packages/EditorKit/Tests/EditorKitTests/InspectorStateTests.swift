@@ -45,7 +45,12 @@ struct InspectorStateTests {
         check(state.colorMixerRanges == fresh.colorMixerRanges, "mixer ranges")
         check(state.maskedLayers == fresh.maskedLayers, "masked layers")
         check(state.editingTarget == fresh.editingTarget, "editing target")
-        check(state.canSavePreset == fresh.canSavePreset && state.isIdentity == fresh.isIdentity, "preset and reset")
+        check(state.canSavePreset == fresh.canSavePreset && state.isIdentity == fresh.isIdentity, "preset and revert")
+        check(state.touched == fresh.touched && state.hasAdjustments == fresh.hasAdjustments && state.hasAdjustments == model.recipe.hasAdjustments,
+              "resets")
+        for part in AdjustmentPart.allCases {
+            check(state.touched.contains(part) == !adjustments.isUntouched(part), "reset of \(part)")
+        }
         check(state.whiteBalance == fresh.whiteBalance && state.light == fresh.light && state.color == fresh.color && state.detail == fresh.detail
             && state.effects == fresh.effects, "slider values")
         check(state.curves == fresh.curves && state.colorMixer == fresh.colorMixer && state.denoise == fresh.denoise, "curves, mixer, denoise")
@@ -161,9 +166,14 @@ struct InspectorStateTests {
         expectCurrent(model, "pasted")
         model.apply(.rotateLeft)
         expectCurrent(model, "turned")
-        model.reset()
+        model.reset(.group(.light))
+        expectCurrent(model, "card reset")
+        model.resetAdjustments()
+        #expect(!model.inspector.hasAdjustments && model.inspector.maskedLayers.isEmpty && !model.inspector.isIdentity)
+        expectCurrent(model, "adjustments reset")
+        model.revertToOriginal()
         #expect(model.inspector.isIdentity && !model.inspector.canSavePreset && model.inspector.maskedLayers.isEmpty)
-        expectCurrent(model, "reset")
+        expectCurrent(model, "reverted")
 
         // The next photo, in the same inspector, comes with its own cards.
         let other = EditorModel(assetID: "stub-1", source: source, renderer: nil)
@@ -195,7 +205,8 @@ struct InspectorStateTests {
             ("vignette switch", { _ = state.vignetteSwitch }), ("vignette highlights", { _ = state.vignetteDarkens }),
             ("LUT choice", { _ = state.lutChoice }), ("mixer ranges", { _ = state.colorMixerRanges }),
             ("masked layers", { _ = state.maskedLayers }), ("editing target", { _ = state.editingTarget }),
-            ("preset", { _ = state.canSavePreset }), ("reset", { _ = state.isIdentity }),
+            ("preset", { _ = state.canSavePreset }), ("revert", { _ = state.isIdentity }),
+            ("touched", { _ = state.touched }), ("adjustments", { _ = state.hasAdjustments }),
             ("white balance", { _ = state.whiteBalance }), ("color", { _ = state.color }), ("detail", { _ = state.detail }),
             ("effects", { _ = state.effects }), ("curves", { _ = state.curves }), ("mixer", { _ = state.colorMixer }),
             ("denoise", { _ = state.denoise }), ("selective clarity", { _ = state.selectiveClarity }),

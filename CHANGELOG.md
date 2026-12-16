@@ -26,9 +26,16 @@ detail in `docs/FEATURES.md`.
 - The switches of the adjustments and of the masks take the app's colors when on, lavender to
   pink to peach, and the title of a group that is off is dimmed: what applies to the photo is
   read at a glance, where on and off were both gray.
+- Each adjustment card that was changed shows a reset arrow next to its switch, which brings that
+  card alone back to its start.
 - Auto in White Balance sets the temperature and the tint in one click, from the color of the
   light the photo was taken under, without being thrown off by a large colored area or a blown
   sky. On a mask, it balances what the mask covers.
+- Revert to Original, in the Image menu and the photo's context menu, takes every edit away, the
+  crop and the retouches included. Reset Adjustments, next to it, takes away the adjustments and
+  the masks and keeps the crop and the retouches. They replace the Undo, Redo and Reset buttons
+  at the bottom of the adjustments: Undo and Redo stay in the Edit menu, and the old Reset took
+  away the crop too, which its place didn't tell.
 
 ### Library
 - The Filter Folders field sits at the top of the Folders section, above All Files, as Filter

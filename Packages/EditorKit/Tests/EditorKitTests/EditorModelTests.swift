@@ -162,7 +162,7 @@ struct EditorModelTests {
         await model.saveChanges()
         #expect(source.savedOutputs.count == 1)
 
-        model.reset()
+        model.revertToOriginal()
         await model.saveChanges()
         #expect(source.savedOutputs.last?.isReset == true)
     }
@@ -355,6 +355,49 @@ struct EditorModelTests {
         #expect(model.adjustments.isEnabled(.light) && model.adjustments.exposure == 0.6 && !model.recipe.isIdentity)
         model.redo()
         #expect(!model.adjustments.isEnabled(.light) && model.adjustments.exposure == 0.6)
+    }
+
+    @Test func resetsTakeAwayACardTheAdjustmentsOrEverything() async throws {
+        let url = try makeImage()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let model = EditorModel(assetID: "stub", source: StubSource(imageURL: url), renderer: nil)
+        let manager = UndoManager()
+        manager.groupsByEvent = false
+        model.undoManager = manager
+        await model.open()
+        defer { model.close() }
+        func step(_ change: () -> Void) {
+            manager.beginUndoGrouping()
+            change()
+            manager.endUndoGrouping()
+        }
+
+        step {
+            model.recipe.global = AdjustmentSet(temperature: 0.2, exposure: 1, contrast: 0.3)
+            model.recipe.layers.append(AdjustmentLayer(mask: Mask(.sky), adjustments: AdjustmentSet(saturation: 0.4)))
+            model.recipe.geometry = Geometry(quarterTurns: 1)
+            model.commitChange()
+        }
+
+        // A card, on the layer being edited only.
+        step { model.reset(.group(.light)) }
+        #expect(manager.undoActionName == "Reset Light")
+        #expect(model.recipe.global.exposure == nil && model.recipe.global.contrast == nil && model.recipe.global.temperature == 0.2)
+        #expect(model.recipe.layers.count == 2 && !model.inspector.touched.contains(.group(.light)))
+
+        // The adjustments: every layer, the crop stays.
+        model.selectedLayerID = model.recipe.layers[1].id
+        step { model.resetAdjustments() }
+        #expect(manager.undoActionName == "Reset Adjustments")
+        #expect(!model.recipe.hasAdjustments && model.recipe.geometry?.quarterTurns == 1 && model.selectedLayerID == nil)
+
+        // Everything.
+        step { model.revertToOriginal() }
+        #expect(manager.undoActionName == "Revert to Original" && model.recipe.isIdentity)
+
+        manager.undo()
+        manager.undo()
+        #expect(model.recipe.layers.count == 2 && model.recipe.global.temperature == 0.2 && model.recipe.geometry?.quarterTurns == 1)
     }
 
     @Test func undoManagerDrivesTheSameHistory() async throws {
