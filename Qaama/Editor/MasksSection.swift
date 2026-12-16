@@ -147,10 +147,12 @@ struct MasksSection: View, Equatable {
         let isSelected = layer.id == selectedLayer?.id
         let components = layer.mask?.components ?? []
         let active = isSelected && components.count > 1 ? layer.mask.flatMap(activeComponent) : nil
-        MaskListRow(symbol: components.first?.kind.symbolName ?? "circle.dashed", title: layer.name, isSelected: isSelected && active == nil,
+        MaskListRow(symbol: components.first?.kind.symbolName ?? "circle.dashed", thumbnail: model.maskThumbnails[layer.id], title: layer.name,
+                    isSelected: isSelected && active == nil,
                     isDimmed: !layer.isEnabled, select: { select(layer.id) },
                     rename: renamingLayerID == layer.id ? { rename(layer, to: $0) } : nil,
-                    onDoubleClick: { renamingLayerID = layer.id })
+                    onDoubleClick: { renamingLayerID = layer.id },
+                    onHover: { preview(EditorModel.MaskPreview(layerID: layer.id), isOn: $0) })
         {
             if isSelected {
                 menuButton { layerMenu(layer) }
@@ -167,7 +169,8 @@ struct MasksSection: View, Equatable {
             ForEach(components) { component in
                 MaskListRow(symbol: component.kind.symbolName, badge: component.operation.badgeSymbolName, title: component.kind.displayName,
                             isSelected: active?.id == component.id, isDimmed: !layer.isEnabled || !component.isEnabled, isNested: true,
-                            select: { select(layer.id, component: component.id) })
+                            select: { select(layer.id, component: component.id) },
+                            onHover: { preview(EditorModel.MaskPreview(layerID: layer.id, componentID: component.id), isOn: $0) })
                 {
                     if active?.id == component.id {
                         menuButton { componentMenu(component, of: layer) }
@@ -186,6 +189,16 @@ struct MasksSection: View, Equatable {
                 }
                 .contextMenu { componentMenu(component, of: layer) }
             }
+        }
+    }
+
+    /// Shows on the canvas the mask or the component the pointer is on, for as long as it is.
+    /// Leaving a line clears its own preview only: the next line may have set its own first.
+    private func preview(_ preview: EditorModel.MaskPreview, isOn: Bool) {
+        if isOn {
+            model.maskPreview = preview
+        } else if model.maskPreview == preview {
+            model.maskPreview = nil
         }
     }
 

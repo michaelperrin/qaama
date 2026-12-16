@@ -6,6 +6,8 @@ import SwiftUI
 /// the selected one is filled in gray: the accent is kept for what informs.
 struct MaskListRow<Trailing: View>: View {
     let symbol: String
+    /// The mask drawn small, which takes the symbol's place on the tile once it is made.
+    var thumbnail: CGImage?
     /// Drawn on the icon's corner: how a component combines with those above it.
     var badge: String?
     let title: String
@@ -19,17 +21,19 @@ struct MaskListRow<Trailing: View>: View {
     var rename: ((String?) -> Void)?
     /// A double click on the line, which starts renaming it where it can be.
     var onDoubleClick: (() -> Void)?
+    /// The pointer came over the line, or left it.
+    var onHover: ((Bool) -> Void)?
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
         HStack(spacing: 6) {
             if let rename {
-                MaskIcon(symbol: symbol, badge: badge, size: isNested ? 18 : 22)
+                MaskIcon(symbol: symbol, thumbnail: thumbnail, badge: badge, size: isNested ? 18 : 26)
                 MaskNameField(name: title, finish: rename)
             } else {
                 Button(action: select) {
                     HStack(spacing: 8) {
-                        MaskIcon(symbol: symbol, badge: badge, size: isNested ? 18 : 22)
+                        MaskIcon(symbol: symbol, thumbnail: thumbnail, badge: badge, size: isNested ? 18 : 26)
                         Text(verbatim: title)
                             .font(isNested ? .callout : .body)
                             .foregroundStyle(isDimmed ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary))
@@ -47,10 +51,11 @@ struct MaskListRow<Trailing: View>: View {
         }
         .padding(.leading, isNested ? 28 : 6)
         .padding(.trailing, 6)
-        .frame(minHeight: isNested ? 24 : 28)
+        .frame(minHeight: isNested ? 24 : 32)
         .background(isSelected ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 6))
         .contentShape(Rectangle())
         .onTapGesture(perform: select)
+        .onHover { onHover?($0) }
     }
 }
 
@@ -91,20 +96,34 @@ private struct MaskNameField: View {
     }
 }
 
-/// The symbol of a kind of mask on a small tile, as the icon of a line of the list.
+/// The tile at the start of a line of the list: the mask drawn small, or the symbol of its kind
+/// (a component, the whole photo, a mask whose thumbnail isn't made yet).
 private struct MaskIcon: View {
     let symbol: String
+    let thumbnail: CGImage?
     let badge: String?
     let size: CGFloat
 
     var body: some View {
-        RoundedRectangle(cornerRadius: size / 4)
+        let tile = RoundedRectangle(cornerRadius: size / 4)
+        tile
             .fill(.quaternary)
             .frame(width: size, height: size)
             .overlay {
-                Image(systemName: symbol)
-                    .font(.system(size: size / 2))
-                    .foregroundStyle(.secondary)
+                if let thumbnail {
+                    // Filled, not fitted: the tile is square, the mask reads from its middle.
+                    Image(decorative: thumbnail, scale: 1)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: size, height: size)
+                        .clipShape(tile)
+                        // A mask that selects nothing is black: the edge still shows the tile.
+                        .overlay(tile.strokeBorder(.primary.opacity(0.25), lineWidth: 0.5))
+                } else {
+                    Image(systemName: symbol)
+                        .font(.system(size: size / 2))
+                        .foregroundStyle(.secondary)
+                }
             }
             .overlay(alignment: .bottomTrailing) {
                 if let badge {

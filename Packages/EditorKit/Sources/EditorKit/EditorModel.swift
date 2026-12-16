@@ -131,6 +131,73 @@ public final class EditorModel {
         }
     }
 
+    /// A mask, or one component of a mask, pointed at in the list of masks: the canvas shows it
+    /// tinted for as long, whichever mask is selected and whether masks are shown or not.
+    public struct MaskPreview: Hashable, Sendable {
+        public var layerID: UUID
+        /// Nil for the mask whole.
+        public var componentID: UUID?
+
+        public init(layerID: UUID, componentID: UUID? = nil) {
+            self.layerID = layerID
+            self.componentID = componentID
+        }
+    }
+
+    /// What the pointer is on in the list of masks. Not observed: nothing shows it but the canvas.
+    @ObservationIgnored public var maskPreview: MaskPreview? {
+        didSet {
+            if maskPreview != oldValue {
+                renderPreview()
+            }
+        }
+    }
+
+    /// Each mask drawn small, by layer id, for the list of masks: made off the main actor once
+    /// the masks settle, so a mask may be without one for a moment (a model-based one, until it
+    /// is computed).
+    public private(set) var maskThumbnails: [UUID: CGImage] = [:]
+    @ObservationIgnored private var maskThumbnailTask: Task<Void, Never>?
+    /// What the thumbnails were made from, or are being made from: a slider of the adjustments
+    /// leaves it unchanged, and costs nothing.
+    @ObservationIgnored private var maskThumbnailSource: MaskThumbnailSource?
+
+    /// Everything the thumbnails of the masks depend on.
+    private struct MaskThumbnailSource: Equatable {
+        let masks: [UUID: Mask]
+        let geometry: Geometry?
+        /// Model-based masks arrive after the recipe that asks for them.
+        let resolvedIDs: Set<UUID>
+        /// The photo's pixels, which the ranges read: the proxy and the photo give the same.
+        let photo: ObjectIdentifier
+    }
+
+    /// Makes the thumbnails of the masks again when what they show changed, once it settles.
+    private func scheduleMaskThumbnails(of recipe: EditRecipe, sourceImage: SourceImage) {
+        let source = sourceImage.proxy ?? sourceImage.image
+        let masks = Dictionary(recipe.layers.dropFirst().compactMap { layer in layer.mask.map { (layer.id, $0) } }) { first, _ in first }
+        let key = MaskThumbnailSource(masks: masks, geometry: recipe.geometry, resolvedIDs: Set(maskImages.keys), photo: ObjectIdentifier(sourceImage.image))
+        guard key != maskThumbnailSource else { return }
+        maskThumbnailSource = key
+        maskThumbnailTask?.cancel()
+        guard !masks.isEmpty else {
+            if !maskThumbnails.isEmpty {
+                maskThumbnails = [:]
+            }
+            return
+        }
+        let resolved = maskImages, geometry = recipe.geometry
+        maskThumbnailTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(80))
+            guard !Task.isCancelled else { return }
+            let thumbnails = await Task.detached(priority: .utility) {
+                masks.compactMapValues { MaskThumbnail.render($0, source: source, geometry: geometry, resolved: resolved) }
+            }.value
+            guard !Task.isCancelled else { return }
+            self?.maskThumbnails = thumbnails
+        }
+    }
+
     /// The brush being painted with, when a brush component is active on the selected layer.
     public struct BrushTool: Hashable, Sendable {
         public var componentID: UUID
@@ -898,6 +965,7 @@ public final class EditorModel {
         let final = Task { await saveChanges() }
         renderer = nil
         maskResolution?.cancel()
+        maskThumbnailTask?.cancel()
         retouchResolution?.cancel()
         retouchRefresh?.cancel()
         histogramTask?.cancel()
@@ -1098,7 +1166,8 @@ public final class EditorModel {
         }
         renderer?.imageScale = scale
         let marked = ClippingOverlay.apply(clippingHighlight.zones, to: shown)
-        renderer?.image = showsMaskOverlay ? withMaskOverlay(marked, of: recipe, source: source) : marked
+        renderer?.image = showsMaskOverlay || maskPreview != nil ? withMaskOverlay(marked, of: recipe, source: source) : marked
+        scheduleMaskThumbnails(of: recipe, sourceImage: sourceImage)
         scheduleHistogram(of: shown)
         scheduleHueHistogram(of: recipe, source: source)
     }
@@ -1149,8 +1218,21 @@ public final class EditorModel {
     }
 
     /// Red tint where the selected layer's mask selects, over the rendered image.
+    /// The mask the canvas tints: what the pointer is on in the list of masks (a component alone
+    /// shows what it selects by itself, whatever it then does to the mask), else the selected mask.
+    private func shownMask(of recipe: EditRecipe) -> Mask? {
+        // A line deleted under the pointer never says the pointer left: its mask is gone, not shown.
+        if let maskPreview, let mask = recipe.layers.dropFirst().first(where: { $0.id == maskPreview.layerID })?.mask {
+            guard let componentID = maskPreview.componentID else { return mask }
+            if let component = mask.components.first(where: { $0.id == componentID }) {
+                return Mask(components: [MaskComponent(id: component.id, kind: component.kind)])
+            }
+        }
+        return showsMaskOverlay ? selectedLayerIndex.flatMap { recipe.layers[$0].mask } : nil
+    }
+
     private func withMaskOverlay(_ image: CIImage, of recipe: EditRecipe, source: CIImage) -> CIImage {
-        guard let index = selectedLayerIndex, let mask = recipe.layers[index].mask else { return image }
+        guard let mask = shownMask(of: recipe) else { return image }
         let geometry = isCropping ? recipe.geometry?.withoutCrop : recipe.geometry
         let reference = geometry.map { GeometryRenderer.straighten(source, with: $0) } ?? source
         guard var maskImage = MaskRenderer.render(mask, reference: reference, resolved: maskImages) else { return image }

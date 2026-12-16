@@ -2975,6 +2975,21 @@ Interface
         maintenant posée sur la photo avant le mélange. Leçon : une surimpression qui doit se
         lire se mélange en valeurs d'affichage. Poignées et tracés blancs bordés d'une ombre
         sombre, invisibles sinon sur un ciel blanc. Test sur du blanc à 1 et à 3.
+      - Vignettes des masques (Michaël : « Mettre des vignettes du masque à la place des icônes
+        si possible et selon ce que tu en penses »). Retenu : vignette pour chaque masque
+        (blanc sur noir, cadre recadré), icône du type gardée pour les sous-masques, dont le
+        type est ce qu'on cherche à lire, et pour Whole Photo. `MaskThumbnail` (RenderEngine)
+        dessine le masque sur une copie de la photo réduite à 192 px, pas sur la photo puis
+        réduit ; `EditorModel.maskThumbnails` les refait hors du fil principal 80 ms après le
+        dernier changement de ce dont elles dépendent (masques, géométrie, masques de modèle
+        arrivés), donc jamais pour un curseur d'ajustement. Le poids du masque est le gris
+        affiché (lu en lumière linéaire, un fondu paraissait blanc presque partout). Reste
+        de la liste d'origine : glisser pour réordonner.
+      - Aperçu au survol (idée de Michaël : « avoir un aperçu du masque au passage de la souris
+        sur le masque ») : `EditorModel.maskPreview`, non observé, teinte sur le canevas le
+        masque de la ligne survolée sans le sélectionner, que Show Mask soit actif ou non ; sur
+        un sous-masque, ce qu'il sélectionne seul. Les poignées restent celles du masque
+        sélectionné. Survol non testable hors écran : à vérifier dans l'appli.
       - Carte du masque sélectionné, à part : son nom, Show Mask, les réglages du composant
         choisi dans la liste, puis Feather, Density, Invert. Les curseurs de position des
         dégradés (Start, End, Center X/Y, Width, Height) sont retirés : les poignées du canevas

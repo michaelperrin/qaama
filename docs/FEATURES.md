@@ -600,6 +600,12 @@ can feed a website one day. Dates are when the feature landed.
   mask, subtracting from it or intersecting it is in the mask's menu (the … button or a right
   click), with invert, rename, duplicate and delete; a component's menu changes how it combines
   or removes it. A new mask is shown on the canvas at once, with its handles (2026-12-16).
+- Each mask of the list shows a thumbnail of what it selects, white on black, in the photo's
+  cropped frame, kept current as the mask is edited; its components keep the icon of their
+  kind (2026-12-16).
+- Pointing at a mask in the list shows it tinted on the canvas for as long, without selecting
+  it; pointing at one of its components shows what that component selects by itself
+  (2026-12-16).
 - A mask is renamed in its line of the list, from its menu or by a double click: Return or a
   click elsewhere keeps the name, Escape gives it up (2026-12-16).
 - A radial gradient's softness is a handle on the canvas, with the ellipse where the fade starts

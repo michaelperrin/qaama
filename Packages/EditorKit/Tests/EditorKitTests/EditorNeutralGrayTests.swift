@@ -122,6 +122,30 @@ struct EditorNeutralGrayTests {
         model.close()
     }
 
+    @Test func masksGetAThumbnailOnceTheySettle() async throws {
+        let url = try makeImage()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let model = await openModel(at: url)
+        model.addMaskLayer(.linearGradient(LinearGradientMask()))
+        let layerID = try #require(model.selectedLayerID)
+        await eventually { model.maskThumbnails[layerID] != nil }
+        let first = try #require(model.maskThumbnails[layerID])
+
+        // A slider of the adjustments leaves the thumbnails as they are; the mask moved makes another.
+        model.adjustments.exposure = 0.5
+        model.commitChange()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(model.maskThumbnails[layerID] === first)
+        model.updateMask(layerID) { $0.isInverted = true }
+        model.commitChange()
+        await eventually { model.maskThumbnails[layerID] !== first }
+        #expect(model.maskThumbnails[layerID] != nil && model.maskThumbnails[layerID] !== first)
+
+        model.removeLayer(layerID)
+        #expect(model.maskThumbnails.isEmpty)
+        model.close()
+    }
+
     @Test func aPickOnAMaskedLayerBalancesWhatThatLayerReceives() async throws {
         let url = try makeImage()
         defer { try? FileManager.default.removeItem(at: url) }

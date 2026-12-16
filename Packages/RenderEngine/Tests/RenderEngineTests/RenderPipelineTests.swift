@@ -463,6 +463,29 @@ struct MaskRendererTests {
         }
     }
 
+    @Test func aThumbnailShowsTheMaskSmallInTheCroppedFrame() throws {
+        let large = CIImage(color: CIColor(red: 0.4, green: 0.4, blue: 0.4)).cropped(to: CGRect(x: 0, y: 0, width: 2000, height: 1000))
+        // Selected at the top, fading out between 20 % and 60 % of the height.
+        let mask = Mask(.linearGradient(LinearGradientMask()))
+        let whole = try #require(MaskThumbnail.render(mask, source: large, geometry: nil))
+        #expect(whole.width == 192 && whole.height == 96)
+        // The bottom half alone: what is left of the fade, then nothing.
+        var geometry = Geometry()
+        geometry.crop = UnitRect(x: 0, y: 0.5, width: 1, height: 0.5)
+        let cropped = try #require(MaskThumbnail.render(mask, source: large, geometry: geometry))
+        #expect(cropped.width == 192 && cropped.height == 48)
+        func level(_ image: CGImage, row: Int) throws -> UInt8 {
+            let data = try #require(image.dataProvider?.data as Data?)
+            return data[row * image.bytesPerRow + (image.width / 2) * 4]
+        }
+        #expect(try level(whole, row: 2) > 240 && level(whole, row: 90) < 10)
+        #expect(try level(cropped, row: 45) < 10 && (20 ... 120).contains(level(cropped, row: 1)))
+
+        var off = mask
+        off.components[0].isEnabled = false
+        #expect(MaskThumbnail.render(off, source: large, geometry: nil) == nil)
+    }
+
     @Test func linearGradientSelectsOneSide() throws {
         // Selected at the top (unit y 0.2), fading out toward the bottom (unit y 0.6).
         let mask = try #require(MaskRenderer.render(Mask(.linearGradient(LinearGradientMask())), reference: flat))

@@ -14,6 +14,8 @@ detail in `docs/FEATURES.md`.
   they apply): inverting, adding to a mask or subtracting from it moved to the mask's menu (the
   … button or a right click), and a radial gradient's softness is a handle on the photo. A new
   mask shows on the photo at once, where its gradient is placed by its handles.
+- Each mask of the list shows a thumbnail of what it selects, and pointing at a mask, or at one
+  of its parts, shows it on the photo without selecting it.
 - A mask is renamed right in the list, from its menu or by a double click on its name, instead
   of in a dialog.
 - The red tint of a shown mask fades as the mask does on a white sky too, where the soft edge
