@@ -137,6 +137,18 @@ enum InspectorDisplayCheck {
                     first.commitChange()
                 }
             }
+            try await check("mask-component") {
+                if let id = first.selectedLayerID {
+                    first.addComponent(.luminosity(LuminosityRange(low: 0.5, high: 1, softness: 0.2)), operation: .subtract, toLayer: id)
+                }
+            }
+            try await check("second-mask") { first.addMaskLayer(.radialGradient(RadialGradientMask())) }
+            try await check("mask-off") {
+                if let id = first.selectedLayerID {
+                    first.updateLayer(id) { $0.isEnabled = false }
+                    first.commitChange()
+                }
+            }
             try await check("whole-photo") { first.selectedLayerID = nil }
             try await check("other-photo") { shown.model = second }
             try await check("back-to-first") { shown.model = first }

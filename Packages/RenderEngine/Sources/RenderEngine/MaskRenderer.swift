@@ -7,13 +7,14 @@ import Foundation
 /// Turns a `Mask` into a grayscale image covering the reference image (white = fully selected).
 ///
 /// Gradients and ranges are computed here; machine-learned components come precomputed in
-/// `resolved`, keyed by component id, and are skipped when missing.
+/// `resolved`, keyed by component id, and are skipped when missing. A component switched off is
+/// left out, as if the mask didn't have it.
 public nonisolated enum MaskRenderer {
     public static func render(_ mask: Mask, reference: CIImage, resolved: [UUID: CIImage] = [:]) -> CIImage? {
         let extent = reference.extent
         guard !extent.isInfinite, extent.width > 0, extent.height > 0 else { return nil }
         var combined: CIImage?
-        for component in mask.components {
+        for component in mask.components where component.isEnabled {
             guard let image = render(component.kind, reference: reference, resolved: resolved[component.id]) else { continue }
             guard let current = combined else {
                 combined = component.operation == .add ? image : nil

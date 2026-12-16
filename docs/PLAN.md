@@ -2919,6 +2919,63 @@ Interface
       point, soit la cadence de la souris, une image par point. Leçon : pendant un geste, ne pas
       écrire dans une propriété observée par beaucoup de vues ; le journal « Brush stroke »
       (notice) donne la répartition modèle / encodage / GPU par trait.
+      Interface des masques revue le 16/12/2026. Demande de Michaël : « On va revoir l'interface
+      des masques, qui est très peu claire actuellement », bloc à placer « au-dessus des presets
+      (car on applique un preset à un masque sélectionné) », puis « soit faire un peu comme un
+      système de layers hiérarchique, soit faire comme Photomator. Le but est d'avoir quelque
+      chose de facilement compréhensible. À l'heure actuelle, une fois un masque sélectionné, on
+      ne comprend pas du tout comment ajouter un autre masque […] et il y a trop d'informations
+      affichées sans vision globale des masques. Par ailleurs, le fait de pouvoir ajouter /
+      soustraire des sous-masques est trop visible ». Retenu : la liste hiérarchique dans
+      l'inspecteur (toujours visible, plutôt qu'un popover), en deux cartes.
+      - Carte « Masks », sous l'histogramme et au-dessus des presets : Whole Photo, puis une
+        ligne par masque (icône du type, nom, interrupteur), ses composants en lignes
+        indentées dessous seulement quand il en a plusieurs (pastille « moins » ou « croix »
+        sur l'icône de ce qui soustrait ou intersecte). La ligne sélectionnée est remplie en
+        gris et porte seule le bouton « … ».
+      - Deux retouches le même jour, après essai dans l'appli. L'interrupteur de chaque ligne
+        devient une case à cocher (question de Michaël : « un mini-switch ou une checkbox (avec
+        le même fond dégradé) en bout de ligne pour que ça fasse moins chargé ? », puis « ok
+        pour du carré arrondi. Je serai pour une case maison ») : `SunriseCheckboxStyle`,
+        deuxième contrôle dessiné par nous, sur un vrai `Toggle`. Et « Add Mask », d'abord en
+        dernière ligne de la liste, devient un bouton « + » rond au bout du titre « Masks »
+        (proposé par Michaël) : il ne bouge ni avec la longueur de la liste ni avec la
+        sélection, et la carte perd une ligne.
+      - Case à cocher sur les sous-masques aussi (Michaël : « Ajouter je pense la case à cocher
+        pour les sous masques aussi ») : `MaskComponent.isEnabled`, absent des recettes déjà
+        écrites et lu comme vrai ; un composant éteint garde ses réglages, `MaskRenderer`
+        l'ignore, le canevas n'en montre plus les poignées, et un masque dont tout est éteint
+        ne sélectionne rien (`Mask.isEmpty`).
+      - Carte du masque réduite à ce que le canevas ne règle pas. Michaël : « Est-ce que
+        l'encadré des paramètres du masque ne serait pas à supprimer ? Au final on édite de
+        manière visuelle (exemple le feather du linear gradient) ». Arbitrages validés un à
+        un : Show Mask devient un bouton œil dans le titre, à côté du « + » (« Ça sera
+        beaucoup plus clair qu'actuellement ») ; Invert passe dans le menu du masque ; Feather
+        n'est plus proposé pour un masque fait de dégradés seuls (sauf s'il en a déjà) ;
+        Density est gardé et s'appelle « Opacity » à l'écran (« Density » est le terme de
+        Photoshop, peu parlant ailleurs ; le champ `Mask.density` garde son nom) ; plages de
+        luminance et de couleur et pinceau restent, le pinceau avec un sélecteur
+        peindre / gommer à deux icônes ; le fondu du dégradé radial devient une poignée
+        (losange sur l'axe de la largeur, à l'opposé de la poignée de largeur, avec l'ellipse
+        intérieure en pointillé), jamais à moins de 26 points du centre pour ne pas se poser
+        sur sa poignée. La carte n'a plus de titre : une ligne « Opacity » pour un dégradé.
+        Gestes du canevas non testables hors écran : à vérifier dans l'appli.
+      - Carte du masque sélectionné, à part : son nom, Show Mask, les réglages du composant
+        choisi dans la liste, puis Feather, Density, Invert. Les curseurs de position des
+        dégradés (Start, End, Center X/Y, Width, Height) sont retirés : les poignées du canevas
+        les remplacent, et un masque ajouté s'affiche d'emblée (`showsMaskOverlay`) pour
+        qu'elles soient là.
+      - Ajouter, soustraire, intersecter : dans le menu « … » (ou clic droit) du masque
+        uniquement ; l'opération d'un composant se change dans le menu de sa ligne. Le
+        sélecteur Add/Subtract/Intersect par composant a disparu des cartes.
+      - Le bandeau « Editing » ne s'affiche plus que pour un masque (« Editing Mask: Sky »).
+      - Pour que la place de la carte dise vrai, presets et copier-coller de l'éditeur
+        agissent sur le calque en cours d'édition (ils écrivaient toujours le calque global) ;
+        le collage depuis la grille reste sur la photo entière.
+      - Vérifié hors écran par `editor-display` du banc des vues (trois états ajoutés :
+        composant ajouté, deuxième masque, masque éteint) ; `piece-masks` au niveau de
+        `piece-none` par cran de curseur. Les clics (sélection, menus) restent à vérifier dans
+        l'appli. Reste : vignettes du masque à la place des icônes, glisser pour réordonner.
 - [ ] Super‑résolution et débruitage via modèles open source convertis en Core ML.
       Débruitage, état des lieux du 19/11/2026 (l'étape 1, sans modèle, est dans la phase 2) :
       - macOS 27 apporte un décodeur RAW « version 9 » (`CIRAWDecoderVersion.version9`, API

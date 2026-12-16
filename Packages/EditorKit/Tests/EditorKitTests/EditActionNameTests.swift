@@ -89,6 +89,7 @@ struct EditActionNameTests {
         #expect(name(of: { $0.layers[1].mask?.components.append(MaskComponent(operation: .subtract, kind: .people)) }, from: masked)
             == "Subtract People from Mask")
         #expect(name(of: { $0.layers[1].mask?.components[0].operation = .intersect }, from: masked) == "Intersect Mask with Sky")
+        #expect(name(of: { $0.layers[1].mask?.components[0].isEnabled = false }, from: masked) == "Turn Off Sky in Mask")
         #expect(name(of: { $0.layers[1].mask?.components[0].kind = .linearGradient(LinearGradientMask()) }, from: masked) == "Linear Gradient")
     }
 

@@ -107,7 +107,7 @@ public final class InspectorState {
     /// The layers after the global one, in order.
     public private(set) var maskedLayers: [MaskedLayer]
     public private(set) var editingTarget: EditingTarget
-    /// True when the global layer holds adjustments, which a preset can be saved from.
+    /// True when the layer being edited holds adjustments, which a preset can be saved from.
     public private(set) var canSavePreset: Bool
     /// True when the recipe leaves the photo as it is: nothing to reset.
     public private(set) var isIdentity: Bool
@@ -157,7 +157,7 @@ public final class InspectorState {
         colorMixerRanges = adjustments.hsl.map { Set($0.values.keys) }
         maskedLayers = recipe.layers.dropFirst().map(MaskedLayer.init)
         editingTarget = Self.editingTarget(at: index, in: recipe)
-        canSavePreset = !recipe.global.isIdentity
+        canSavePreset = !adjustments.isIdentity
         isIdentity = recipe.isIdentity
         whiteBalance = SliderValues(.whiteBalance, of: adjustments)
         light = SliderValues(.light, of: adjustments)
@@ -220,7 +220,7 @@ public final class InspectorState {
             maskedLayers = masked.map(MaskedLayer.init)
         }
         assign(\.editingTarget, Self.editingTarget(at: index, in: recipe))
-        assign(\.canSavePreset, !recipe.global.isIdentity)
+        assign(\.canSavePreset, !adjustments.isIdentity)
         assign(\.isIdentity, recipe.isIdentity)
     }
 

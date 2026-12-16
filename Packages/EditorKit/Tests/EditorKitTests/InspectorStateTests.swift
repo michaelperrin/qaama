@@ -67,7 +67,7 @@ struct InspectorStateTests {
         check(state.colorMixerRanges == adjustments.hsl.map { Set($0.values.keys) }, "own mixer ranges")
         check(state.maskedLayers.map(\.id) == model.recipe.maskedLayers.map(\.id), "layer ids")
         check(state.editingTarget.name == model.editingTargetName && state.editingTarget.isGlobal == (model.selectedLayer == nil), "own target")
-        check(state.canSavePreset == !model.recipe.global.isIdentity && state.isIdentity == model.recipe.isIdentity, "own preset and reset")
+        check(state.canSavePreset == !model.adjustments.isIdentity && state.isIdentity == model.recipe.isIdentity, "own preset and reset")
     }
 
     @Test func everyKindOfChangeKeepsTheInspectorCurrent() async throws {

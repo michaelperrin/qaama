@@ -18,10 +18,14 @@ struct MaskOverlay: View {
         case painting
     }
 
-    private enum RadialHandle { case center, width, height, rotation }
+    private enum RadialHandle { case center, width, height, rotation, softness }
 
     /// Distance of the rotation handle beyond the width handle, in points.
     private static let rotationHandleOffset: CGFloat = 26
+
+    /// The softness handle is never nearer the center than this, in points: fully soft, it would
+    /// lie on the center's handle.
+    private static let softnessHandleMinimum: CGFloat = 26
 
     private static let handleRadius: CGFloat = 7
     private static let hitRadius: CGFloat = 14
@@ -32,7 +36,8 @@ struct MaskOverlay: View {
             ZStack {
                 Color.clear
                 if let layer = model.selectedLayer, let mask = layer.mask {
-                    ForEach(mask.components) { component in
+                    // A component switched off shapes nothing: no handle to drag for it.
+                    ForEach(mask.components.filter(\.isEnabled)) { component in
                         componentHandles(component, imageRect: imageRect)
                     }
                 }
@@ -79,7 +84,17 @@ struct MaskOverlay: View {
                 .frame(width: rx * 2, height: ry * 2)
                 .rotationEffect(.degrees(gradient.angle))
                 .position(center)
+            // Inside this one the mask is whole; it fades from here to the outer ellipse.
+            let inner = 1 - gradient.softness
+            if inner > 0 {
+                Ellipse()
+                    .stroke(.white.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                    .frame(width: rx * 2 * inner, height: ry * 2 * inner)
+                    .rotationEffect(.degrees(gradient.angle))
+                    .position(center)
+            }
             handle(at: center, filled: true)
+            softnessHandle(at: radialHandlePoint(gradient, .softness, imageRect: imageRect))
             handle(at: radialHandlePoint(gradient, .width, imageRect: imageRect), filled: false)
             handle(at: radialHandlePoint(gradient, .height, imageRect: imageRect), filled: false)
             rotationHandle(at: radialHandlePoint(gradient, .rotation, imageRect: imageRect))
@@ -94,6 +109,17 @@ struct MaskOverlay: View {
             .overlay(Circle().strokeBorder(.white, lineWidth: 1.5))
             .frame(width: Self.handleRadius * 2, height: Self.handleRadius * 2)
             .position(point)
+    }
+
+    /// Smaller than the others, and a diamond: it sets how far the fade goes in, not a size.
+    private func softnessHandle(at point: CGPoint) -> some View {
+        Rectangle()
+            .fill(.white)
+            .overlay(Rectangle().strokeBorder(.black.opacity(0.4), lineWidth: 1))
+            .frame(width: Self.handleRadius * 1.4, height: Self.handleRadius * 1.4)
+            .rotationEffect(.degrees(45))
+            .position(point)
+            .help("Softness")
     }
 
     private func rotationHandle(at point: CGPoint) -> some View {
@@ -121,6 +147,10 @@ struct MaskOverlay: View {
         case .rotation:
             let r = CGFloat(gradient.radiusX) * long + Self.rotationHandleOffset
             return CGPoint(x: center.x + r * cos(angle), y: center.y + r * sin(angle))
+        case .softness:
+            // On the width's axis, across the center from the width handle, where the fade starts.
+            let r = max(CGFloat(gradient.radiusX) * long * CGFloat(1 - gradient.softness), Self.softnessHandleMinimum)
+            return CGPoint(x: center.x - r * cos(angle), y: center.y - r * sin(angle))
         }
     }
 
@@ -169,6 +199,10 @@ struct MaskOverlay: View {
                             gradient.radiusY = max(0.01, Double(abs(-dx * sin(angle) + dy * cos(angle)) / long))
                         case .rotation:
                             gradient.angle = Double(atan2(dy, dx)) * 180 / .pi
+                        case .softness:
+                            // How far along the axis the fade starts, as a share of the radius.
+                            let along = -(dx * cos(angle) + dy * sin(angle)) / (CGFloat(start.radiusX) * long)
+                            gradient.softness = 1 - Double(min(max(along, 0), 1))
                         }
                         return .radialGradient(gradient)
                     }
@@ -186,7 +220,7 @@ struct MaskOverlay: View {
 
     private func hitTest(_ location: CGPoint, imageRect: CGRect) -> DragStart? {
         guard let mask = model.selectedLayer?.mask else { return nil }
-        for component in mask.components {
+        for component in mask.components where component.isEnabled {
             switch component.kind {
             case let .linearGradient(gradient):
                 if distance(location, viewPoint(gradient.start, in: imageRect)) <= Self.hitRadius {
@@ -196,7 +230,7 @@ struct MaskOverlay: View {
                     return .linear(componentID: component.id, movingEnd: true, start: gradient)
                 }
             case let .radialGradient(gradient):
-                for handle in [RadialHandle.rotation, .width, .height, .center] where distance(location, radialHandlePoint(gradient, handle, imageRect: imageRect)) <= Self.hitRadius {
+                for handle in [RadialHandle.rotation, .width, .height, .softness, .center] where distance(location, radialHandlePoint(gradient, handle, imageRect: imageRect)) <= Self.hitRadius {
                     return .radial(componentID: component.id, handle: handle, start: gradient)
                 }
             default:

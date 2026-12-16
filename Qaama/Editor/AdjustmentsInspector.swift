@@ -4,7 +4,7 @@ import LibraryKit
 import RenderEngine
 import SwiftUI
 
-/// The Adjustments tab: histogram, presets, masks, then the sliders of the layer being edited,
+/// The Adjustments tab: histogram, masks, presets, then the sliders of the layer being edited,
 /// grouped as the engine applies them: light, then color.
 ///
 /// Each card reads what it lays out from `model.inspector` through a `CardReader`, and its sliders
@@ -19,9 +19,13 @@ struct AdjustmentsInspector: View {
     var body: some View {
         Form {
             HistogramSection(model: model)
-            CardReader { PresetsCard(model: model, presets: presets) }
+            // Above the presets: a preset, like every card below, goes to the mask chosen here.
             CardReader { MasksSection(model: model) }
-            CardReader { EditingTargetCard(model: model) }
+            CardReader { PresetsCard(model: model, presets: presets) }
+            // The list of masks may be scrolled away: the sliders say when they edit a mask.
+            if !model.inspector.editingTarget.isGlobal {
+                CardReader { EditingTargetCard(model: model) }
+            }
             CardReader { WhiteBalanceCard(model: model) }
             CardReader {
                 SliderGroupCard("Light", .light, model: model, sliders: [
@@ -92,7 +96,7 @@ private struct HistogramReader: View {
 private struct PresetsCard: View, Equatable {
     let model: EditorModel
     let presets: PresetStore
-    /// The global layer holds adjustments to save.
+    /// The layer being edited holds adjustments to save.
     let canSave: Bool
     private nonisolated let identities: [ObjectIdentifier]
 
@@ -143,7 +147,7 @@ private struct PresetsCard: View, Equatable {
     }
 }
 
-/// What the sliders below edit: the whole photo or a masked layer.
+/// Says that the sliders below edit a masked layer; nothing is shown for the whole photo.
 private struct EditingTargetCard: View, Equatable {
     let target: InspectorState.EditingTarget
 
@@ -153,9 +157,9 @@ private struct EditingTargetCard: View, Equatable {
 
     var body: some View {
         Section {
-            Label("Editing: \(target.name)", systemImage: target.isGlobal ? "photo" : "circle.lefthalf.filled")
+            Label("Editing Mask: \(target.name)", systemImage: "circle.lefthalf.filled")
                 .font(.callout.weight(.semibold))
-                .foregroundStyle(target.isGlobal ? .secondary : Color.accentColor)
+                .foregroundStyle(Color.accentColor)
         }
     }
 }
@@ -598,7 +602,7 @@ private struct PresetNamingPrompt: ViewModifier {
                 TextField("Name", text: $presetName)
                 Button("Save") {
                     do {
-                        try presets.save(model.recipe.global, named: presetName)
+                        try presets.save(model.adjustments, named: presetName)
                         presetName = ""
                     } catch {
                         presetError = error.localizedDescription

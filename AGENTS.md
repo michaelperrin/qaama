@@ -159,8 +159,10 @@ site/             The website: a standalone Astro project (its own package.json)
   A switch is the exception: gray on gray, on read like off, so the editor inspector's switches
   are the app's own (`.toggleStyle(.sunriseSwitch)`, `SunriseSwitchStyle`), filled when on with
   the gradient of the icon and the website (`SunriseGradient`), and the title of a card that is
-  off is dimmed (`SectionSwitch`). It is the one control drawn by us instead of the system: what
-  it must keep doing by itself is listed on the type.
+  off is dimmed (`SectionSwitch`). In a list, where a line takes a checkbox (the masks), it is
+  the app's own too, with the same fill (`.toggleStyle(.sunriseCheckbox)`). They are the two
+  controls drawn by us instead of the system: what each must keep doing by itself is listed on
+  its type.
 - The grid stays in place under the editor (`LibraryContentView`): the editor's canvas is an
   overlay on it, and the window has one inspector and one toolbar, whose content is the grid's or
   the editor's (`EditorPane`, `EditorInspectorPane`, `EditorToolbar`). A grid made anew at each

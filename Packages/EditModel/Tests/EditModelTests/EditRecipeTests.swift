@@ -434,6 +434,15 @@ struct MaskTests {
         #expect(MaskKind.sky.needsModel && !MaskKind.background.needsModel == false && !MaskKind.linearGradient(LinearGradientMask()).needsModel)
     }
 
+    @Test func aComponentWrittenBeforeItsSwitchIsOn() throws {
+        let written = try JSONEncoder().encode(MaskComponent(kind: .sky, isEnabled: false))
+        #expect(try !JSONDecoder().decode(MaskComponent.self, from: written).isEnabled)
+        var fields = try #require(JSONSerialization.jsonObject(with: written) as? [String: Any])
+        fields["isEnabled"] = nil
+        let older = try JSONDecoder().decode(MaskComponent.self, from: JSONSerialization.data(withJSONObject: fields))
+        #expect(older.isEnabled)
+    }
+
     @Test func emptyMaskedLayersDontCountAsEdits() {
         var recipe = EditRecipe()
         recipe.layers.append(AdjustmentLayer(mask: Mask(), adjustments: AdjustmentSet(exposure: 1)))

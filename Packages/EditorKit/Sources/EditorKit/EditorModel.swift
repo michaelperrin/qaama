@@ -455,12 +455,15 @@ public final class EditorModel {
         selectedLayerIndex.map { recipe.layers[$0] }
     }
 
-    /// Adds a layer masked by `kind`, selects it, and records one undo step.
+    /// Adds a layer masked by `kind`, selects it, and records one undo step. The mask is shown on
+    /// the canvas: what a new mask covers is the first thing to check, and a gradient is placed
+    /// with the handles shown with it.
     public func addMaskLayer(_ kind: MaskKind) {
         let layer = AdjustmentLayer(mask: Mask(kind))
         recipe.layers.append(layer)
         selectedLayerID = layer.id
         commitChange()
+        showsMaskOverlay = true
     }
 
     public func removeLayer(_ id: UUID) {
@@ -508,9 +511,15 @@ public final class EditorModel {
         }
     }
 
-    public func addComponent(_ kind: MaskKind, operation: MaskComponent.Operation, toLayer id: UUID) {
-        updateMask(id) { $0.components.append(MaskComponent(operation: operation, kind: kind)) }
+    /// Adds a component to the mask of a layer as one undo step, and shows the mask, as a new
+    /// mask is. Gives the component's identifier, for the list to select it.
+    @discardableResult
+    public func addComponent(_ kind: MaskKind, operation: MaskComponent.Operation, toLayer id: UUID) -> UUID {
+        let component = MaskComponent(operation: operation, kind: kind)
+        updateMask(id) { $0.components.append(component) }
         commitChange()
+        showsMaskOverlay = true
+        return component.id
     }
 
     /// The recipe's geometry, or a blank one to start from; writing an identity stores nil.
@@ -561,24 +570,26 @@ public final class EditorModel {
     public var isNamingPreset = false
 
     public func requestPresetName() {
-        guard isOpen, !recipe.global.isIdentity else { return }
+        guard isOpen, !adjustments.isIdentity else { return }
         isNamingPreset = true
     }
 
-    /// Replaces the global adjustments with a preset's (geometry and other layers are untouched).
+    /// Replaces the adjustments of the layer being edited (the whole photo, or the selected mask)
+    /// with a preset's; geometry and the other layers are untouched.
     public func apply(_ preset: Preset) {
-        recipe.global = preset.adjustments
+        adjustments = preset.adjustments
         commitChange(named: "Apply Preset")
     }
 
+    /// Copies the adjustments of the layer being edited.
     public func copyAdjustments(to clipboard: AdjustmentsClipboard = .shared) {
-        clipboard.copy(recipe.global)
+        clipboard.copy(adjustments)
     }
 
-    /// Pastes the copied adjustments over the global layer, keeping the crop.
+    /// Pastes the copied adjustments over the layer being edited, keeping the crop.
     public func pasteAdjustments(from clipboard: AdjustmentsClipboard = .shared) {
-        guard let adjustments = clipboard.adjustments else { return }
-        recipe.global = adjustments
+        guard let copied = clipboard.adjustments else { return }
+        adjustments = copied
         commitChange(named: "Paste Adjustments")
     }
 

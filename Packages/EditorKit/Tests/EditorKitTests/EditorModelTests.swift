@@ -784,6 +784,27 @@ struct PresetStoreTests {
         #expect(second.recipe.global.vibrance == 0.5)
         #expect(second.geometry.crop.width == 0.5 && second.geometry.angle == 0, "pasting keeps the photo's own crop")
     }
+
+    @Test func presetsAndClipboardGoToTheLayerBeingEdited() {
+        let clipboard = AdjustmentsClipboard()
+        let model = EditorModel(assetID: "sample-0", source: SampleLibrarySource(count: 1), renderer: nil)
+        model.recipe.global.vibrance = 0.5
+        model.addMaskLayer(.linearGradient(LinearGradientMask()))
+        #expect(!model.inspector.canSavePreset, "a new mask holds nothing to save")
+
+        var preset = AdjustmentSet()
+        preset.exposure = 1
+        model.apply(Preset(name: "Bright", adjustments: preset))
+        #expect(model.selectedLayer?.adjustments.exposure == 1 && model.recipe.global.exposure == nil)
+        #expect(model.recipe.global.vibrance == 0.5, "the whole photo keeps its own")
+        #expect(model.inspector.canSavePreset)
+
+        model.copyAdjustments(to: clipboard)
+        #expect(clipboard.adjustments?.exposure == 1 && clipboard.adjustments?.vibrance == nil)
+        model.selectedLayerID = nil
+        model.pasteAdjustments(from: clipboard)
+        #expect(model.recipe.global.exposure == 1 && model.recipe.global.vibrance == nil)
+    }
 }
 
 @MainActor

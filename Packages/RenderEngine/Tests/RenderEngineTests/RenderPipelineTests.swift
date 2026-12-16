@@ -478,6 +478,13 @@ struct MaskRendererTests {
         let subtracted = try #require(MaskRenderer.render(mask, reference: flat))
         #expect(gray(subtracted, x: 100, y: 95) < 0.05, "subtracting everything leaves nothing")
 
+        mask.components[1].isEnabled = false
+        let switchedOff = try #require(MaskRenderer.render(mask, reference: flat))
+        #expect(gray(switchedOff, x: 100, y: 95) > 0.95, "a component switched off is left out")
+        mask.components[0].isEnabled = false
+        #expect(mask.isEmpty && MaskRenderer.render(mask, reference: flat) == nil, "nothing on selects nothing")
+        mask.components[0].isEnabled = true
+
         mask.components.removeLast()
         mask.isInverted = true
         let inverted = try #require(MaskRenderer.render(mask, reference: flat))

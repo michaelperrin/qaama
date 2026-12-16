@@ -589,6 +589,21 @@ can feed a website one day. Dates are when the feature landed.
   thumbnails (2026-11-10).
 
 ### Masks
+- The list of masks at the top of the adjustments, above the presets: the whole photo, then each
+  mask with its icon, its name and a checkbox that turns it on or off (filled with the app's
+  colors when on), and under a mask made of several components one line per component (marked
+  when it subtracts or intersects), each with a checkbox of its own that leaves it out of the
+  mask while keeping its settings. At the end of the Masks title, the + button adds a mask and
+  the eye button shows the selected one on the canvas (O). The selected mask keeps a small card
+  for what the canvas can't set: a luminance or color range, the brush (paint or erase, size,
+  hardness), feather (except for gradients, softened by their handles) and opacity. Adding to a
+  mask, subtracting from it or intersecting it is in the mask's menu (the … button or a right
+  click), with invert, rename, duplicate and delete; a component's menu changes how it combines
+  or removes it. A new mask is shown on the canvas at once, with its handles (2026-12-16).
+- A radial gradient's softness is a handle on the canvas, with the ellipse where the fade starts
+  drawn inside the gradient's own (2026-12-16).
+- Presets and Copy/Paste Adjustments in the editor go to what is being edited: the whole photo,
+  or the selected mask (2026-12-16).
 - Masked adjustment layers: linear gradient, radial gradient, luminance range and color range
   masks, combined by adding, subtracting or intersecting components; feather, density, invert;
   rename, duplicate (optionally inverted), delete; the sliders edit the selected layer; red

@@ -102,7 +102,7 @@ nonisolated enum EditActionName {
             names.append("Mask Feather")
         }
         if old.density != new.density {
-            names.append("Mask Density")
+            names.append("Mask Opacity")
         }
         if old.components != new.components {
             names.append(componentName(from: old.components, to: new.components))
@@ -122,6 +122,9 @@ nonisolated enum EditActionName {
         guard oldIDs == newIDs, changed.count == 1, let (before, after) = changed.first else { return "Mask" }
         if before.operation != after.operation {
             return combining(after)
+        }
+        if before.isEnabled != after.isEnabled {
+            return "Turn \(after.isEnabled ? "On" : "Off") \(after.kind.displayName) in Mask"
         }
         if case let .brush(previous) = before.kind, case let .brush(current) = after.kind,
            current.strokes.count == previous.strokes.count + 1, let stroke = current.strokes.last

@@ -6,6 +6,16 @@ detail in `docs/FEATURES.md`.
 ## 2026-12-16
 
 ### Editor
+- Masks are easier to read and to build. Their list sits at the top of the adjustments, above
+  the presets: the whole photo, each mask with a checkbox to turn it on or off, and the parts
+  a combined mask is made of, each of which can be turned off too. Next to the Masks title, the
+  + button adds a mask and the eye button shows the selected one on the photo. What is left of
+  a mask's settings is a small card (opacity, formerly density, and feather or a range where
+  they apply): inverting, adding to a mask or subtracting from it moved to the mask's menu (the
+  … button or a right click), and a radial gradient's softness is a handle on the photo. A new
+  mask shows on the photo at once, where its gradient is placed by its handles.
+- A preset, and Copy and Paste Adjustments, apply to the selected mask when one is selected,
+  instead of always to the whole photo.
 - The switches of the adjustments and of the masks take the app's colors when on, lavender to
   pink to peach, and the title of a group that is off is dimmed: what applies to the photo is
   read at a glance, where on and off were both gray.

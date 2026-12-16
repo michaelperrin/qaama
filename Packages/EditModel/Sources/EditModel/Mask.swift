@@ -36,9 +36,9 @@ public struct Mask: Codable, Hashable, Sendable {
         self.init(components: [MaskComponent(kind: kind)])
     }
 
-    /// A mask without components selects nothing.
+    /// A mask without a component that is on selects nothing.
     public var isEmpty: Bool {
-        components.isEmpty
+        !components.contains(where: \.isEnabled)
     }
 
     public var displayName: String {
@@ -55,11 +55,23 @@ public struct MaskComponent: Codable, Hashable, Sendable, Identifiable {
     public var id: UUID
     public var operation: Operation
     public var kind: MaskKind
+    /// Off, the component is kept with its settings and left out of the mask.
+    public var isEnabled: Bool
 
-    public init(id: UUID = UUID(), operation: Operation = .add, kind: MaskKind) {
+    public init(id: UUID = UUID(), operation: Operation = .add, kind: MaskKind, isEnabled: Bool = true) {
         self.id = id
         self.operation = operation
         self.kind = kind
+        self.isEnabled = isEnabled
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        operation = try container.decode(Operation.self, forKey: .operation)
+        kind = try container.decode(MaskKind.self, forKey: .kind)
+        // Absent in the recipes written before a component could be switched off.
+        isEnabled = try container.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
     }
 }
 

@@ -134,6 +134,18 @@ Section **Masks** de l'inspecteur, au-dessus des réglages :
 - Tout passe par `EditorModel` et l'historique : ajouter, modifier, supprimer un masque ou un
   trait = une étape annulable.
 
+### Interface revue le 16/12/2026
+
+La section ci-dessus décrit la première version. Depuis le 16/12/2026 (détail dans `PLAN.md`,
+phase 3) : la carte **Masks** est au-dessus des presets et ne contient que la liste (Whole Photo,
+masques avec leur case à cocher, composants en lignes indentées quand un masque en a plusieurs ;
+« + » au bout du titre pour ajouter) ;
+les réglages du masque sélectionné que le canevas ne sait pas faire (plages, pinceau, Feather hors
+dégradés, Opacity) sont dans une petite carte à part, Show Mask est un bouton œil dans le titre,
+Invert est dans le menu du masque, le fondu du dégradé radial est une poignée ; Add / Subtract / Intersect ne
+sont plus que dans le menu « … » du masque ; les curseurs de position des dégradés ont laissé
+la place aux poignées du canevas ; presets et copier-coller agissent sur le calque édité.
+
 ### Décisions (Michaël, 30/10/2026)
 
 - Modèle DETR **embarqué** dans l'app (85 Mo acceptés).
