@@ -46,6 +46,9 @@ detail in `docs/FEATURES.md`.
   tell apart at a glance.
 - The Filter Folders field sits at the top of the Folders section, above All Files, as Filter
   Albums sits at the top of Albums.
+- A folder of albums of the Apple Photos library opens on a click: its grid shows the photos of
+  every album under it, those of its folders included, each photo once. They are looked at and
+  edited there; rating, deleting or filing them is done in the library or in one of the albums.
 
 ## 2026-12-10
 

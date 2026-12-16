@@ -25,6 +25,18 @@ public nonisolated struct PhotosAlbum: Hashable, Sendable, Identifiable {
     }
 }
 
+/// A folder of albums of the Photos library, shown as the photos of every album under it, at any depth.
+public nonisolated struct PhotosAlbumFolder: Hashable, Sendable, Identifiable {
+    /// PhotoKit local identifier of the collection list.
+    public let id: String
+    public let title: String
+
+    public init(id: String, title: String) {
+        self.id = id
+        self.title = title
+    }
+}
+
 /// A node of the user's album hierarchy: an album, or a folder of albums and folders.
 public nonisolated enum PhotosAlbumNode: Hashable, Sendable, Identifiable {
     case album(PhotosAlbum)
@@ -126,6 +138,24 @@ public final class PhotosAlbumList {
     /// One album by identifier, Favorites included.
     public func album(id: PhotosAlbum.ID) -> PhotosAlbum? {
         albums.first { $0.id == id }
+    }
+
+    /// One folder of albums by identifier, at any depth.
+    public func folder(id: String) -> PhotosAlbumFolder? {
+        func find(in nodes: [PhotosAlbumNode]) -> PhotosAlbumFolder? {
+            for node in nodes {
+                if case let .folder(folderID, title, children) = node {
+                    if folderID == id {
+                        return PhotosAlbumFolder(id: folderID, title: title)
+                    }
+                    if let found = find(in: children) {
+                        return found
+                    }
+                }
+            }
+            return nil
+        }
+        return find(in: tree)
     }
 
     private func handle(_ change: PHChange) {

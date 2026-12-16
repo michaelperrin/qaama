@@ -10,6 +10,8 @@ public nonisolated enum LibrarySelection: Hashable, Codable, Sendable {
     case keyword(String)
     case photos
     case photosAlbum(PhotosAlbum.ID)
+    /// The photos of every album under a folder of albums of the Photos library.
+    case photosAlbumFolder(String)
     /// The photos of the Photos library deleted in Qaama.
     case recentlyDeleted
     /// Every photo of every folder added, at the top of the sidebar's Folders.
@@ -38,7 +40,7 @@ public nonisolated enum LibrarySelection: Hashable, Codable, Sendable {
     /// one only passes.
     public var isRemembered: Bool {
         switch self {
-        case .map, .capturePeriod, .keyword, .photos, .photosAlbum, .allFiles, .folder, .subfolder, .filterPreset, .importRecord: true
+        case .map, .capturePeriod, .keyword, .photos, .photosAlbum, .photosAlbumFolder, .allFiles, .folder, .subfolder, .filterPreset, .importRecord: true
         case .recentlyDeleted, .device: false
         }
     }
@@ -154,6 +156,8 @@ public extension LibraryCatalog {
             true
         case let .photosAlbum(id):
             photosAlbums.album(id: id) != nil ? true : photosAlbums.isPending ? nil : false
+        case let .photosAlbumFolder(id):
+            photosAlbums.folder(id: id) != nil ? true : photosAlbums.isPending ? nil : false
         case let .folder(id), let .subfolder(id, _):
             isLoaded ? folders.contains { $0.id == id } : nil
         case let .filterPreset(id):

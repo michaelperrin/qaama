@@ -43,6 +43,7 @@ public final class LibraryCatalog {
     /// Creates and deletes the albums of the Photos library and files photos in them.
     public let photosAlbumEditor: PhotosAlbumEditor
     public private(set) var folders: [FolderLibrarySource] = []
+    /// The sources of albums and of folders of albums, by PhotoKit identifier.
     private var albumSources: [String: PhotosLibrarySource] = [:]
     public private(set) var isLoaded = false
     /// Why the catalog on disk couldn't be opened, for the window to tell once; nil once told, or
@@ -273,6 +274,17 @@ public final class LibraryCatalog {
         let source = PhotosLibrarySource(album: album, index: photosIndex, trash: photosTrash)
         order(source)
         albumSources[album.id] = source
+        return source
+    }
+
+    /// A source of every album under a folder of albums, created on first use and kept for the session.
+    public func photosSource(for folder: PhotosAlbumFolder) -> PhotosLibrarySource {
+        if let existing = albumSources[folder.id] {
+            return existing
+        }
+        let source = PhotosLibrarySource(folder: folder, index: photosIndex, trash: photosTrash)
+        order(source)
+        albumSources[folder.id] = source
         return source
     }
 

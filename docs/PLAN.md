@@ -4872,6 +4872,22 @@ Interface
             signalé, pas de confirmation non plus. Le journal dit ce que la fenêtre a fait :
             `Window animated to … in … ms, the grid held at …`.
 
+- [x] Dossier d'albums de Photos sélectionnable (16/12/2026). Demande de Michaël : « le clic sur
+      un dossier d'album pourrait montrer toutes les photos de tous les albums et sous-dossiers
+      de ce dossier ? » ; arbitrage, à la question de ce qu'on y garde : « consultation et
+      réglages seulement ». Photos, lui, montre les albums du dossier en vignettes.
+      - PhotoKit ne liste pas un `PHCollectionList` : `PhotosFolderMembers` parcourt le dossier et
+        ses sous-dossiers hors de l'acteur principal, réunit les identifiants des photos de leurs
+        albums (chacune une fois), et la bibliothèque est listée avec `localIdentifier IN`, comme
+        une recherche : tris, filtres, corbeille et frise restent ceux de la bibliothèque.
+      - Le listing, fait d'identifiants, ne voit pas une photo ajoutée à un des albums : la
+        source garde les résultats de PhotoKit des albums et des dossiers et liste à nouveau
+        quand l'un gagne ou perd des éléments.
+      - Capacités : `[.editing]` seulement (ni note, ni favori, ni mots-clés, ni suppression,
+        copie, import ou dépôt : à quel album irait la photo ?). Pas de préréglage de filtre
+        enregistrable depuis un dossier pour l'instant.
+      - [ ] À mesurer dans l'app sur un gros dossier : le journal donne `Folder of albums: N albums
+            in M folders, P photos` puis `Fetched … in …`.
 - [x] Note dans la barre d'outils (16/12/2026). Michaël, capture de Photomator à l'appui :
       « Peut-être que ça serait une bonne idée d'avoir ce menu d'ajustement de note dans la
       toolbar ? », puis « vas-y, fais-le maintenant ». Une étoile à côté du cœur (grille et

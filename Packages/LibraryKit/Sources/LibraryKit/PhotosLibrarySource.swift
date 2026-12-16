@@ -27,12 +27,20 @@ public final class PhotosLibrarySource: LibrarySource {
     // Duration of the last full listing, for performance tracking.
 
     public var displayName: String {
-        listsTrash ? "Recently Deleted" : album?.title ?? "Photos"
+        listsTrash ? "Recently Deleted" : album?.title ?? folder?.title ?? "Photos"
     }
 
-    /// A deleted photo is only restored or deleted for good, as in Photos' own Recently Deleted.
+    /// A deleted photo is only restored or deleted for good, as in Photos' own Recently Deleted. A
+    /// folder of albums is looked at and its photos edited, nothing else: which of its albums a photo
+    /// added, copied or removed there belongs to has no answer.
     public var capabilities: Set<LibraryCapability> {
-        listsTrash ? [.deletion, .restoration] : [.favorite, .rating, .keywords, .captureDate, .location, .deletion, .duplication, .adding, .editing]
+        if listsTrash {
+            return [.deletion, .restoration]
+        }
+        if folder != nil {
+            return [.editing]
+        }
+        return [.favorite, .rating, .keywords, .captureDate, .location, .deletion, .duplication, .adding, .editing]
     }
 
     /// Dates and favorite are native; rating filter and sort are too on macOS 27, confirmed by a probe at
@@ -120,7 +128,7 @@ public final class PhotosLibrarySource: LibrarySource {
         do {
             let located = try await index.locatedAssets()
             let shown: [LocatedAsset]
-            if album == nil, found == nil, query.isUnfiltered {
+            if album == nil, folder == nil, found == nil, query.isUnfiltered {
                 let hidden = (query.includesPairedJPEGs ? [] : listedSnapshot.twinIDs).union(trash?.ids ?? [])
                 shown = hidden.isEmpty ? located : await Task.detached(priority: .userInitiated) { located.filter { !hidden.contains($0.id) } }.value
             } else {
@@ -203,6 +211,10 @@ public final class PhotosLibrarySource: LibrarySource {
 
     /// The album this source shows, or nil for the whole library.
     public let album: PhotosAlbum?
+    /// The folder of albums this source shows, every album under it together, or nil.
+    public let folder: PhotosAlbumFolder?
+    /// What the photos of `folder` were gathered from for the listing in place, watched for changes.
+    @ObservationIgnored private var folderMembers: PhotosFolderMembers?
     /// What PhotoKit can't filter on; shared by every Photos source. Nil leaves those filters out.
     private let index: PhotosIndex?
     /// The index answers the current listing was built with; a newer snapshot triggers a refetch.
@@ -253,9 +265,19 @@ public final class PhotosLibrarySource: LibrarySource {
     /// `listsTrash` makes the source of the photos in `trash`: the app's Recently Deleted.
     public init(album: PhotosAlbum? = nil, index: PhotosIndex? = nil, trash: PhotosTrash? = nil, listsTrash: Bool = false) {
         self.album = album
+        folder = nil
         self.index = index
         self.trash = trash
         self.listsTrash = listsTrash && trash != nil
+    }
+
+    /// The source of the photos of every album under `folder`, at any depth, each photo once.
+    public init(folder: PhotosAlbumFolder, index: PhotosIndex? = nil, trash: PhotosTrash? = nil) {
+        album = nil
+        self.folder = folder
+        self.index = index
+        self.trash = trash
+        listsTrash = false
     }
 
     /// Requests access if needed, then loads the photos, newest first, and starts tracking changes.
@@ -967,6 +989,12 @@ public final class PhotosLibrarySource: LibrarySource {
     // MARK: - Private
 
     private func handle(_ change: PHChange) {
+        // A folder's listing names its photos: one added to one of its albums is only told by the album.
+        if let folderMembers, folderMembers.areChanged(by: change) {
+            self.folderMembers = nil
+            logger.notice("Photos or albums of folder moved: listing again")
+            refetch(showingFirstRows: false)
+        }
         guard let fetchResult, let details = change.changeDetails(for: fetchResult) else { return }
         // Nothing is materialized up front, so applying a change is just swapping the fetch result;
         // changed assets are dropped from the cache and re-read on their next access.
@@ -1158,7 +1186,7 @@ public final class PhotosLibrarySource: LibrarySource {
 
     /// The current query, index answers, search results and deleted photos, frozen for one fetch.
     private func listing(indexMatches: [String]?) -> PhotosListing {
-        PhotosListing(query: query, native: nativeCapabilities, index: index?.snapshot, indexMatches: indexMatches, albumID: album?.id,
+        PhotosListing(query: query, native: nativeCapabilities, index: index?.snapshot, indexMatches: indexMatches, albumID: album?.id, folderID: folder?.id,
                       trash: trash?.ids ?? [], trashVersion: trash?.version ?? 0, listsTrash: listsTrash)
     }
 
@@ -1194,8 +1222,8 @@ public final class PhotosLibrarySource: LibrarySource {
 
     /// PhotoKit lists off the main actor: a search or a place makes it slow (see `PhotosListing`), and
     /// so does leaving out the deleted photos or the JPEG twins (`NOT IN`, 80 ms measured).
-    private nonisolated static func fetch(_ listing: PhotosListing) async -> PHFetchResult<PHAsset> {
-        await Task.detached(priority: .userInitiated) { listing.fetch() }.value
+    private nonisolated static func fetch(_ listing: PhotosListing) async -> (assets: PHFetchResult<PHAsset>, members: PhotosFolderMembers?) {
+        await Task.detached(priority: .userInitiated) { listing.fetchScoped() }.value
     }
 
     /// Lists again what moved while the first listing was under way: until it is in place, a change of
@@ -1211,7 +1239,14 @@ public final class PhotosLibrarySource: LibrarySource {
         }
     }
 
-    private func apply(_ result: PHFetchResult<PHAsset>, for listing: PhotosListing, showingFirstRows: Bool = true) {
+    private func apply(_ fetched: (assets: PHFetchResult<PHAsset>, members: PhotosFolderMembers?), for listing: PhotosListing,
+                       showingFirstRows: Bool = true)
+    {
+        let result = fetched.assets
+        folderMembers = fetched.members
+        if let members = fetched.members {
+            logger.notice("Folder of albums: \(members.albums.count) albums in \(members.collections.count) folders, \(members.assetIDs.count) photos")
+        }
         if listedQuery != listing.query {
             listedQuery = listing.query
         }

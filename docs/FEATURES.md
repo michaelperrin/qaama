@@ -8,6 +8,11 @@ can feed a website one day. Dates are when the feature landed.
 ### Sources
 - Apple Photos library: the whole library, the Favorites smart album, and every user album in
   its folder hierarchy, kept in sync with Photos (2026-10-29, albums 2026-10-30).
+- A folder of albums of the Apple Photos library, clicked in the sidebar, shows the photos of
+  every album under it, at any depth, each photo once, kept in sync as photos are added to its
+  albums or albums moved in or out (2026-12-16). Its photos are browsed, filtered and edited
+  there; rating, favorites, keywords, deleting, copying, importing or dropping photos are done in
+  the library or in an album, where it is clear which album they belong to.
 - Folders on disk, added with the system picker and remembered across launches; subfolders
   appear as a tree in the sidebar (2026-10-29, subfolders 2026-10-30).
 - All Files (2026-12-03), the first row of the sidebar's Folders section once a folder is added:

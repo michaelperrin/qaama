@@ -246,7 +246,7 @@ struct SidebarView: View {
     /// The field under Albums: Return opens the first album found.
     private func albumFilterField(filteredAlbums: [SidebarItem]) -> some View {
         SearchField(text: $albumFilter, prompt: "Filter Albums", controlSize: .regular, takesKeyboard: false, onSubmit: {
-            if let album = SidebarItem.firstSelection(in: filteredAlbums) {
+            if let album = SidebarItem.firstSelection(in: filteredAlbums, albumsOnly: true) {
                 selection = album
             }
         })
@@ -798,7 +798,7 @@ private enum SidebarSection: String {
         case .map, .capturePeriod, .keyword: return nil
         case .importRecord: self = .lastImports
         case .device: self = .devices
-        case .photos, .photosAlbum, .recentlyDeleted: self = .applePhotos
+        case .photos, .photosAlbum, .photosAlbumFolder, .recentlyDeleted: self = .applePhotos
         case .allFiles, .folder, .subfolder: self = .folders
         case .filterPreset: self = .savedFilters
         }
@@ -1018,7 +1018,7 @@ private struct SidebarItem: Identifiable {
     let id: String
     let title: String
     let symbol: String
-    /// Nil for rows that only group others (album folders, the Albums root, Dates).
+    /// Nil for rows that only group others (the Albums root, Dates).
     let selection: LibrarySelection?
     var badge: Int?
     var help: String?
@@ -1045,7 +1045,7 @@ private struct SidebarItem: Identifiable {
     /// the others are rows of their own, there as soon as they are selected.
     static func isInOutline(_ selection: LibrarySelection) -> Bool {
         switch selection {
-        case .capturePeriod, .keyword, .photos, .photosAlbum, .recentlyDeleted, .folder, .subfolder: true
+        case .capturePeriod, .keyword, .photos, .photosAlbum, .photosAlbumFolder, .recentlyDeleted, .folder, .subfolder: true
         case .map, .allFiles, .filterPreset, .device, .importRecord: false
         }
     }
@@ -1066,9 +1066,15 @@ private struct SidebarItem: Identifiable {
     }
 
     /// The first row that can be selected, depth first: the album Return opens in a filtered list.
-    static func firstSelection(in items: [SidebarItem]) -> LibrarySelection? {
+    /// `albumsOnly` passes over the folders of albums, shown for the albums they hold.
+    static func firstSelection(in items: [SidebarItem], albumsOnly: Bool = false) -> LibrarySelection? {
         for item in items {
-            if let selection = item.selection ?? item.children.flatMap({ firstSelection(in: $0) }) {
+            let own = if albumsOnly, case .albumFolder = item.role {
+                LibrarySelection?.none
+            } else {
+                item.selection
+            }
+            if let selection = own ?? item.children.flatMap({ firstSelection(in: $0, albumsOnly: albumsOnly) }) {
                 return selection
             }
         }
@@ -1111,8 +1117,9 @@ private struct SidebarItem: Identifiable {
                       badge: album.estimatedCount, role: .album(album))
         case let .folder(id, title, children):
             // An empty folder is a plain row: albums are dropped onto it, and SwiftUI crashed on a
-            // drop at the top of an open outline with no rows (macOS 27.2, seen with a probe).
-            self.init(id: rowID, title: title, symbol: "folder", selection: nil, role: .albumFolder(id: id),
+            // drop at the top of an open outline with no rows (macOS 27.2, seen with a probe). Selected,
+            // it shows the photos of every album under it.
+            self.init(id: rowID, title: title, symbol: "folder", selection: .photosAlbumFolder(id), role: .albumFolder(id: id),
                       children: children.isEmpty ? nil : children.map { SidebarItem($0, filtered: filtered) })
         }
     }

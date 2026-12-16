@@ -16,7 +16,7 @@ struct LibrarySelectionTests {
         try withDefaults { defaults in
             #expect(LastLibrary(defaults: defaults).selection == nil, "nothing before the first launch")
             let folder = UUID(), preset = UUID(), record = UUID()
-            let places: [LibrarySelection] = [.map, .photos, .photosAlbum("album/L0/040"), .folder(folder), .subfolder(folder, "2026/Lisbonne"),
+            let places: [LibrarySelection] = [.map, .photos, .photosAlbum("album/L0/040"), .photosAlbumFolder("folder/L0/020"), .folder(folder), .subfolder(folder, "2026/Lisbonne"),
                                               .filterPreset(preset), .importRecord(record)]
             for place in places {
                 LastLibrary(defaults: defaults).selection = place

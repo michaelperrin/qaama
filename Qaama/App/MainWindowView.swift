@@ -11,6 +11,7 @@ extension LibraryCatalog {
         case let .keyword(keyword): keyword
         case .photos: "Photos"
         case let .photosAlbum(id): photosAlbums.album(id: id)?.title ?? "Album"
+        case let .photosAlbumFolder(id): photosAlbums.folder(id: id)?.title ?? "Folder"
         case .recentlyDeleted: recentlyDeleted.displayName
         case .allFiles: allFiles.displayName
         case let .folder(id): folders.first { $0.id == id }?.displayName ?? "Folder"
@@ -174,7 +175,8 @@ struct MainWindowView: View {
         case let .folder(id): .folder(id: id, path: nil)
         case let .subfolder(id, path): .folder(id: id, path: path)
         case let .filterPreset(id): catalog.filterPresets.preset(id: id)?.library
-        case .map, .capturePeriod, .keyword, .recentlyDeleted, .allFiles, .device, .importRecord, nil: nil
+        // A folder of albums takes no preset for now: it is only looked at and edited.
+        case .map, .capturePeriod, .keyword, .photosAlbumFolder, .recentlyDeleted, .allFiles, .device, .importRecord, nil: nil
         }
     }
 
@@ -183,9 +185,10 @@ struct MainWindowView: View {
     @ViewBuilder
     private var detail: some View {
         if let selection, catalog.holds(selection) == nil {
-            if case .photosAlbum = selection {
+            switch selection {
+            case .photosAlbum, .photosAlbumFolder:
                 AlbumsWaitingView(albums: catalog.photosAlbums)
-            } else {
+            default:
                 Color.clear
             }
         } else {
@@ -211,6 +214,14 @@ struct MainWindowView: View {
                     .id(album.id)
             } else {
                 ContentUnavailableView("Album Removed", systemImage: "rectangle.stack.badge.minus")
+            }
+        case let .photosAlbumFolder(id):
+            if let folder = catalog.photosAlbums.folder(id: id) {
+                PhotosLibraryView(source: catalog.photosSource(for: folder), albums: catalog.photosAlbums, albumEditor: catalog.photosAlbumEditor,
+                                  maps: maps)
+                    .id(folder.id)
+            } else {
+                ContentUnavailableView("Folder Removed", systemImage: "folder.badge.minus")
             }
         case .recentlyDeleted:
             PhotosLibraryView(source: catalog.recentlyDeleted, albums: catalog.photosAlbums, albumEditor: catalog.photosAlbumEditor)
