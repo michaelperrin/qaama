@@ -4490,6 +4490,19 @@ Interface
               (plusieurs dossiers ajoutés, ou des sous-dossiers) ; « No Folders Found » sinon ;
               Retour ouvre le premier trouvé ; les dossiers trouvés s'ouvrent le temps du filtre
               (`expansion(showing:collapsed:)`, commune aux albums et aux dossiers).
+            - Le 16/12/2026, question de Michaël sur une capture de la section Folders (le champ
+              entre All Files et le premier dossier) : « Tu penses que ça ferait moins bizarre
+              d'avoir la case de filtre de dossiers tout en haut (au-dessus de All Files) d'un
+              point de vue visuel, même si c'est un peu moins logique ? ». Le champ coupait la
+              liste en deux ; il passe en tête de section, comme « Filter Albums » est déjà la
+              première ligne sous Albums (règle commune : le champ en tête de ce qu'il filtre),
+              All Files restant affiché pendant le filtre. Variante essayée à sa demande : le
+              champ caché derrière une loupe après le titre (« Folders », « Albums »), ouvert au
+              clic, refermé par Échap. Rejetée par Michaël : « c'est très peu visible » (la loupe
+              prend le gris tertiaire et la petite taille de l'en-tête de section ; plus visible,
+              elle détonnerait à côté du titre). Retenu : champ toujours visible en haut. Une
+              loupe à droite de l'en-tête était exclue d'emblée : le bouton de repli de la
+              section s'y dessine au survol.
       - [ ] **Importer des fichiers du Finder** (question de Michaël : « Tu penses que c'est une
             fonction utile de pouvoir importer individuellement des fichiers ? »). Le besoin est
             réel (photo reçue par Mail ou AirDrop, « Ouvrir avec », dépôt sur l'icône du Dock),

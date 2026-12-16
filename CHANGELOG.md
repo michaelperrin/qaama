@@ -3,6 +3,12 @@
 What changed in Qaama for its users, day by day. Newest first. Each feature is described in more
 detail in `docs/FEATURES.md`.
 
+## 2026-12-16
+
+### Library
+- The Filter Folders field sits at the top of the Folders section, above All Files, as Filter
+  Albums sits at the top of Albums.
+
 ## 2026-12-10
 
 ### Library

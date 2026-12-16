@@ -320,22 +320,24 @@ struct SidebarView: View {
                 }
             }
             Section("Folders", isExpanded: isExpanded(.folders)) {
+                // Once there is more than one folder to pick from. First of the section, as the
+                // albums' field is first under Albums: between All Files and the folders, it split
+                // the rows in two. Outside of the outline, so that the rows it filters don't take
+                // its place; All Files stays, it is no folder to find.
+                if foldersFiltered {
+                    folderFilterField(found: folderItems)
+                        .selectionDisabled()
+                }
                 // Once there is a folder: every photo of them all, as one library.
                 if hasFolders {
                     Label(catalog.allFiles.displayName, systemImage: "photo.stack")
                         .help("Every photo of the folders added, together")
                         .tag(LibrarySelection.allFiles)
                 }
-                // Once there is more than one folder to pick from. Outside of the outline, so that
-                // the rows it filters don't take its place.
-                if foldersFiltered {
-                    folderFilterField(found: folderItems)
+                if foldersFiltered, folderItems.isEmpty {
+                    Text("No Folders Found")
+                        .foregroundStyle(.secondary)
                         .selectionDisabled()
-                    if folderItems.isEmpty {
-                        Text("No Folders Found")
-                            .foregroundStyle(.secondary)
-                            .selectionDisabled()
-                    }
                 }
                 SidebarOutline(items: folderItems, expanded: expansion(showing: openFolders, collapsed: $foldersCollapsedWhileFiltering)) { item in
                     row(item)
