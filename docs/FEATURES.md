@@ -521,6 +521,11 @@ can feed a website one day. Dates are when the feature landed.
   on the photo, so the grain of one pixel doesn't decide; zoom in to aim at a detail. One undoable
   step, on the whole photo or on the mask layer being edited; where the sliders can't go far
   enough, they stop at their end. Escape, or the pipette again, puts it down (2026-12-09).
+- Auto white balance: the Auto button of the White Balance card sets the temperature and the tint
+  from the color of the light, estimated over the whole photo. Large colored areas (a lawn, a
+  red wall) and blown highlights are left out of the estimate, so it rests on what is neutral in
+  the scene. One undoable step, on the whole photo or on the mask layer being edited, where only
+  what the mask holds counts; the sliders stay free to adjust it (2026-12-16).
 - Light: exposure, highlights, shadows, black point, contrast (2026-10-29/30).
 - Color: vibrance, saturation (2026-10-29/30).
 - Tone curves: RGB and per-channel, monotone interpolation (no overshoot), points added by

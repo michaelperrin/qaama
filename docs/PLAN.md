@@ -2043,6 +2043,30 @@ Bibliothèque
         curseur en mireds, symétrique, ou déplacer le blanc de départ du filtre plutôt que sa
         cible ; les deux changent le rendu des retouches existantes, d'où la décision laissée à
         Michaël.
+      Balance des blancs automatique le 16/12/2026, demandée par Michaël (« Tu penses que c'est
+      faisable un mode "Auto" pour White balance ? », puis « Ok, vas-y avec le bouton » après le
+      choix proposé entre un bouton et un mode enregistré dans la recette). Un bouton « Auto »
+      dans la ligne Neutral Gray de la carte, qui écrit température et teinte en une étape
+      d'annulation (« Auto White Balance ») : la recette garde des valeurs, pas de nouvelle
+      analyse à chaque rendu (vignettes, `PreviewCache`, exports). `WhiteBalance.automatic`
+      (RenderEngine) estime la couleur de la lumière puis réutilise `neutralizing`, le calcul de
+      la pipette ; `EditorModel.autoWhiteBalance` lit la même image qu'elle
+      (`whiteBalanceInput`), et sur un calque masqué ne compte que ce que tient le masque
+      (passé dans l'alpha, prémultiplié, il survit à la réduction).
+      - Estimation : image réduite à 256 px, Shades of Gray (norme 6, Finlayson et Trezzi 2004)
+        pour une première estimation, puis trois tours sur les seuls pixels qui paraissent gris une
+        fois elle retirée (écart toléré 25 %, 15 %, 8 %), arrêt si moins de 2 % restent. Écartés
+        dès le départ : les pixels trop sombres (bruit) et les brûlés.
+      - Leçon : réduire par Lanczos fait déborder ses lobes au-delà du blanc brûlé près d'un
+        bord, qui n'était alors plus le plus clair et comptait. Réduction par divisions par deux
+        en bilinéaire (moyenne 2×2, sans dépassement).
+      - Leçon : « brûlé » = deux canaux au moins au plafond de l'image. Avec un seul, la surface la
+        plus claire d'une scène sous une lumière colorée (qui touche le plafond par un canal)
+        était écartée, et c'était justement le meilleur neutre.
+      - Limites : une lumière colorée voulue (coucher de soleil, bougie) est neutralisée elle
+        aussi, comme dans tout automatisme ; la dominante chaude forte bute sur le curseur, comme
+        la pipette (ci-dessus). Testé sur des scènes générées (pelouse majoritaire, fenêtre
+        brûlée, masque) ; non essayé sur les photos de Michaël.
       Niveaux abandonnés (couverts par point noir et courbes, comme dans les éditeurs RAW
       récents) ; à rouvrir si Michaël y tient.
       Vignette refaite le 11/11/2026, en deux temps. D'abord trois réglages façon Photomator

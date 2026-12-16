@@ -695,16 +695,11 @@ public final class EditorModel {
     /// main actor. A spot too dark to tell a cast from noise is refused with a message, and the
     /// picker stays on for another one.
     public func pickNeutralGray(at point: UnitPoint2D, radius: Double = EditorModel.neutralGrayRadius) async {
-        guard isPickingNeutralGray, !isClosed, let sourceImage, (0 ... 1).contains(point.x), (0 ... 1).contains(point.y) else { return }
+        guard isPickingNeutralGray, !isClosed, (0 ... 1).contains(point.x), (0 ... 1).contains(point.y),
+              let (image, _) = whiteBalanceInput() else { return }
         let start = ContinuousClock.now
         let layerID = selectedLayerID
-        // What the canvas shows, proxy or full resolution: its context holds that one decoded.
-        let scale = showsProxy ? sourceImage.proxyScale ?? 1 : 1
-        let source = showsProxy ? sourceImage.proxy ?? sourceImage.image : denoisedImage(of: sourceImage, for: recipe)
-        let upstream = RenderPipeline.whiteBalanceUpstream(of: recipe, layerIndex: selectedLayerIndex ?? 0)
-        let image = RenderPipeline.apply(upstream, to: source, geometry: recipe.geometry, masks: maskImages, fills: retouchFills, luts: luts, scale: scale)
         let extent = image.extent
-        guard !extent.isInfinite else { return }
         // Core Image counts from the bottom.
         let center = CGPoint(x: extent.minX + point.x * extent.width, y: extent.maxY - point.y * extent.height)
         let reach = radius * max(extent.width, extent.height)
@@ -718,15 +713,63 @@ public final class EditorModel {
             errorMessage = "That spot is too dark to read a neutral gray from. Pick a lighter one."
             return
         }
+        setWhiteBalance(setting, named: "Pick Neutral Gray")
+        isPickingNeutralGray = false
+        logger.notice("Picked a neutral gray of \(self.assetID, privacy: .public) in \((ContinuousClock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public): temperature \(setting.temperature, privacy: .public), tint \(setting.tint, privacy: .public)")
+    }
+
+    /// Sets the temperature and tint of the layer being edited from the light the photo was taken
+    /// under, estimated from the whole of it (`WhiteBalance.automatic`), as one undoable change.
+    /// Turns the neutral gray picker off: the button was clicked in its place.
+    ///
+    /// Reads what the layer's white balance receives, as the picker does, and for a masked layer
+    /// only what its mask holds. The estimate runs off the main actor. A photo with nothing to
+    /// read the light from (all dark) is refused with a message.
+    public func autoWhiteBalance() async {
+        guard isOpen, !isClosed, let (image, reference) = whiteBalanceInput() else { return }
+        endPickingNeutralGray()
+        let start = ContinuousClock.now
+        let layerID = selectedLayerID
+        let mask = selectedLayerIndex.flatMap { $0 > 0 ? recipe.layers[$0].mask : nil }
+            .flatMap { MaskRenderer.render($0, reference: reference, resolved: maskImages) }
+            .map { mask in recipe.geometry.map { GeometryRenderer.crop(mask, with: $0) } ?? mask }
+        let context = renderer?.renderingContext
+        let setting = await Task.detached(priority: .userInitiated) {
+            WhiteBalance.automatic(image, within: mask, context: context)
+        }.value
+        // Closed meanwhile, or on another layer now: the estimate was for what is no longer asked.
+        guard !isClosed, selectedLayerID == layerID else { return }
+        guard let setting else {
+            errorMessage = "The photo is too dark to tell the color of its light."
+            return
+        }
+        setWhiteBalance(setting, named: "Auto White Balance")
+        logger.notice("Auto white balance of \(self.assetID, privacy: .public) in \((ContinuousClock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public): temperature \(setting.temperature, privacy: .public), tint \(setting.tint, privacy: .public)")
+    }
+
+    /// What the white balance of the layer being edited works on, as the canvas shows it (proxy or
+    /// full resolution, whose context holds it decoded), and the straightened photo its masks are
+    /// drawn on. Nil before the photo is decoded.
+    private func whiteBalanceInput() -> (image: CIImage, reference: CIImage)? {
+        guard let sourceImage else { return nil }
+        let scale = showsProxy ? sourceImage.proxyScale ?? 1 : 1
+        let source = showsProxy ? sourceImage.proxy ?? sourceImage.image : denoisedImage(of: sourceImage, for: recipe)
+        let upstream = RenderPipeline.whiteBalanceUpstream(of: recipe, layerIndex: selectedLayerIndex ?? 0)
+        let image = RenderPipeline.apply(upstream, to: source, geometry: recipe.geometry, masks: maskImages, fills: retouchFills, luts: luts, scale: scale)
+        guard !image.extent.isInfinite else { return nil }
+        let reference = recipe.geometry.map { GeometryRenderer.straighten(source, with: $0) } ?? source
+        return (image, reference)
+    }
+
+    /// Writes a white balance found for the layer being edited, switching its group back on (off,
+    /// it would leave the setting without effect), as one undoable change named `name`.
+    private func setWhiteBalance(_ setting: WhiteBalance.Setting, named name: String) {
         var balanced = adjustments
         balanced.temperature = setting.temperature == 0 ? nil : setting.temperature
         balanced.tint = setting.tint == 0 ? nil : setting.tint
-        // Switched off, the group would leave the pick without effect.
         balanced.setEnabled(true, for: .whiteBalance)
         adjustments = balanced
-        commitChange(named: "Pick Neutral Gray")
-        isPickingNeutralGray = false
-        logger.notice("Picked a neutral gray of \(self.assetID, privacy: .public) in \((ContinuousClock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public): temperature \(setting.temperature, privacy: .public), tint \(setting.tint, privacy: .public)")
+        commitChange(named: name)
     }
 
     // MARK: - LUT

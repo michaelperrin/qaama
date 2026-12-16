@@ -253,7 +253,7 @@ private struct WhiteBalanceCard: View, Equatable {
                     } else {
                         model.endPickingNeutralGray()
                     }
-                })
+                }, auto: { Task { await model.autoWhiteBalance() } })
                 CardSlider(.init("Temperature", \.temperature, gradient: SliderGradients.temperature), of: .whiteBalance, model: model)
                     .equatable()
                 CardSlider(.init("Tint", \.tint, gradient: SliderGradients.tint), of: .whiteBalance, model: model)
@@ -268,11 +268,12 @@ private struct WhiteBalanceCard: View, Equatable {
     }
 }
 
-/// The row that turns the neutral gray picker on: its button stays pressed until a spot of the
-/// photo is clicked, or it is clicked again. Laid out as a slider's title is, above the two
-/// sliders the pick sets.
+/// The row that sets the two sliders below from the photo: Auto, from the light estimated over the
+/// whole photo, and the neutral gray picker, whose button stays pressed until a spot of the photo
+/// is clicked, or it is clicked again. Laid out as a slider's title is.
 private struct NeutralGrayRow: View {
     @Binding var isPicking: Bool
+    let auto: () -> Void
     /// Text does not dim by itself in a disabled section (the white balance switched off).
     @Environment(\.isEnabled) private var isEnabled
 
@@ -282,6 +283,9 @@ private struct NeutralGrayRow: View {
                 .font(.callout)
                 .foregroundStyle(isEnabled ? .primary : .secondary)
             Spacer()
+            Button("Auto", action: auto)
+                .controlSize(.small)
+                .help("Set the temperature and the tint from the color of the light, estimated over the whole photo")
             Toggle(isOn: $isPicking) {
                 Label("Pick Neutral Gray", systemImage: "eyedropper")
             }
