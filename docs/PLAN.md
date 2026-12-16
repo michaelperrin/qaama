@@ -4872,6 +4872,27 @@ Interface
             signalé, pas de confirmation non plus. Le journal dit ce que la fenêtre a fait :
             `Window animated to … in … ms, the grid held at …`.
 
+- [x] Note dans la barre d'outils (16/12/2026). Michaël, capture de Photomator à l'appui :
+      « Peut-être que ça serait une bonne idée d'avoir ce menu d'ajustement de note dans la
+      toolbar ? », puis « vas-y, fais-le maintenant ». Une étoile à côté du cœur (grille et
+      éditeur), menu des cinq notes et Remove Rating, partagé avec les autres menus
+      (`RatingMenuItems`). Dans la foulée : « De manière générale, peut-être qu'on supprime les
+      étoiles vides pour garder que les remplies » : ★★★ au lieu de ★★★☆☆ dans les menus ; les
+      étoiles cliquables de l'inspecteur gardent les vides, sans lesquelles on ne peut pas
+      cliquer plus haut.
+- [x] Précédent / Suivant devant le titre (16/12/2026). Michaël, sur une capture où ‹ › suivaient
+      le titre et son sous-titre : « Faudrait il placer les boutons précédent suivant à gauche de
+      la toolbar ? ». Les guidelines (et le Finder) les mettent au bord gauche, devant le titre.
+      - Sonde : c'est le `ControlGroup` qui les envoyait après le titre, près du curseur, dès que
+        le titre a un sous-titre ; `.toolbarTitleDisplayMode(.inline)` n'y change rien. Deux
+        `ToolbarItem` simples en `.navigation` passent devant le titre, dans une capsule faite
+        par le système (`HistoryToolbarItems`).
+      - Le calendrier qui suit rejoint leur capsule : un `ToolbarSpacer` y est ignoré, et
+        `sharedBackgroundVisibility(.hidden)` le dessine sans verre. Michaël a choisi la capsule
+        unique ‹ › 📅 (option A), plutôt que le calendrier à droite ou sans capsule ; les deux
+        capsules retenues le 2/12 ne se font plus devant le titre.
+      - Vu par Michaël dans l'app : « C'est beaucoup mieux ! ».
+
 - [ ] Extension d'édition pour Photos (`PHEditingExtension`) et extension de partage.
 - [ ] HDR (gain map, EDR sur écran compatible), vidéo courte peut‑être.
 - [ ] iCloud (si compte développeur), puis déclinaison iPad si le cœur reste portable.

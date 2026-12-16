@@ -112,17 +112,24 @@ extension FocusedValues {
     }
 }
 
-/// The toolbar's Back and Forward, side by side as in the Finder; each is dimmed when it leads
-/// nowhere.
-struct HistoryButtons: View {
+/// The toolbar's Back and Forward, side by side as in the Finder, at the leading edge before the
+/// window's title; each is dimmed when it leads nowhere.
+///
+/// Two plain items, which the system puts in one capsule: in a `ControlGroup`, a `.navigation`
+/// item went after the title, by the slider, whenever the title has a subtitle (seen with a probe,
+/// macOS 27.2). An item that follows them in `.navigation` joins their capsule: a `ToolbarSpacer`
+/// there is ignored.
+struct HistoryToolbarItems: ToolbarContent {
     let back: BackAction?
     let forward: BackAction?
 
-    var body: some View {
-        ControlGroup {
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .navigation) {
             Button("Back", systemImage: "chevron.left") { back?.go() }
                 .help(back?.help ?? "Back")
                 .disabled(back == nil)
+        }
+        ToolbarItem(placement: .navigation) {
             Button("Forward", systemImage: "chevron.right") { forward?.go() }
                 .help(forward?.help ?? "Forward")
                 .disabled(forward == nil)

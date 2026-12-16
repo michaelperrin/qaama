@@ -36,10 +36,11 @@ can feed a website one day. Dates are when the feature landed.
   collapses from its header, as in the Finder, and stays collapsed across launches. A library
   selected from elsewhere opens its section again: the one the app opens on, an import just done,
   a card plugged in (2026-12-02).
-- Back and Forward, as in the Finder: two buttons at the leading edge of the toolbar, and View ›
-  Back (⌘[) and Forward (⌘]), go through the libraries the window showed one after the other,
-  each with its grid where it was left, a card or a camera included. An album deleted or a card
-  unplugged since is stepped over (2026-11-30).
+- Back and Forward, as in the Finder: two buttons at the leading edge of the toolbar, before the
+  window's title (2026-12-16; after it before), and View › Back (⌘[) and Forward (⌘]), go
+  through the libraries the window showed one after the other, each with its grid where it was
+  left, a card or a camera included. An album deleted or a card unplugged since is stepped over
+  (2026-11-30).
 - Map, at the top of the sidebar: the photos of the Photos library and of every folder on one
   map, whichever library holds them. A double click on a group lists its photos in a grid,
   woven by date whatever library they come from, where they can be rated, tagged, re-dated and
@@ -177,12 +178,13 @@ can feed a website one day. Dates are when the feature landed.
     Photos without a date come under "No Date".
   - The window's subtitle tells the dates of the photos on screen ("Oct 10 – Nov 2, 2021"),
     following the scroll; the tooltip of Go to Month tells the month at the top of the grid.
-  - Month picker, from Go to Month, a calendar after Back and Forward in the toolbar (dimmed
-    next to the map; 2026-12-02), or View › Go to Month… (⇧⌘T): the years with photos
-    in a column and the twelve months of the chosen year, those without photos dimmed and the
-    month on screen highlighted; a click on a year or a month scrolls the grid there, and the
-    picker stays open to try the month next to it. The number of photos of the month under the
-    pointer shows below. It follows the filters, the search and the album shown.
+  - Month picker, from Go to Month, a calendar after Back and Forward in the toolbar, in their
+    capsule before the title since 2026-12-16 (dimmed next to the map; 2026-12-02), or View › Go
+    to Month… (⇧⌘T): the years with photos in a column and the twelve months of the chosen year,
+    those without photos dimmed and the month on screen highlighted; a click on a year or a month
+    scrolls the grid there, and the picker stays open to try the month next to it. The number of
+    photos of the month under the pointer shows below. It follows the filters, the search and the
+    album shown.
 - Search on file names and keywords, in folders (2026-10-30) and in the Apple Photos library and
   its albums (2026-11-06): any part of a name ("1234" finds DSCF1234.RAF), several words at
   once, whatever the case and accents; combines with every filter and follows keywords as they

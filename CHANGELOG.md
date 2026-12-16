@@ -38,6 +38,8 @@ detail in `docs/FEATURES.md`.
   away the crop too, which its place didn't tell.
 
 ### Library
+- Back, Forward and Go to Month sit at the left of the toolbar, before the window's title, as in
+  the Finder, instead of after it in the middle of the toolbar.
 - A star button in the toolbar, next to Favorite, rates the selected photos, or the photo open in
   the editor, from a menu of the five ratings; it is filled when they have one.
 - The ratings of the menus show their filled stars alone (★★★ rather than ★★★☆☆), easier to

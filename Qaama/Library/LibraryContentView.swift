@@ -283,18 +283,14 @@ struct LibraryContentView: View {
     private func libraryToolbar(showsMap: Bool) -> some ToolbarContent {
         // Back leaves a group of the map for the map first, then goes to the library shown before.
         if visits != nil || isShowingMapGroup {
-            ToolbarItem(placement: .navigation) {
-                HistoryButtons(back: backAction, forward: forwardAction)
-            }
+            HistoryToolbarItems(back: backAction, forward: forwardAction)
         }
-        // Go to Month follows, in a capsule of its own, as View › Go to Month… follows Back and
-        // Forward: dimmed next to the map, so the toolbar doesn't move from the grid to the map.
-        // In a group of one: a lone item went to the leading edge of the toolbar, or into the
-        // capsule of the slider after it (seen with a probe, macOS 27.2).
+        // Go to Month follows in their capsule, before the title, as View › Go to Month… follows
+        // Back and Forward: dimmed next to the map, so the toolbar doesn't move from the grid to
+        // the map. A capsule of its own was asked for, but the system gives none before the title
+        // (see `HistoryToolbarItems`).
         ToolbarItem(placement: .navigation) {
-            ControlGroup {
-                MonthButton(navigator: navigator, source: source, isShowingMap: showsMap)
-            }
+            MonthButton(navigator: navigator, source: source, isShowingMap: showsMap)
         }
         if source.hasPlaces, !showsOnlyMap {
             ToolbarItem {

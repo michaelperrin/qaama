@@ -86,9 +86,7 @@ struct CameraLibraryView: View {
         // reading, that it left); not over a photo shown large, which has its own way back.
         .toolbar {
             if viewedID == nil, let visits {
-                ToolbarItem(placement: .navigation) {
-                    HistoryButtons(back: visits.back, forward: visits.forward)
-                }
+                HistoryToolbarItems(back: visits.back, forward: visits.forward)
             }
         }
         // View › Back and Forward leave the device for the libraries shown before and after it.
