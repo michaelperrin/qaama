@@ -24,8 +24,8 @@ struct MasksSection: View, Equatable {
     /// The component chosen in the list, whose settings the second card shows; a mask made of one
     /// component needs none chosen.
     @State private var selectedComponentID: UUID?
+    /// The mask whose line shows a field in place of its name.
     @State private var renamingLayerID: UUID?
-    @State private var newName = ""
 
     init(model: EditorModel) {
         _model = Bindable(model)
@@ -67,21 +67,6 @@ struct MasksSection: View, Equatable {
                 showMaskButton
                 addMenu
             }
-        }
-        .alert("Rename Mask", isPresented: Binding(get: { renamingLayerID != nil }, set: {
-            if !$0 {
-                renamingLayerID = nil
-            }
-        })) {
-            TextField("Name", text: $newName)
-            Button("Rename") {
-                if let id = renamingLayerID {
-                    model.updateMask(id) { $0.name = newName.isEmpty ? nil : newName }
-                    model.commitChange()
-                }
-                renamingLayerID = nil
-            }
-            Button("Cancel", role: .cancel) { renamingLayerID = nil }
         }
         if let layer = selectedLayer, let mask = layer.mask {
             Section {
@@ -163,7 +148,9 @@ struct MasksSection: View, Equatable {
         let components = layer.mask?.components ?? []
         let active = isSelected && components.count > 1 ? layer.mask.flatMap(activeComponent) : nil
         MaskListRow(symbol: components.first?.kind.symbolName ?? "circle.dashed", title: layer.name, isSelected: isSelected && active == nil,
-                    isDimmed: !layer.isEnabled, select: { select(layer.id) })
+                    isDimmed: !layer.isEnabled, select: { select(layer.id) },
+                    rename: renamingLayerID == layer.id ? { rename(layer, to: $0) } : nil,
+                    onDoubleClick: { renamingLayerID = layer.id })
         {
             if isSelected {
                 menuButton { layerMenu(layer) }
@@ -200,6 +187,17 @@ struct MasksSection: View, Equatable {
                 .contextMenu { componentMenu(component, of: layer) }
             }
         }
+    }
+
+    /// Ends the renaming of a mask in its line: nil gives it up. An empty name, or the one the
+    /// mask shows by itself, leaves it without a name of its own.
+    private func rename(_ layer: Layer, to name: String?) {
+        renamingLayerID = nil
+        guard let name = name?.trimmingCharacters(in: .whitespaces) else { return }
+        let custom = name.isEmpty || (layer.mask?.name == nil && name == layer.name) ? nil : name
+        guard custom != layer.mask?.name else { return }
+        model.updateMask(layer.id) { $0.name = custom }
+        model.commitChange()
     }
 
     /// The menu of the selected line, as a button at its end; the same menu opens on a secondary click.
@@ -246,10 +244,7 @@ struct MasksSection: View, Equatable {
             model.commitChange()
         })
         Divider()
-        Button("Rename…") {
-            newName = layer.mask?.name ?? ""
-            renamingLayerID = layer.id
-        }
+        Button("Rename") { renamingLayerID = layer.id }
         Button("Duplicate") { model.duplicateLayer(layer.id, inverted: false) }
         Button("Duplicate and Invert") { model.duplicateLayer(layer.id, inverted: true) }
         Divider()

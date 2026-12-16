@@ -14,6 +14,11 @@ detail in `docs/FEATURES.md`.
   they apply): inverting, adding to a mask or subtracting from it moved to the mask's menu (the
   … button or a right click), and a radial gradient's softness is a handle on the photo. A new
   mask shows on the photo at once, where its gradient is placed by its handles.
+- A mask is renamed right in the list, from its menu or by a double click on its name, instead
+  of in a dialog.
+- The red tint of a shown mask fades as the mask does on a white sky too, where the soft edge
+  of a gradient didn't show; the photo stays visible under it, and the handles keep a dark
+  edge that tells them from a bright photo.
 - A preset, and Copy and Paste Adjustments, apply to the selected mask when one is selected,
   instead of always to the whole photo.
 - The switches of the adjustments and of the masks take the app's colors when on, lavender to

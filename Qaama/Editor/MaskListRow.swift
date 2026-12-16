@@ -14,23 +14,35 @@ struct MaskListRow<Trailing: View>: View {
     var isDimmed = false
     var isNested = false
     let select: () -> Void
+    /// Set while the line is renamed: the title becomes a field, which gives the name typed, or
+    /// nil when the renaming is given up.
+    var rename: ((String?) -> Void)?
+    /// A double click on the line, which starts renaming it where it can be.
+    var onDoubleClick: (() -> Void)?
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
         HStack(spacing: 6) {
-            Button(action: select) {
-                HStack(spacing: 8) {
-                    MaskIcon(symbol: symbol, badge: badge, size: isNested ? 18 : 22)
-                    Text(verbatim: title)
-                        .font(isNested ? .callout : .body)
-                        .foregroundStyle(isDimmed ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary))
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
+            if let rename {
+                MaskIcon(symbol: symbol, badge: badge, size: isNested ? 18 : 22)
+                MaskNameField(name: title, finish: rename)
+            } else {
+                Button(action: select) {
+                    HStack(spacing: 8) {
+                        MaskIcon(symbol: symbol, badge: badge, size: isNested ? 18 : 22)
+                        Text(verbatim: title)
+                            .font(isNested ? .callout : .body)
+                            .foregroundStyle(isDimmed ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary))
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
                 }
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                // Next to the button, not in its place: the first click still selects at once.
+                .simultaneousGesture(TapGesture(count: 2).onEnded { onDoubleClick?() })
             }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(isSelected ? .isSelected : [])
             trailing
         }
         .padding(.leading, isNested ? 28 : 6)
@@ -39,6 +51,43 @@ struct MaskListRow<Trailing: View>: View {
         .background(isSelected ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 6))
         .contentShape(Rectangle())
         .onTapGesture(perform: select)
+    }
+}
+
+/// The name of a mask being renamed in its line, as the Finder renames a file: the field takes the
+/// keyboard with the name selected, Return or a click elsewhere keeps what was typed, Escape gives
+/// it up.
+private struct MaskNameField: View {
+    let finish: (String?) -> Void
+    @State private var name: String
+    /// Escape takes the focus away too, which must not then keep the name.
+    @State private var isFinished = false
+    @FocusState private var isFocused: Bool
+
+    init(name: String, finish: @escaping (String?) -> Void) {
+        _name = State(initialValue: name)
+        self.finish = finish
+    }
+
+    var body: some View {
+        TextField("Name", text: $name)
+            .labelsHidden()
+            .textFieldStyle(.roundedBorder)
+            .focused($isFocused)
+            .onAppear { isFocused = true }
+            .onSubmit { end(with: name) }
+            .onExitCommand { end(with: nil) }
+            .onChange(of: isFocused) { _, focused in
+                if !focused {
+                    end(with: name)
+                }
+            }
+    }
+
+    private func end(with name: String?) {
+        guard !isFinished else { return }
+        isFinished = true
+        finish(name)
     }
 }
 

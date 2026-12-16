@@ -40,6 +40,8 @@ struct MaskOverlay: View {
                     ForEach(mask.components.filter(\.isEnabled)) { component in
                         componentHandles(component, imageRect: imageRect)
                     }
+                    // White lines and handles on a white sky: a dark edge tells them from it.
+                    .shadow(color: .black.opacity(0.7), radius: 1)
                 }
                 if let tool = model.brushTool, let cursor {
                     let radius = CGFloat(tool.radius) * max(imageRect.width, imageRect.height)

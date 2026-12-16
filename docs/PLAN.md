@@ -2960,6 +2960,21 @@ Interface
         intérieure en pointillé), jamais à moins de 26 points du centre pour ne pas se poser
         sur sa poignée. La carte n'a plus de titre : une ligne « Opacity » pour un dégradé.
         Gestes du canevas non testables hors écran : à vérifier dans l'appli.
+      - Renommage dans la ligne (Michaël : « Le rename pourrait-il être inline plutôt que dans
+        une modale ? ») : le nom devient un champ système dans la liste, par le menu ou au
+        double-clic ; Entrée ou un clic ailleurs garde le nom, Échap abandonne, un nom vide
+        rend au masque son nom par défaut. Focus et touches à vérifier dans l'appli.
+      - Teinte rouge du masque refaite (`MaskTint`, RenderEngine). Michaël : « Lorsqu'il y a
+        beaucoup de blanc sur la photo, la partie "feather" des gradients semble ne pas
+        apparaître ». Deux causes. Le mélange se faisait en lumière linéaire, où 30 % de masque
+        sur du blanc donne un rouge que l'œil ne distingue pas du blanc (et rien du tout sur
+        des hautes lumières au-delà du blanc) : la photo est ramenée à 0…1, encodée sRGB,
+        teintée, puis décodée. Et le rouge translucide était passé tel quel à
+        `CIBlendWithMask`, qui remplace au lieu de superposer : sous un masque plein la photo
+        disparaissait derrière un rouge assombri par le fond du canevas ; la teinte est
+        maintenant posée sur la photo avant le mélange. Leçon : une surimpression qui doit se
+        lire se mélange en valeurs d'affichage. Poignées et tracés blancs bordés d'une ombre
+        sombre, invisibles sinon sur un ciel blanc. Test sur du blanc à 1 et à 3.
       - Carte du masque sélectionné, à part : son nom, Show Mask, les réglages du composant
         choisi dans la liste, puis Feather, Density, Invert. Les curseurs de position des
         dégradés (Start, End, Center X/Y, Width, Height) sont retirés : les poignées du canevas

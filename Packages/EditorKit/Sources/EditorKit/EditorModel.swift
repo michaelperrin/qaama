@@ -1157,12 +1157,7 @@ public final class EditorModel {
         if let geometry {
             maskImage = GeometryRenderer.crop(maskImage, with: geometry)
         }
-        let red = CIImage(color: CIColor(red: 1, green: 0.15, blue: 0.1, alpha: 0.55)).cropped(to: image.extent)
-        let blend = CIFilter.blendWithMask()
-        blend.inputImage = red
-        blend.backgroundImage = image
-        blend.maskImage = maskImage
-        return (blend.outputImage ?? image).cropped(to: image.extent)
+        return MaskTint.apply(maskImage, to: image)
     }
 
     /// Shows `histogram` until the photo settles, in place of computing it as the photo opens: the

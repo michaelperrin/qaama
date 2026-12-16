@@ -446,6 +446,23 @@ struct MaskRendererTests {
         return Double(pixel[0]) / 255
     }
 
+    /// The tint of a mask grows evenly with it on white, highlights beyond white included: mixed
+    /// in linear light, half a mask left white nearly white (green at 222 of 255).
+    @Test func theTintOfAMaskShowsOnWhite() throws {
+        let extent = CGRect(x: 0, y: 0, width: 8, height: 8)
+        let linear = try #require(CGColorSpace(name: CGColorSpace.extendedLinearSRGB))
+        let gray = try #require(CIColor(red: 0.5, green: 0.5, blue: 0.5, colorSpace: linear))
+        let half = CIImage(color: gray).cropped(to: extent)
+        for level in [1.0, 3.0] {
+            let color = try #require(CIColor(red: level, green: level, blue: level, colorSpace: linear))
+            let white = CIImage(color: color).cropped(to: extent)
+            var pixel = [UInt8](repeating: 0, count: 4)
+            context.render(MaskTint.apply(half, to: white), toBitmap: &pixel, rowBytes: 4, bounds: CGRect(x: 4, y: 4, width: 1, height: 1),
+                           format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+            #expect(pixel[0] > 245 && (185 ... 205).contains(pixel[1]), "white at \(level): \(pixel)")
+        }
+    }
+
     @Test func linearGradientSelectsOneSide() throws {
         // Selected at the top (unit y 0.2), fading out toward the bottom (unit y 0.6).
         let mask = try #require(MaskRenderer.render(Mask(.linearGradient(LinearGradientMask())), reference: flat))
