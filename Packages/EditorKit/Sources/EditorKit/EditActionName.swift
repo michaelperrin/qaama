@@ -66,6 +66,9 @@ nonisolated enum EditActionName {
         if old.angle != new.angle {
             names.append("Straighten")
         }
+        if old.verticalPerspective != new.verticalPerspective || old.horizontalPerspective != new.horizontalPerspective {
+            names.append("Perspective")
+        }
         // Choosing an aspect re-fits the crop to it: that is one change.
         if old.aspectRatio != new.aspectRatio {
             names.append("Aspect Ratio")

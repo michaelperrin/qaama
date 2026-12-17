@@ -9,13 +9,23 @@ import Foundation
 /// Gradients and ranges are computed here; machine-learned components come precomputed in
 /// `resolved`, keyed by component id, and are skipped when missing. A component switched off is
 /// left out, as if the mask didn't have it.
+///
+/// Drawn components (gradients, brush strokes) are described on the original, so that they stay on
+/// what they were drawn over whatever the geometry does: each is drawn over the original's frame,
+/// then flipped, turned, corrected and straightened as the photo is (`GeometryRenderer.straighten`).
+/// The others read the reference image, or were worked out on it.
 public nonisolated enum MaskRenderer {
-    public static func render(_ mask: Mask, reference: CIImage, resolved: [UUID: CIImage] = [:]) -> CIImage? {
+    /// `original` is the extent of the image the geometry was applied to (the photo or its proxy),
+    /// `geometry` what turned it into `reference`; nil when `reference` is that image itself.
+    public static func render(_ mask: Mask, reference: CIImage, original: CGRect? = nil, geometry: Geometry? = nil,
+                              resolved: [UUID: CIImage] = [:]) -> CIImage?
+    {
         let extent = reference.extent
         guard !extent.isInfinite, extent.width > 0, extent.height > 0 else { return nil }
+        let placement = Placement(original: geometry == nil ? extent : original ?? extent, geometry: geometry, reference: extent)
         var combined: CIImage?
         for component in mask.components where component.isEnabled {
-            guard let image = render(component.kind, reference: reference, resolved: resolved[component.id]) else { continue }
+            guard let image = render(component.kind, reference: reference, placement: placement, resolved: resolved[component.id]) else { continue }
             guard let current = combined else {
                 combined = component.operation == .add ? image : nil
                 continue
@@ -52,7 +62,21 @@ public nonisolated enum MaskRenderer {
         return image.clampedToExtent().transformed(by: transform).cropped(to: extent)
     }
 
-    static func render(_ kind: MaskKind, reference: CIImage, resolved: CIImage?) -> CIImage? {
+    /// Where drawn components are drawn, and how they reach the reference image.
+    struct Placement {
+        /// The original's extent, which drawn components are described on.
+        var original: CGRect
+        var geometry: Geometry?
+        var reference: CGRect
+
+        /// `drawn`, made over `original`, in the reference image: through the photo's own geometry.
+        func placed(_ drawn: CIImage) -> CIImage {
+            guard let geometry else { return drawn.cropped(to: reference) }
+            return GeometryRenderer.straighten(drawn.cropped(to: original), with: geometry).cropped(to: reference)
+        }
+    }
+
+    static func render(_ kind: MaskKind, reference: CIImage, placement: Placement, resolved: CIImage?) -> CIImage? {
         let extent = reference.extent
         switch kind {
         case .subject, .background, .people, .sky, .scene:
@@ -60,11 +84,11 @@ public nonisolated enum MaskRenderer {
             // smooth and was worked out much smaller than either (`ModelMasks`).
             return resolved.map { fitted($0, to: extent) }
         case let .brush(brush):
-            return BrushRenderer.render(brush, extent: extent)
+            return BrushRenderer.render(brush, extent: placement.original).map(placement.placed)
         case let .linearGradient(gradient):
-            return linearGradient(gradient, extent: extent)
+            return placement.placed(linearGradient(gradient, extent: placement.original))
         case let .radialGradient(gradient):
-            return radialGradient(gradient, extent: extent)
+            return placement.placed(radialGradient(gradient, extent: placement.original))
         case let .luminosity(range):
             return luminosity(range, reference: reference)
         case let .color(range):

@@ -1,7 +1,7 @@
 import Foundation
 
-/// A point in the reference frame of masks: the straightened, uncropped image, in unit
-/// coordinates with the origin at the top-left (like the crop frame).
+/// A point of an image in unit coordinates, with the origin at the top-left (like the crop frame).
+/// Drawn masks and retouches place theirs on the original, before any geometry.
 public struct UnitPoint2D: Codable, Hashable, Sendable {
     public var x: Double
     public var y: Double
@@ -14,6 +14,11 @@ public struct UnitPoint2D: Codable, Hashable, Sendable {
 
 /// Where a mask applies. Components are combined in order with their operation; the result is
 /// feathered, inverted and scaled by density. Everything is described, never stored as pixels.
+///
+/// Drawn components (gradients, brush strokes) are described on the original, before any
+/// geometry, as retouches are: they stay on what they were drawn over when the photo is later
+/// flipped, turned, corrected for perspective or straightened. The engine draws them there and
+/// takes them through the photo's geometry.
 public struct Mask: Codable, Hashable, Sendable {
     /// Name shown in the layer list; nil shows the first component's kind.
     public var name: String?
@@ -174,7 +179,7 @@ public struct ColorRange: Codable, Hashable, Sendable {
     }
 }
 
-/// Fully selected before `start`, fading to nothing at `end`.
+/// Fully selected before `start`, fading to nothing at `end`; both on the original.
 public struct LinearGradientMask: Codable, Hashable, Sendable {
     public var start: UnitPoint2D
     public var end: UnitPoint2D
@@ -185,13 +190,13 @@ public struct LinearGradientMask: Codable, Hashable, Sendable {
     }
 }
 
-/// Selected inside an ellipse, fading out over its edge.
+/// Selected inside an ellipse of the original, fading out over its edge.
 public struct RadialGradientMask: Codable, Hashable, Sendable {
     public var center: UnitPoint2D
-    /// Radii in unit coordinates of the reference frame.
+    /// Radii as fractions of the original's long edge.
     public var radiusX: Double
     public var radiusY: Double
-    /// Rotation in degrees.
+    /// Rotation in degrees on the original, clockwise.
     public var angle: Double
     /// Width of the fade, 0…1 of the radius.
     public var softness: Double
@@ -205,11 +210,11 @@ public struct RadialGradientMask: Codable, Hashable, Sendable {
     }
 }
 
-/// Strokes painted by hand, in unit coordinates.
+/// Strokes painted by hand, in unit coordinates of the original.
 public struct BrushMask: Codable, Hashable, Sendable {
     public struct Stroke: Codable, Hashable, Sendable {
         public var points: [UnitPoint2D]
-        /// Radius as a fraction of the long edge.
+        /// Radius as a fraction of the original's long edge.
         public var radius: Double
         /// 0 soft to 1 hard.
         public var hardness: Double

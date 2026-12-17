@@ -17,6 +17,8 @@ struct AdjustmentSlider: View {
     var resetValue: Double = 0
     /// Painted on the track when the slider acts on color; see `SliderGradients`.
     var gradient: Gradient?
+    /// Symbols at the two ends of the track, when what each end does is a shape (the perspective).
+    var ends: SliderEnds?
     /// Called when a drag ends, so the owner can record one undo step per gesture.
     var onEditingEnded: () -> Void = {}
     /// Text does not dim by itself in a disabled section (a vignette switched off).
@@ -41,13 +43,25 @@ struct AdjustmentSlider: View {
                 value = resetValue
                 onEditingEnded()
             }
-            SliderTrack(value: $value, range: range, gradient: gradient, resetValue: resetValue, onEditingEnded: onEditingEnded)
+            if let ends {
+                HStack(spacing: 6) {
+                    ends.image(at: .leading)
+                    track
+                    ends.image(at: .trailing)
+                }
+            } else {
+                track
+            }
         }
         // VoiceOver and keyboard users get the system slider the track stands for, in a view of its
         // own: the system slider reads its value as it is made.
         .accessibilityRepresentation {
             AccessibleSlider(title: title, value: committedValue, range: range)
         }
+    }
+
+    private var track: some View {
+        SliderTrack(value: $value, range: range, gradient: gradient, resetValue: resetValue, onEditingEnded: onEditingEnded)
     }
 
     /// The value written widest: digits are all as wide, so the end of the range with a sign.
@@ -74,6 +88,25 @@ private struct AccessibleSlider: View {
 
     var body: some View {
         Slider(value: $value, in: range) { Text(title) }
+    }
+}
+
+/// What the two ends of a slider do, drawn as one system symbol: as it is at the trailing end, and
+/// mirrored at the leading end, which does the opposite.
+struct SliderEnds {
+    let symbol: String
+    /// The axis the leading end's symbol is mirrored across: `.vertical` turns it upside down.
+    let mirroredAcross: Axis
+
+    func image(at edge: HorizontalEdge) -> some View {
+        let mirrored = edge == .leading
+        return Image(systemName: symbol)
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            // The same width at both ends and on every slider: the tracks line up.
+            .frame(width: 18)
+            .scaleEffect(x: mirrored && mirroredAcross == .horizontal ? -1 : 1, y: mirrored && mirroredAcross == .vertical ? -1 : 1)
+            .accessibilityHidden(true)
     }
 }
 

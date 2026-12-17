@@ -201,7 +201,7 @@ public final class EditorModel {
     /// The brush being painted with, when a brush component is active on the selected layer.
     public struct BrushTool: Hashable, Sendable {
         public var componentID: UUID
-        /// Radius as a fraction of the reference image's long edge.
+        /// Radius as a fraction of the original's long edge.
         public var radius: Double = 0.03
         public var hardness: Double = 0.5
         public var erases = false
@@ -244,7 +244,8 @@ public final class EditorModel {
         showsMaskOverlay = true
     }
 
-    /// Paints with the brush tool; `point` is in the reference frame's unit coordinates.
+    /// Paints with the brush tool; `point` is in the original's unit coordinates
+    /// (`sourcePoint(fromDisplayed:)`), where brush strokes are described.
     public func beginStroke(at point: UnitPoint2D) {
         guard let tool = brushTool else { return }
         currentStroke = BrushMask.Stroke(points: [point], radius: tool.radius, hardness: tool.hardness, opacity: 1, erases: tool.erases)
@@ -475,8 +476,8 @@ public final class EditorModel {
 
     // MARK: - Reference frame
 
-    /// Maps a point of the displayed image (unit, origin top-left) to the mask reference frame, which
-    /// is the straightened image before cropping. While cropping, the displayed image is the frame.
+    /// Maps a point of the displayed image (unit, origin top-left) to the reference frame, which is
+    /// the straightened image before cropping. While cropping, the displayed image is the frame.
     public func referencePoint(fromDisplayed point: UnitPoint2D) -> UnitPoint2D {
         guard !isCropping, let crop = recipe.geometry?.crop, !crop.isFull else { return point }
         return UnitPoint2D(x: crop.x + point.x * crop.width, y: crop.y + point.y * crop.height)
@@ -491,8 +492,8 @@ public final class EditorModel {
     public private(set) var maskImages: [UUID: CIImage] = [:]
     /// Number of model-based components being computed; the UI shows a spinner while it is non-zero.
     public private(set) var pendingMaskCount = 0
-    /// Geometry the current masks were computed in; straightening changes invalidate them.
-    private var maskReferenceGeometry: (angle: Double, turns: Int, flipped: Bool)?
+    /// Geometry the current model-based masks were computed in; straightening changes invalidate them.
+    private var maskReferenceGeometry: (angle: Double, turns: Int, flipped: Bool, vertical: Double, horizontal: Double)?
     private var maskResolution: Task<Void, Never>?
     /// What computes a model-based mask from the straightened image; Vision, or a fake in tests.
     @ObservationIgnored var resolveMask: @Sendable (MaskKind, CIImage) async throws -> CIImage? = ModelMasks.resolve(_:reference:)
@@ -525,8 +526,10 @@ public final class EditorModel {
     /// Adds a layer masked by `kind`, selects it, and records one undo step. The mask is shown on
     /// the canvas: what a new mask covers is the first thing to check, and a gradient is placed
     /// with the handles shown with it.
+    /// Adds a layer masked by `kind`; a gradient's place is read on the displayed image
+    /// (`placedOnOriginal(_:)`).
     public func addMaskLayer(_ kind: MaskKind) {
-        let layer = AdjustmentLayer(mask: Mask(kind))
+        let layer = AdjustmentLayer(mask: Mask(placedOnOriginal(kind)))
         recipe.layers.append(layer)
         selectedLayerID = layer.id
         commitChange()
@@ -582,11 +585,41 @@ public final class EditorModel {
     /// mask is. Gives the component's identifier, for the list to select it.
     @discardableResult
     public func addComponent(_ kind: MaskKind, operation: MaskComponent.Operation, toLayer id: UUID) -> UUID {
-        let component = MaskComponent(operation: operation, kind: kind)
+        let component = MaskComponent(operation: operation, kind: placedOnOriginal(kind))
         updateMask(id) { $0.components.append(component) }
         commitChange()
         showsMaskOverlay = true
         return component.id
+    }
+
+    /// A new gradient, whose place, size and direction are given on the displayed image, described
+    /// on the original as drawn masks are: it then shows where it says once the photo is turned,
+    /// straightened or cropped (a gradient running down the screen, not down the original).
+    func placedOnOriginal(_ kind: MaskKind) -> MaskKind {
+        switch kind {
+        case var .linearGradient(gradient):
+            gradient.start = sourcePoint(fromDisplayed: gradient.start)
+            gradient.end = sourcePoint(fromDisplayed: gradient.end)
+            return .linearGradient(gradient)
+        case var .radialGradient(gradient):
+            guard let size = sourceImage?.pixelSize, size.width > 0, size.height > 0 else { return kind }
+            // The displayed image's axes at the center, in pixels of the original.
+            let step = 0.01, displayed = gradient.center
+            let center = sourcePoint(fromDisplayed: displayed)
+            let across = sourcePoint(fromDisplayed: UnitPoint2D(x: displayed.x + step, y: displayed.y))
+            let down = sourcePoint(fromDisplayed: UnitPoint2D(x: displayed.x, y: displayed.y + step))
+            let acrossX = (across.x - center.x) * size.width / step, acrossY = (across.y - center.y) * size.height / step
+            let downX = (down.x - center.x) * size.width / step, downY = (down.y - center.y) * size.height / step
+            // The displayed long edge as a share of the original's, which radii are fractions of.
+            let long = max(hypot(acrossX, acrossY), hypot(downX, downY)) / max(size.width, size.height)
+            gradient.center = center
+            gradient.radiusX *= long
+            gradient.radiusY *= long
+            gradient.angle += atan2(acrossY, acrossX) * 180 / .pi
+            return .radialGradient(gradient)
+        default:
+            return kind
+        }
     }
 
     /// The recipe's geometry, or a blank one to start from; writing an identity stores nil.
@@ -700,7 +733,7 @@ public final class EditorModel {
     /// picker stays on for another one.
     public func pickNeutralGray(at point: UnitPoint2D, radius: Double = EditorModel.neutralGrayRadius) async {
         guard isPickingNeutralGray, !isClosed, (0 ... 1).contains(point.x), (0 ... 1).contains(point.y),
-              let (image, _) = whiteBalanceInput() else { return }
+              let (image, _, _) = whiteBalanceInput() else { return }
         let start = ContinuousClock.now
         let layerID = selectedLayerID
         let extent = image.extent
@@ -730,12 +763,12 @@ public final class EditorModel {
     /// only what its mask holds. The estimate runs off the main actor. A photo with nothing to
     /// read the light from (all dark) is refused with a message.
     public func autoWhiteBalance() async {
-        guard isOpen, !isClosed, let (image, reference) = whiteBalanceInput() else { return }
+        guard isOpen, !isClosed, let (image, reference, original) = whiteBalanceInput() else { return }
         endPickingNeutralGray()
         let start = ContinuousClock.now
         let layerID = selectedLayerID
         let mask = selectedLayerIndex.flatMap { $0 > 0 ? recipe.layers[$0].mask : nil }
-            .flatMap { MaskRenderer.render($0, reference: reference, resolved: maskImages) }
+            .flatMap { MaskRenderer.render($0, reference: reference, original: original, geometry: recipe.geometry, resolved: maskImages) }
             .map { mask in recipe.geometry.map { GeometryRenderer.crop(mask, with: $0) } ?? mask }
         let context = renderer?.renderingContext
         let setting = await Task.detached(priority: .userInitiated) {
@@ -752,9 +785,10 @@ public final class EditorModel {
     }
 
     /// What the white balance of the layer being edited works on, as the canvas shows it (proxy or
-    /// full resolution, whose context holds it decoded), and the straightened photo its masks are
-    /// drawn on. Nil before the photo is decoded.
-    private func whiteBalanceInput() -> (image: CIImage, reference: CIImage)? {
+    /// full resolution, whose context holds it decoded), the straightened photo its masks are
+    /// drawn on, and the extent of the photo before geometry, which drawn masks are described on.
+    /// Nil before the photo is decoded.
+    private func whiteBalanceInput() -> (image: CIImage, reference: CIImage, original: CGRect)? {
         guard let sourceImage else { return nil }
         let scale = showsProxy ? sourceImage.proxyScale ?? 1 : 1
         let source = showsProxy ? sourceImage.proxy ?? sourceImage.image : denoisedImage(of: sourceImage, for: recipe)
@@ -762,7 +796,7 @@ public final class EditorModel {
         let image = RenderPipeline.apply(upstream, to: source, geometry: recipe.geometry, masks: maskImages, fills: retouchFills, luts: luts, scale: scale)
         guard !image.extent.isInfinite else { return nil }
         let reference = recipe.geometry.map { GeometryRenderer.straighten(source, with: $0) } ?? source
-        return (image, reference)
+        return (image, reference, source.extent)
     }
 
     /// Writes a white balance found for the layer being edited, switching its group back on (off,
@@ -1237,11 +1271,12 @@ public final class EditorModel {
     }
 
     /// Computes, in the background, the model-based masks the recipe needs and doesn't have yet, then
-    /// re-renders. Straightening or turning the image invalidates them: masks live in that frame.
+    /// re-renders. Straightening, turning or correcting the perspective invalidates them: they were
+    /// worked out on the straightened photo (drawn masks, described on the original, need nothing).
     private func resolveModelMasksIfNeeded() {
         guard let sourceImage else { return }
         let geometry = recipe.geometry ?? Geometry()
-        let frame = (geometry.angle, geometry.quarterTurns, geometry.isFlippedHorizontally)
+        let frame = (geometry.angle, geometry.quarterTurns, geometry.isFlippedHorizontally, geometry.verticalPerspective, geometry.horizontalPerspective)
         if let previous = maskReferenceGeometry, previous != frame {
             maskImages.removeAll()
             // A resolution in flight looks at the image in the old frame: its masks would land as
@@ -1299,7 +1334,7 @@ public final class EditorModel {
         guard let mask = shownMask(of: recipe) else { return image }
         let geometry = isCropping ? recipe.geometry?.withoutCrop : recipe.geometry
         let reference = geometry.map { GeometryRenderer.straighten(source, with: $0) } ?? source
-        guard var maskImage = MaskRenderer.render(mask, reference: reference, resolved: maskImages) else { return image }
+        guard var maskImage = MaskRenderer.render(mask, reference: reference, original: source.extent, geometry: geometry, resolved: maskImages) else { return image }
         if let geometry {
             maskImage = GeometryRenderer.crop(maskImage, with: geometry)
         }

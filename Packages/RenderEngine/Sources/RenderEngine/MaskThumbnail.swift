@@ -30,7 +30,7 @@ public nonisolated enum MaskThumbnail {
             .cropped(to: CGRect(x: (extent.minX * scale).rounded(), y: (extent.minY * scale).rounded(),
                                 width: max(1, (extent.width * scale).rounded()), height: max(1, (extent.height * scale).rounded())))
         let reference = geometry.map { GeometryRenderer.straighten(small, with: $0) } ?? small
-        guard var image = MaskRenderer.render(mask, reference: reference, resolved: resolved) else { return nil }
+        guard var image = MaskRenderer.render(mask, reference: reference, original: small.extent, geometry: geometry, resolved: resolved) else { return nil }
         if let geometry {
             image = GeometryRenderer.crop(image, with: geometry)
         }

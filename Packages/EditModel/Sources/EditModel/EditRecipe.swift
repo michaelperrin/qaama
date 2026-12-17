@@ -130,8 +130,7 @@ public struct EditRecipe: Codable, Hashable, Sendable {
         }
         if let geometry = decoded.geometry {
             // Re-run the initializer's clamping on what came from disk; drop it when it does nothing.
-            let clean = Geometry(angle: geometry.angle, quarterTurns: geometry.quarterTurns, isFlippedHorizontally: geometry.isFlippedHorizontally,
-                                 crop: geometry.crop, aspectRatio: geometry.aspectRatio)
+            let clean = geometry.clamped
             decoded.geometry = clean.isIdentity ? nil : clean
         }
         self = decoded

@@ -420,6 +420,21 @@ struct GeometryRendererTests {
         #expect(output.extent.origin == .zero)
     }
 
+    @Test func perspectiveKeepsTheFrameItsGeometrySays() {
+        let geometry = Geometry(angle: 3, verticalPerspective: -50, horizontalPerspective: 20)
+        let output = GeometryRenderer.apply(geometry, to: image)
+        let frame = geometry.referenceFrame(width: 300, height: 200)
+        #expect(abs(output.extent.width - 300 * frame.scale) <= 2 && abs(output.extent.height - 200 * frame.scale) <= 2)
+        #expect(output.extent.origin == .zero)
+        // Held at its borders: no transparent pixel comes in along the edges.
+        let context = CIContext()
+        var pixel = [UInt8](repeating: 0, count: 4)
+        for point in [CGPoint(x: 0, y: 0), CGPoint(x: output.extent.width - 1, y: output.extent.height - 1)] {
+            context.render(output, toBitmap: &pixel, rowBytes: 4, bounds: CGRect(origin: point, size: CGSize(width: 1, height: 1)), format: .RGBA8, colorSpace: nil)
+            #expect(pixel[3] == 255)
+        }
+    }
+
     @Test func quarterTurnsSwapTheSides() {
         let output = GeometryRenderer.apply(Geometry(quarterTurns: 1), to: image)
         #expect(output.extent.size == CGSize(width: 200, height: 300))
@@ -561,6 +576,29 @@ struct MaskRendererTests {
         let soft = BrushMask(strokes: [BrushMask.Stroke(points: [UnitPoint2D(x: 0.5, y: 0.5)], radius: 0.1, hardness: 0)])
         let softMask = try #require(MaskRenderer.render(Mask(.brush(soft)), reference: flat))
         #expect(gray(softMask, x: 100, y: 50) > 0.6 && gray(softMask, x: 118, y: 50) < gray(softMask, x: 100, y: 50), "a soft brush fades outward")
+    }
+
+    /// Drawn on the original, gradients and strokes go where the geometry takes what was under them.
+    @Test func drawnMasksFollowThePhotoThroughItsGeometry() throws {
+        let spot = UnitPoint2D(x: 0.2, y: 0.3)
+        let radial = Mask(.radialGradient(RadialGradientMask(center: spot, radiusX: 0.05, radiusY: 0.05, softness: 0.2)))
+        let brush = Mask(.brush(BrushMask(strokes: [BrushMask.Stroke(points: [spot], radius: 0.05, hardness: 1)])))
+        for geometry in [Geometry(isFlippedHorizontally: true), Geometry(quarterTurns: 1), Geometry(angle: 8),
+                         Geometry(verticalPerspective: -60), Geometry(angle: 5, quarterTurns: 3, isFlippedHorizontally: true, verticalPerspective: 35, horizontalPerspective: -50)]
+        {
+            let reference = GeometryRenderer.straighten(flat, with: geometry)
+            let mapped = geometry.referencePoint(fromSource: spot, width: 200, height: 100)
+            let x = Int(mapped.x * reference.extent.width), y = Int((1 - mapped.y) * reference.extent.height)
+            for mask in [radial, brush] {
+                let image = try #require(MaskRenderer.render(mask, reference: reference, original: flat.extent, geometry: geometry))
+                #expect(image.extent == reference.extent)
+                #expect(gray(image, x: x, y: y) > 0.9, "selected where the spot went, for \(geometry)")
+            }
+        }
+        // Flipped, the spot moved to the other side: nothing is selected where it was.
+        let flipped = Geometry(isFlippedHorizontally: true)
+        let image = try #require(MaskRenderer.render(radial, reference: GeometryRenderer.straighten(flat, with: flipped), original: flat.extent, geometry: flipped))
+        #expect(gray(image, x: 40, y: 70) < 0.05 && gray(image, x: 160, y: 70) > 0.9)
     }
 
     @Test func maskedLayerChangesOnlyItsRegionAndSurvivesCropping() {

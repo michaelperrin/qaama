@@ -37,6 +37,7 @@ public nonisolated enum RenderPipeline {
         var current = recipe.retouches.isEmpty
             ? image
             : RetouchRenderer.apply(recipe.retouches, fills: placedFills, to: image, cache: imageIsStable)
+        let original = current.extent
         if let geometry {
             current = GeometryRenderer.straighten(current, with: geometry)
         }
@@ -46,7 +47,7 @@ public nonisolated enum RenderPipeline {
         for (index, layer) in recipe.layers.enumerated() where layer.isEnabled && !layer.adjustments.isIdentity {
             if index == 0 || layer.mask == nil {
                 current = apply(layer.adjustments, to: current, frame: frame, luts: luts, scale: scale)
-            } else if let mask = layer.mask, let maskImage = MaskRenderer.render(mask, reference: reference, resolved: masks) {
+            } else if let mask = layer.mask, let maskImage = MaskRenderer.render(mask, reference: reference, original: original, geometry: geometry, resolved: masks) {
                 let adjusted = apply(layer.adjustments, to: current, frame: frame, luts: luts, scale: scale)
                 let blend = CIFilter.blendWithMask()
                 blend.inputImage = adjusted

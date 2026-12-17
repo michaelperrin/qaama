@@ -1,5 +1,6 @@
 @testable import EditModel
 import Foundation
+import simd
 import Testing
 
 struct EditRecipeTests {
@@ -100,6 +101,96 @@ struct GeometryTests {
         #expect(reloaded.geometry == recipe.geometry)
         recipe.geometry = Geometry()
         #expect(try EditRecipe(jsonData: recipe.jsonData()).geometry == nil, "an identity geometry is dropped on read")
+    }
+}
+
+struct PerspectiveTests {
+    private let sizes = [(300.0, 200.0), (200.0, 300.0), (400.0, 400.0)]
+
+    @Test func perspectiveRoundTripsAndIsLeftOutWhenNone() throws {
+        var recipe = EditRecipe()
+        recipe.geometry = Geometry(verticalPerspective: -30, horizontalPerspective: 12.5)
+        #expect(!recipe.isIdentity && recipe.geometry?.hasPerspective == true)
+        #expect(try EditRecipe(jsonData: recipe.jsonData()).geometry == recipe.geometry)
+        #expect(Geometry(verticalPerspective: -250).verticalPerspective == -100)
+        // A geometry without perspective is written as it was before perspective existed, and read back.
+        recipe.geometry = Geometry(angle: 3)
+        let json = try String(decoding: recipe.jsonData(), as: UTF8.self)
+        #expect(!json.contains("Perspective"))
+        let old = Data(#"{"version":\#(EditRecipe.currentVersion),"layers":[],"geometry":{"angle":3,"quarterTurns":0,"isFlippedHorizontally":false,"crop":{"x":0,"y":0,"width":1,"height":1}}}"#.utf8)
+        #expect(try EditRecipe(jsonData: old).geometry == Geometry(angle: 3))
+    }
+
+    @Test func negativeVerticalWidensTheTopAndNegativeHorizontalTheLeft() {
+        let up = Geometry(verticalPerspective: -50).referenceFrame(width: 300, height: 200).corners
+        #expect(up[1].x - up[0].x > up[2].x - up[3].x)
+        let down = Geometry(verticalPerspective: 50).referenceFrame(width: 300, height: 200).corners
+        #expect(down[1].x - down[0].x < down[2].x - down[3].x)
+        let left = Geometry(horizontalPerspective: -50).referenceFrame(width: 300, height: 200).corners
+        #expect(left[3].y - left[0].y > left[2].y - left[1].y)
+    }
+
+    @Test func theKeptRectangleIsTheLargestInsideTheCorrectedImage() {
+        let geometries = [Geometry(verticalPerspective: -60), Geometry(horizontalPerspective: 35), Geometry(angle: 6, verticalPerspective: 40, horizontalPerspective: -25),
+                          Geometry(angle: -20, verticalPerspective: 100, horizontalPerspective: 100)]
+        for geometry in geometries {
+            for (width, height) in sizes {
+                let frame = geometry.referenceFrame(width: width, height: height)
+                #expect(frame.scale > 0.2 && frame.scale <= 1, "never more pixels than the photo has, \(geometry) \(width)×\(height)")
+                #expect(fits(frame, scale: frame.scale * 0.999), "\(geometry) \(width)×\(height)")
+                #expect(!fits(frame, scale: frame.scale * 1.01), "nothing larger fits, \(geometry)")
+            }
+        }
+        // A symmetric correction keeps a frame on its axis of symmetry.
+        #expect(abs(Geometry(verticalPerspective: -60).referenceFrame(width: 300, height: 200).center.x) < 1e-6)
+        #expect(abs(Geometry(horizontalPerspective: 40).referenceFrame(width: 300, height: 200).center.y) < 1e-6)
+    }
+
+    @Test func withoutPerspectiveTheLinearProgramFindsTheCenteredStraightenedFrame() {
+        let frame = Geometry(angle: 12).referenceFrame(width: 300, height: 200)
+        let (center, scale) = ReferenceFrame.largestRectangle(inside: frame.corners, width: 300, height: 200)
+        #expect(abs(scale - Geometry.inscribedScale(width: 300, height: 200, degrees: 12)) < 1e-9)
+        #expect(simd_length(center) < 1e-6)
+    }
+
+    @Test func pointsMapBackAndTheCenterStays() {
+        let points = [UnitPoint2D(x: 0.2, y: 0.1), UnitPoint2D(x: 0.5, y: 0.5), UnitPoint2D(x: 0.9, y: 0.7)]
+        for geometry in [Geometry(verticalPerspective: -45), Geometry(angle: -7, quarterTurns: 3, isFlippedHorizontally: true, verticalPerspective: 30, horizontalPerspective: -60)] {
+            for point in points {
+                let there = geometry.referencePoint(fromSource: point, width: 300, height: 200)
+                let back = geometry.sourcePoint(fromReference: there, width: 300, height: 200)
+                #expect(abs(back.x - point.x) < 1e-9 && abs(back.y - point.y) < 1e-9)
+            }
+        }
+        // The kept frame's corners are inside the photo.
+        let geometry = Geometry(verticalPerspective: -45, horizontalPerspective: 20)
+        for corner in [UnitPoint2D(x: 0, y: 0), UnitPoint2D(x: 1, y: 0), UnitPoint2D(x: 1, y: 1), UnitPoint2D(x: 0, y: 1)] {
+            let source = geometry.sourcePoint(fromReference: corner, width: 300, height: 200)
+            #expect((-1e-9 ... 1 + 1e-9).contains(source.x) && (-1e-9 ... 1 + 1e-9).contains(source.y))
+        }
+    }
+
+    @Test func theProxyGetsTheSameFrameReduced() {
+        let geometry = Geometry(angle: 4, verticalPerspective: -50, horizontalPerspective: 15)
+        let full = geometry.referenceFrame(width: 6000, height: 4000), half = geometry.referenceFrame(width: 3000, height: 2000)
+        #expect(abs(full.scale - half.scale) < 1e-9 && simd_length(full.center / 2 - half.center) < 1e-6)
+    }
+
+    /// Whether the frame's rectangle, at that scale, is inside the corrected image.
+    private func fits(_ frame: ReferenceFrame, scale: Double) -> Bool {
+        let half = SIMD2(frame.width, frame.height) * scale / 2
+        let corners = [SIMD2(-1.0, -1.0), SIMD2(1, -1), SIMD2(1, 1), SIMD2(-1, 1)].map { frame.center + $0 * half }
+        let quad = frame.corners
+        let orientation = cross(quad[1] - quad[0], quad[2] - quad[1])
+        return corners.allSatisfy { point in
+            quad.indices.allSatisfy { index in
+                cross(quad[(index + 1) % 4] - quad[index], point - quad[index]) * orientation >= -1e-9
+            }
+        }
+    }
+
+    private func cross(_ a: SIMD2<Double>, _ b: SIMD2<Double>) -> Double {
+        a.x * b.y - a.y * b.x
     }
 }
 
@@ -518,6 +609,10 @@ struct GeometryChangeTests {
         Geometry(angle: -7, quarterTurns: 3, isFlippedHorizontally: true, crop: UnitRect(x: 0.1, y: 0.2, width: 0.5, height: 0.3), aspectRatio: 2.5),
         Geometry(angle: 4, quarterTurns: 2, crop: UnitRect(x: 0.3, y: 0, width: 0.6, height: 0.9)),
         Geometry(isFlippedHorizontally: true, crop: UnitRect(x: 0, y: 0.5, width: 0.4, height: 0.5)),
+        Geometry(verticalPerspective: -40),
+        Geometry(angle: 5, quarterTurns: 1, isFlippedHorizontally: true, verticalPerspective: 25, horizontalPerspective: -60,
+                 crop: UnitRect(x: 0.1, y: 0.1, width: 0.7, height: 0.5), aspectRatio: 1.4),
+        Geometry(angle: -3, quarterTurns: 2, horizontalPerspective: 80),
     ]
 
     @Test func thePictureTurnsOrMirrorsAsSeen() {
@@ -561,6 +656,8 @@ struct GeometryChangeTests {
             func same(_ other: Geometry) -> Bool {
                 other.angle == geometry.angle && other.quarterTurns == geometry.quarterTurns
                     && other.isFlippedHorizontally == geometry.isFlippedHorizontally
+                    && other.verticalPerspective == geometry.verticalPerspective
+                    && other.horizontalPerspective == geometry.horizontalPerspective
                     && abs(other.crop.x - crop.x) < 1e-9 && abs(other.crop.y - crop.y) < 1e-9
                     && abs(other.crop.width - crop.width) < 1e-9 && abs(other.crop.height - crop.height) < 1e-9
             }

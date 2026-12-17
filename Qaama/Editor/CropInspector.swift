@@ -4,7 +4,7 @@ import RenderEngine
 import SwiftUI
 
 /// The Crop & Straighten tab: shown while the canvas frames the image for cropping. The frame itself
-/// is dragged on the canvas; this panel turns, straightens and constrains it.
+/// is dragged on the canvas; this panel turns, straightens, corrects the perspective and constrains it.
 struct CropInspector: View {
     let model: EditorModel
     /// The user's own ratios, listed after the built-in ones.
@@ -38,6 +38,14 @@ struct CropInspector: View {
                         Button { model.apply(.flipVertical) } label: { Image(systemName: "arrow.up.and.down.righttriangle.up.righttriangle.down") }
                             .help("Flip vertical")
                     }
+                }
+            }
+            Section("Perspective") {
+                SliderStack {
+                    AdjustmentSlider(title: "Vertical", value: perspective(\.verticalPerspective), range: Geometry.perspectiveRange, unit: "%",
+                                     ends: SliderEnds(symbol: "trapezoid.and.line.vertical", mirroredAcross: .vertical), onEditingEnded: model.commitChange)
+                    AdjustmentSlider(title: "Horizontal", value: perspective(\.horizontalPerspective), range: Geometry.perspectiveRange, unit: "%",
+                                     ends: SliderEnds(symbol: "trapezoid.and.line.horizontal", mirroredAcross: .horizontal), onEditingEnded: model.commitChange)
                 }
             }
             Section {
@@ -151,6 +159,10 @@ struct CropInspector: View {
 
     private var angle: Binding<Double> {
         Binding(get: { model.geometry.angle }, set: { model.geometry.angle = $0 })
+    }
+
+    private func perspective(_ keyPath: WritableKeyPath<Geometry, Double>) -> Binding<Double> {
+        Binding(get: { model.geometry[keyPath: keyPath] }, set: { model.geometry[keyPath: keyPath] = $0 })
     }
 
     /// What the Aspect menu chooses; "Original" reads the image's own ratio from what the canvas

@@ -1,16 +1,18 @@
 import CoreGraphics
 import CoreImage
+import CoreImage.CIFilterBuiltins
 import EditModel
 
 /// Applies a recipe's geometry in two steps: `straighten` gives the reference image masks are
-/// defined in (flipped, turned, straightened, trimmed of empty corners); `crop` cuts the final frame.
+/// defined in (flipped, turned, corrected for perspective, straightened, trimmed of empty corners);
+/// `crop` cuts the final frame.
 /// Output extents start at the origin so the adjustments and the canvas see plain images.
 public nonisolated enum GeometryRenderer {
     public static func apply(_ geometry: Geometry, to image: CIImage) -> CIImage {
         crop(straighten(image, with: geometry), with: geometry)
     }
 
-    /// Flip, quarter turns and straightening, cropped to the safe area (no empty corners).
+    /// Flip, quarter turns, perspective and straightening, cropped to the safe area (no empty corners).
     public static func straighten(_ image: CIImage, with geometry: Geometry) -> CIImage {
         var output = image
         if geometry.isFlippedHorizontally {
@@ -21,11 +23,39 @@ public nonisolated enum GeometryRenderer {
             let radians = -Double(geometry.quarterTurns) * .pi / 2
             output = output.transformed(by: CGAffineTransform(rotationAngle: radians)).movedToOrigin()
         }
+        if geometry.hasPerspective {
+            return corrected(output, with: geometry)
+        }
         guard geometry.angle != 0 else { return output }
         let straight = output.extent
         output = output.transformed(by: CGAffineTransform(rotationAngle: -geometry.angle * .pi / 180)).movedToOrigin()
         let safe = safeArea(for: straight.size, rotatedExtent: output.extent, degrees: geometry.angle)
         return output.cropped(to: safe.integral).movedToOrigin()
+    }
+
+    /// Perspective and straightening in one projective transform, cropped to the frame
+    /// `ReferenceFrame` keeps, which the point mappings of masks and retouches use too.
+    private static func corrected(_ turned: CIImage, with geometry: Geometry) -> CIImage {
+        let extent = turned.extent
+        let frame = ReferenceFrame(geometry: geometry, width: extent.width, height: extent.height)
+        // The frame's coordinates are from the center, y pointing down; Core Image's from the
+        // bottom-left, y pointing up.
+        func point(_ p: SIMD2<Double>) -> CGPoint {
+            CGPoint(x: p.x + extent.width / 2, y: extent.height / 2 - p.y)
+        }
+        let filter = CIFilter.perspectiveTransformWithExtent()
+        // Held at its borders: the edge of the frame samples just outside the photo.
+        filter.inputImage = turned.clampedToExtent()
+        filter.extent = extent
+        filter.topLeft = point(frame.corners[0])
+        filter.topRight = point(frame.corners[1])
+        filter.bottomRight = point(frame.corners[2])
+        filter.bottomLeft = point(frame.corners[3])
+        let kept = frame.keptRect
+        let rect = CGRect(x: kept.origin.x + extent.width / 2, y: extent.height / 2 - kept.origin.y - kept.size.y,
+                          width: kept.size.x, height: kept.size.y)
+        guard let output = filter.outputImage else { return turned }
+        return output.cropped(to: rect.integral).movedToOrigin()
     }
 
     /// The crop frame, expressed in the reference image's unit coordinates (origin top-left).

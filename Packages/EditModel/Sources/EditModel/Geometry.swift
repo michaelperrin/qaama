@@ -41,35 +41,51 @@ public struct UnitRect: Codable, Hashable, Sendable {
     }
 }
 
-/// Straightening, rotation and crop. Applied before the adjustments.
+/// Straightening, perspective, rotation and crop. Applied before the adjustments.
 ///
-/// The crop is expressed inside the "safe area": the largest rectangle with the image's aspect
-/// ratio that fits in the straightened image without showing empty corners. Changing the angle
-/// therefore keeps the crop valid and proportional.
+/// The recipe mirrors, turns, corrects the perspective, straightens, then crops. The crop is
+/// expressed inside the "safe area": the largest rectangle with the image's aspect ratio that fits
+/// in the corrected and straightened image without showing empty corners (`ReferenceFrame`).
+/// Changing the angle or the perspective therefore keeps the crop valid and proportional.
 public struct Geometry: Codable, Hashable, Sendable {
     /// Straightening in degrees, positive clockwise, -45 to +45.
     public var angle: Double
     /// Whole turns, 0 to 3, clockwise.
     public var quarterTurns: Int
     public var isFlippedHorizontally: Bool
+    /// Perspective correction of the picture as turned, in percent, -100 to 100: negative widens
+    /// the top (verticals converging upwards), positive the bottom.
+    public var verticalPerspective: Double
+    /// Negative makes the left side taller, positive the right side.
+    public var horizontalPerspective: Double
     /// Crop inside the safe area, origin top-left.
     public var crop: UnitRect
     /// Width / height the crop is locked to, or nil for a free crop.
     public var aspectRatio: Double?
 
     public static let angleRange: ClosedRange<Double> = -45 ... 45
+    public static let perspectiveRange: ClosedRange<Double> = -100 ... 100
     public static let identity = Geometry()
 
-    public init(angle: Double = 0, quarterTurns: Int = 0, isFlippedHorizontally: Bool = false, crop: UnitRect = .full, aspectRatio: Double? = nil) {
+    public init(angle: Double = 0, quarterTurns: Int = 0, isFlippedHorizontally: Bool = false,
+                verticalPerspective: Double = 0, horizontalPerspective: Double = 0,
+                crop: UnitRect = .full, aspectRatio: Double? = nil)
+    {
         self.angle = min(max(angle, Self.angleRange.lowerBound), Self.angleRange.upperBound)
         self.quarterTurns = ((quarterTurns % 4) + 4) % 4
         self.isFlippedHorizontally = isFlippedHorizontally
+        self.verticalPerspective = verticalPerspective.clamped(to: Self.perspectiveRange)
+        self.horizontalPerspective = horizontalPerspective.clamped(to: Self.perspectiveRange)
         self.crop = crop.clamped()
         self.aspectRatio = aspectRatio
     }
 
     public var isIdentity: Bool {
-        angle == 0 && quarterTurns == 0 && !isFlippedHorizontally && crop.isFull
+        angle == 0 && quarterTurns == 0 && !isFlippedHorizontally && !hasPerspective && crop.isFull
+    }
+
+    public var hasPerspective: Bool {
+        verticalPerspective != 0 || horizontalPerspective != 0
     }
 
     /// Same geometry without the crop: what the crop tool shows while the user drags the frame.
@@ -79,41 +95,45 @@ public struct Geometry: Codable, Hashable, Sendable {
         return copy
     }
 
-    /// Where a point of the original lands in the reference frame: the image once flipped, turned
-    /// and straightened, before cropping. Both points are in unit coordinates, origin top-left.
-    /// `width` and `height` are the original's, in pixels: straightening depends on the aspect.
-    /// A point the straightening trims off comes out outside 0…1.
+    /// The same geometry passed through the initializer's limits, as a document read from disk is.
+    public var clamped: Geometry {
+        Geometry(angle: angle, quarterTurns: quarterTurns, isFlippedHorizontally: isFlippedHorizontally,
+                 verticalPerspective: verticalPerspective, horizontalPerspective: horizontalPerspective,
+                 crop: crop, aspectRatio: aspectRatio)
+    }
+
+    /// Where the turned image lands once corrected and straightened; `width` and `height` are the
+    /// original's, in pixels.
+    public func referenceFrame(width: Double, height: Double) -> ReferenceFrame {
+        let turned = quarterTurns % 2 == 1
+        return ReferenceFrame(geometry: self, width: turned ? height : width, height: turned ? width : height)
+    }
+
+    /// Where a point of the original lands in the reference frame: the image once flipped, turned,
+    /// corrected and straightened, before cropping. Both points are in unit coordinates, origin
+    /// top-left. `width` and `height` are the original's, in pixels: straightening depends on the
+    /// aspect. A point the straightening trims off comes out outside 0…1.
     public func referencePoint(fromSource point: UnitPoint2D, width: Double, height: Double) -> UnitPoint2D {
-        var x = point.x, y = point.y, w = width, h = height
+        var x = point.x, y = point.y
         if isFlippedHorizontally {
             x = 1 - x
         }
         for _ in 0 ..< quarterTurns {
             // A quarter turn clockwise: the left edge becomes the top.
             (x, y) = (1 - y, x)
-            swap(&w, &h)
         }
-        guard angle != 0, w > 0, h > 0 else { return UnitPoint2D(x: x, y: y) }
-        let theta = angle * .pi / 180, scale = Self.inscribedScale(width: w, height: h, degrees: angle)
-        // Pixels from the center, turned clockwise (y points down), then measured in the safe area.
-        let px = (x - 0.5) * w, py = (y - 0.5) * h
-        let rx = px * cos(theta) - py * sin(theta), ry = px * sin(theta) + py * cos(theta)
-        return UnitPoint2D(x: 0.5 + rx / (w * scale), y: 0.5 + ry / (h * scale))
+        guard angle != 0 || hasPerspective, width > 0, height > 0 else { return UnitPoint2D(x: x, y: y) }
+        return referenceFrame(width: width, height: height).reference(fromTurned: UnitPoint2D(x: x, y: y))
     }
 
     /// The inverse of `referencePoint(fromSource:width:height:)`; `width` and `height` are still the
     /// original's.
     public func sourcePoint(fromReference point: UnitPoint2D, width: Double, height: Double) -> UnitPoint2D {
-        var x = point.x, y = point.y
-        let turned = quarterTurns % 2 == 1
-        let w = turned ? height : width, h = turned ? width : height
-        if angle != 0, w > 0, h > 0 {
-            let theta = angle * .pi / 180, scale = Self.inscribedScale(width: w, height: h, degrees: angle)
-            let rx = (x - 0.5) * w * scale, ry = (y - 0.5) * h * scale
-            let px = rx * cos(theta) + ry * sin(theta), py = -rx * sin(theta) + ry * cos(theta)
-            x = 0.5 + px / w
-            y = 0.5 + py / h
+        var point = point
+        if angle != 0 || hasPerspective, width > 0, height > 0 {
+            point = referenceFrame(width: width, height: height).turned(fromReference: point)
         }
+        var x = point.x, y = point.y
         for _ in 0 ..< quarterTurns {
             (x, y) = (y, 1 - x)
         }
@@ -130,5 +150,39 @@ public struct Geometry: Codable, Hashable, Sendable {
         let cosine = cos(theta), sine = sin(theta)
         guard width > 0, height > 0 else { return 1 }
         return min(width / (width * cosine + height * sine), height / (width * sine + height * cosine))
+    }
+
+    // MARK: - Serialization
+
+    private enum CodingKeys: String, CodingKey {
+        case angle, quarterTurns, isFlippedHorizontally, verticalPerspective, horizontalPerspective, crop, aspectRatio
+    }
+
+    /// The perspective is absent from the documents of photos that have none, so those documents
+    /// are what they were before it existed.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        angle = try container.decode(Double.self, forKey: .angle)
+        quarterTurns = try container.decode(Int.self, forKey: .quarterTurns)
+        isFlippedHorizontally = try container.decode(Bool.self, forKey: .isFlippedHorizontally)
+        verticalPerspective = try container.decodeIfPresent(Double.self, forKey: .verticalPerspective) ?? 0
+        horizontalPerspective = try container.decodeIfPresent(Double.self, forKey: .horizontalPerspective) ?? 0
+        crop = try container.decode(UnitRect.self, forKey: .crop)
+        aspectRatio = try container.decodeIfPresent(Double.self, forKey: .aspectRatio)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(angle, forKey: .angle)
+        try container.encode(quarterTurns, forKey: .quarterTurns)
+        try container.encode(isFlippedHorizontally, forKey: .isFlippedHorizontally)
+        if verticalPerspective != 0 {
+            try container.encode(verticalPerspective, forKey: .verticalPerspective)
+        }
+        if horizontalPerspective != 0 {
+            try container.encode(horizontalPerspective, forKey: .horizontalPerspective)
+        }
+        try container.encode(crop, forKey: .crop)
+        try container.encodeIfPresent(aspectRatio, forKey: .aspectRatio)
     }
 }

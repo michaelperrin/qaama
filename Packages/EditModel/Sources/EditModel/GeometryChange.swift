@@ -20,25 +20,30 @@ public enum GeometryChange: String, CaseIterable, Sendable {
 public extension Geometry {
     /// The geometry showing the same picture turned or mirrored. The recipe mirrors first, turns,
     /// then straightens and crops, so a change of what is seen is more than a field: the crop frame
-    /// moves with the picture, a locked aspect ratio turns with it, and mirroring reverses the turns
-    /// and the straightening made before it.
+    /// moves with the picture, a locked aspect ratio turns with it, mirroring reverses the turns
+    /// and the straightening made before it, and the perspective's axis turns or mirrors with the
+    /// picture (a quarter turn swaps vertical and horizontal).
     func applying(_ change: GeometryChange) -> Geometry {
         switch change {
         case .rotateRight:
             Geometry(angle: angle, quarterTurns: quarterTurns + 1, isFlippedHorizontally: isFlippedHorizontally,
+                     verticalPerspective: horizontalPerspective, horizontalPerspective: -verticalPerspective,
                      crop: UnitRect(x: 1 - crop.maxY, y: crop.x, width: crop.height, height: crop.width),
                      aspectRatio: aspectRatio.map { 1 / $0 })
         case .rotateLeft:
             Geometry(angle: angle, quarterTurns: quarterTurns - 1, isFlippedHorizontally: isFlippedHorizontally,
+                     verticalPerspective: -horizontalPerspective, horizontalPerspective: verticalPerspective,
                      crop: UnitRect(x: crop.y, y: 1 - crop.maxX, width: crop.height, height: crop.width),
                      aspectRatio: aspectRatio.map { 1 / $0 })
         case .flipHorizontal:
             Geometry(angle: -angle, quarterTurns: -quarterTurns, isFlippedHorizontally: !isFlippedHorizontally,
+                     verticalPerspective: verticalPerspective, horizontalPerspective: -horizontalPerspective,
                      crop: UnitRect(x: 1 - crop.maxX, y: crop.y, width: crop.width, height: crop.height),
                      aspectRatio: aspectRatio)
         case .flipVertical:
             // Mirrored, then turned upside down.
             Geometry(angle: -angle, quarterTurns: 2 - quarterTurns, isFlippedHorizontally: !isFlippedHorizontally,
+                     verticalPerspective: -verticalPerspective, horizontalPerspective: horizontalPerspective,
                      crop: UnitRect(x: crop.x, y: 1 - crop.maxY, width: crop.width, height: crop.height),
                      aspectRatio: aspectRatio)
         }

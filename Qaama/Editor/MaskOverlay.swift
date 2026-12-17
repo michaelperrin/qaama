@@ -5,7 +5,9 @@ import SwiftUI
 
 /// Mask editing on the canvas: gradient handles to drag, brush strokes to paint. Coordinates are
 /// converted between the view, the displayed (cropped) image, wherever the zoom and pan put it, and
-/// the mask reference frame.
+/// the original, where drawn masks are described. Shapes are drawn through that conversion, point
+/// by point: turned, straightened or corrected for perspective, an ellipse of the original shows as
+/// the engine draws it.
 struct MaskOverlay: View {
     @Bindable var model: EditorModel
 
@@ -44,7 +46,7 @@ struct MaskOverlay: View {
                     .shadow(color: .black.opacity(0.7), radius: 1)
                 }
                 if let tool = model.brushTool, let cursor {
-                    let radius = CGFloat(tool.radius) * max(imageRect.width, imageRect.height)
+                    let radius = viewRadius(tool.radius, at: cursor, imageRect: imageRect)
                     Circle()
                         .strokeBorder(tool.erases ? Color.red : Color.white, lineWidth: 1.5)
                         .frame(width: radius * 2, height: radius * 2)
@@ -78,24 +80,15 @@ struct MaskOverlay: View {
             handle(at: start, filled: true)
             handle(at: end, filled: false)
         case let .radialGradient(gradient):
-            let center = viewPoint(gradient.center, in: imageRect)
-            let long = max(imageRect.width, imageRect.height)
-            let rx = CGFloat(gradient.radiusX) * long, ry = CGFloat(gradient.radiusY) * long
-            Ellipse()
+            ellipse(gradient, scale: 1, imageRect: imageRect)
                 .stroke(.white.opacity(0.8), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                .frame(width: rx * 2, height: ry * 2)
-                .rotationEffect(.degrees(gradient.angle))
-                .position(center)
             // Inside this one the mask is whole; it fades from here to the outer ellipse.
             let inner = 1 - gradient.softness
             if inner > 0 {
-                Ellipse()
+                ellipse(gradient, scale: inner, imageRect: imageRect)
                     .stroke(.white.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
-                    .frame(width: rx * 2 * inner, height: ry * 2 * inner)
-                    .rotationEffect(.degrees(gradient.angle))
-                    .position(center)
             }
-            handle(at: center, filled: true)
+            handle(at: viewPoint(gradient.center, in: imageRect), filled: true)
             softnessHandle(at: radialHandlePoint(gradient, .softness, imageRect: imageRect))
             handle(at: radialHandlePoint(gradient, .width, imageRect: imageRect), filled: false)
             handle(at: radialHandlePoint(gradient, .height, imageRect: imageRect), filled: false)
@@ -134,26 +127,58 @@ struct MaskOverlay: View {
             .help("Rotate")
     }
 
+    /// The outline of the ellipse, its radii multiplied by `scale`, as it shows in this view.
+    private func ellipse(_ gradient: RadialGradientMask, scale: Double, imageRect: CGRect) -> Path {
+        let long = originalLongEdge
+        let rx = gradient.radiusX * long * scale, ry = gradient.radiusY * long * scale
+        return Path { path in
+            for step in 0 ..< Self.ellipseSteps {
+                let t = Double(step) / Double(Self.ellipseSteps) * 2 * .pi
+                let point = viewPoint(radialPoint(gradient, along: rx * cos(t), across: ry * sin(t)), in: imageRect)
+                step == 0 ? path.move(to: point) : path.addLine(to: point)
+            }
+            path.closeSubpath()
+        }
+    }
+
+    /// Segments of a drawn ellipse: smooth at any size it takes on the canvas.
+    private static let ellipseSteps = 96
+
+    /// The point of the original at `along` pixels on the ellipse's width axis from its center and
+    /// `across` on its height axis. The angle turns clockwise, y pointing down, as the engine draws it.
+    private func radialPoint(_ gradient: RadialGradientMask, along: Double, across: Double) -> UnitPoint2D {
+        let size = originalSize, angle = gradient.angle * .pi / 180
+        return UnitPoint2D(x: gradient.center.x + (along * cos(angle) - across * sin(angle)) / size.width,
+                           y: gradient.center.y + (along * sin(angle) + across * cos(angle)) / size.height)
+    }
+
     private func radialHandlePoint(_ gradient: RadialGradientMask, _ handle: RadialHandle, imageRect: CGRect) -> CGPoint {
         let center = viewPoint(gradient.center, in: imageRect)
-        let long = max(imageRect.width, imageRect.height)
-        let angle = gradient.angle * .pi / 180
+        let rx = gradient.radiusX * originalLongEdge
         switch handle {
-        case .center: return center
+        case .center:
+            return center
         case .width:
-            let r = CGFloat(gradient.radiusX) * long
-            return CGPoint(x: center.x + r * cos(angle), y: center.y + r * sin(angle))
+            return viewPoint(radialPoint(gradient, along: rx, across: 0), in: imageRect)
         case .height:
-            let r = CGFloat(gradient.radiusY) * long
-            return CGPoint(x: center.x - r * sin(angle), y: center.y + r * cos(angle))
+            return viewPoint(radialPoint(gradient, along: 0, across: gradient.radiusY * originalLongEdge), in: imageRect)
         case .rotation:
-            let r = CGFloat(gradient.radiusX) * long + Self.rotationHandleOffset
-            return CGPoint(x: center.x + r * cos(angle), y: center.y + r * sin(angle))
+            // Beyond the width handle, a fixed distance on the screen.
+            let width = viewPoint(radialPoint(gradient, along: rx, across: 0), in: imageRect)
+            return point(from: center, toward: width, at: distance(center, width) + Self.rotationHandleOffset)
         case .softness:
             // On the width's axis, across the center from the width handle, where the fade starts.
-            let r = max(CGFloat(gradient.radiusX) * long * CGFloat(1 - gradient.softness), Self.softnessHandleMinimum)
-            return CGPoint(x: center.x - r * cos(angle), y: center.y - r * sin(angle))
+            let start = viewPoint(radialPoint(gradient, along: -rx * (1 - gradient.softness), across: 0), in: imageRect)
+            let edge = viewPoint(radialPoint(gradient, along: -rx, across: 0), in: imageRect)
+            return point(from: center, toward: edge, at: max(distance(center, start), Self.softnessHandleMinimum))
         }
+    }
+
+    /// The point `length` points from `origin` in the direction of `target`.
+    private func point(from origin: CGPoint, toward target: CGPoint, at length: CGFloat) -> CGPoint {
+        let span = distance(origin, target)
+        guard span > 0 else { return CGPoint(x: origin.x + length, y: origin.y) }
+        return CGPoint(x: origin.x + (target.x - origin.x) / span * length, y: origin.y + (target.y - origin.y) / span * length)
     }
 
     // MARK: - Gestures
@@ -164,11 +189,11 @@ struct MaskOverlay: View {
                 if dragStart == nil {
                     dragStart = hitTest(value.startLocation, imageRect: imageRect)
                     if case .painting = dragStart {
-                        model.beginStroke(at: referencePoint(value.startLocation, imageRect: imageRect))
+                        model.beginStroke(at: sourcePoint(value.startLocation, imageRect: imageRect))
                     }
                 }
                 guard let dragStart else { return }
-                let point = referencePoint(value.location, imageRect: imageRect)
+                let point = sourcePoint(value.location, imageRect: imageRect)
                 switch dragStart {
                 case .painting:
                     model.extendStroke(to: point)
@@ -185,26 +210,26 @@ struct MaskOverlay: View {
                 case let .radial(componentID, handle, start):
                     // Read everything from the model before mutating it: the update closure runs under
                     // exclusive access to the recipe, and reading it there is a runtime violation.
-                    let center = viewPoint(start.center, in: imageRect)
-                    let long = max(imageRect.width, imageRect.height)
+                    // Measured on the original, in its pixels, where the ellipse is described.
+                    let size = originalSize, long = originalLongEdge
                     update(componentID) { kind in
                         guard case var .radialGradient(gradient) = kind else { return kind }
-                        let dx = value.location.x - center.x, dy = value.location.y - center.y
+                        let dx = (point.x - start.center.x) * size.width, dy = (point.y - start.center.y) * size.height
                         let angle = start.angle * .pi / 180
                         switch handle {
                         case .center:
                             gradient.center = point
                         case .width:
                             // Projected on the ellipse's own axis: the handle only resizes.
-                            gradient.radiusX = max(0.01, Double(abs(dx * cos(angle) + dy * sin(angle)) / long))
+                            gradient.radiusX = max(0.01, abs(dx * cos(angle) + dy * sin(angle)) / long)
                         case .height:
-                            gradient.radiusY = max(0.01, Double(abs(-dx * sin(angle) + dy * cos(angle)) / long))
+                            gradient.radiusY = max(0.01, abs(-dx * sin(angle) + dy * cos(angle)) / long)
                         case .rotation:
-                            gradient.angle = Double(atan2(dy, dx)) * 180 / .pi
+                            gradient.angle = atan2(dy, dx) * 180 / .pi
                         case .softness:
                             // How far along the axis the fade starts, as a share of the radius.
-                            let along = -(dx * cos(angle) + dy * sin(angle)) / (CGFloat(start.radiusX) * long)
-                            gradient.softness = 1 - Double(min(max(along, 0), 1))
+                            let along = -(dx * cos(angle) + dy * sin(angle)) / (start.radiusX * long)
+                            gradient.softness = 1 - min(max(along, 0), 1)
                         }
                         return .radialGradient(gradient)
                     }
@@ -258,14 +283,31 @@ struct MaskOverlay: View {
         model.renderer?.imageRect(inViewOfSize: size) ?? CGRect(origin: .zero, size: size)
     }
 
-    private func viewPoint(_ reference: UnitPoint2D, in imageRect: CGRect) -> CGPoint {
-        let displayed = model.displayedPoint(fromReference: reference)
+    /// The original's size in pixels: radii are fractions of its long edge.
+    private var originalSize: CGSize {
+        model.sourceImage?.pixelSize ?? CGSize(width: 1, height: 1)
+    }
+
+    private var originalLongEdge: Double {
+        max(originalSize.width, originalSize.height)
+    }
+
+    private func viewPoint(_ source: UnitPoint2D, in imageRect: CGRect) -> CGPoint {
+        let displayed = model.displayedPoint(fromSource: source)
         return CGPoint(x: imageRect.minX + displayed.x * imageRect.width, y: imageRect.minY + displayed.y * imageRect.height)
     }
 
-    private func referencePoint(_ location: CGPoint, imageRect: CGRect) -> UnitPoint2D {
+    private func sourcePoint(_ location: CGPoint, imageRect: CGRect) -> UnitPoint2D {
         let displayed = UnitPoint2D(x: (location.x - imageRect.minX) / imageRect.width, y: (location.y - imageRect.minY) / imageRect.height)
-        return model.referencePoint(fromDisplayed: displayed)
+        return model.sourcePoint(fromDisplayed: displayed)
+    }
+
+    /// A brush radius (a fraction of the original's long edge) in points of this view, where the
+    /// pointer is: measured through the geometry, which may stretch the photo unevenly.
+    private func viewRadius(_ radius: Double, at location: CGPoint, imageRect: CGRect) -> CGFloat {
+        let center = sourcePoint(location, imageRect: imageRect)
+        let edge = UnitPoint2D(x: center.x + radius * originalLongEdge / originalSize.width, y: center.y)
+        return distance(location, viewPoint(edge, in: imageRect))
     }
 
     private func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat {

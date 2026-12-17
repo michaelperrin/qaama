@@ -620,6 +620,12 @@ can feed a website one day. Dates are when the feature landed.
   (2026-11-22).
 - Rotate Left button in the toolbar, in the editor and above the grid, where it turns every
   selected photo (2026-11-22).
+- Perspective correction in the crop tool: Vertical and Horizontal sliders, from -100 % to
+  100 %, tilt the photo's plane as if the camera had been held straight, so converging lines of
+  a building become parallel while it keeps its proportions; the empty areas are trimmed
+  automatically, keeping the largest frame with the photo's own aspect. Masks and retouches stay
+  on what they cover, rotating or flipping the photo keeps the correction, and every change is
+  undoable (2026-12-16).
 
 ### Retouch
 - Retouch tool (R, or the bandage tab of the inspector): paint over an object, a wire or a spot
@@ -662,6 +668,11 @@ can feed a website one day. Dates are when the feature landed.
   from a 1024 px analysis (2026-10-30).
 - Mask editing on the canvas: draggable handles for linear and radial gradients, brush painting
   with size, hardness and eraser ([ ] E keys), live red overlay (2026-10-30).
+- Gradients and brush strokes stay on what they were drawn over: turning, flipping,
+  straightening the photo or correcting its perspective takes them along, and on the canvas
+  their outline and handles follow it, an ellipse bending with the photo under a perspective
+  correction. A new gradient still starts in the middle of what is shown, running down the
+  screen (2026-12-17).
 - Sky and scene masks (grass, trees, mountains, sea, river, water, sand, snow, rocks, ground,
   road, pavement, buildings, houses, walls, floor) from a bundled segmentation model (Apple's
   DETR, Apache 2.0), with edges refined on device by Vision (2026-10-30).

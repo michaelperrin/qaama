@@ -202,6 +202,36 @@ struct EditorRetouchTests {
         model.close()
     }
 
+    /// Drawn masks are described on the original, as retouches are; a new gradient is still laid on
+    /// what the canvas shows: in its middle, running down the screen, sized on the displayed image.
+    @Test func newGradientsAreLaidOnWhatIsShown() async throws {
+        let url = try makeImage()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let (model, _) = await openModel(at: url)
+        // Turned a quarter clockwise, then cropped to the top half: 120 × 80 pixels shown of 160 × 120.
+        model.geometry = Geometry(quarterTurns: 1, crop: UnitRect(x: 0, y: 0, width: 1, height: 0.5))
+        model.addMaskLayer(.linearGradient(LinearGradientMask()))
+        guard case let .linearGradient(linear)? = model.recipe.layers.last?.mask?.components.first?.kind else {
+            Issue.record("no linear gradient")
+            return
+        }
+        let start = model.displayedPoint(fromSource: linear.start), end = model.displayedPoint(fromSource: linear.end)
+        #expect(abs(start.x - 0.5) < 1e-9 && abs(start.y - 0.2) < 1e-9 && abs(end.x - 0.5) < 1e-9 && abs(end.y - 0.6) < 1e-9)
+
+        model.addMaskLayer(.radialGradient(RadialGradientMask()))
+        guard case let .radialGradient(radial)? = model.recipe.layers.last?.mask?.components.first?.kind else {
+            Issue.record("no radial gradient")
+            return
+        }
+        let center = model.displayedPoint(fromSource: radial.center)
+        #expect(abs(center.x - 0.5) < 1e-9 && abs(center.y - 0.5) < 1e-9)
+        // The screen's horizontal is the original's vertical, upward, once turned clockwise.
+        #expect(abs(abs(radial.angle) - 90) < 1e-6, "angle \(radial.angle)")
+        // Radii were fractions of the 120 pixels shown; they become fractions of the 160 of the original.
+        #expect(abs(radial.radiusX - 0.3 * 120 / 160) < 1e-6 && abs(radial.radiusY - 0.2 * 120 / 160) < 1e-6)
+        model.close()
+    }
+
     @Test func theToolGivesWayToTheCropTool() async throws {
         let url = try makeImage()
         defer { try? FileManager.default.removeItem(at: url) }

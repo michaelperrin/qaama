@@ -149,7 +149,10 @@ struct RetouchRendererTests {
     @Test func geometryPointMappingMatchesTheRenderer() throws {
         let image = try photo(squareAt: 40, 30)
         let center = UnitPoint2D(x: 50.0 / 200, y: 40.0 / 160)
-        for geometry in [Geometry(isFlippedHorizontally: true), Geometry(quarterTurns: 1), Geometry(angle: 8), Geometry(angle: -6, quarterTurns: 3, isFlippedHorizontally: true)] {
+        for geometry in [Geometry(isFlippedHorizontally: true), Geometry(quarterTurns: 1), Geometry(angle: 8), Geometry(angle: -6, quarterTurns: 3, isFlippedHorizontally: true),
+                         Geometry(verticalPerspective: -60), Geometry(horizontalPerspective: 45),
+                         Geometry(angle: 5, quarterTurns: 1, isFlippedHorizontally: true, verticalPerspective: 35, horizontalPerspective: -50)]
+        {
             let reference = GeometryRenderer.straighten(image, with: geometry)
             let mapped = geometry.referencePoint(fromSource: center, width: 200, height: 160)
             let x = Int(mapped.x * reference.extent.width), y = Int(mapped.y * reference.extent.height)

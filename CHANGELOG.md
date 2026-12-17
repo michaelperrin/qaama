@@ -3,9 +3,20 @@
 What changed in Qaama for its users, day by day. Newest first. Each feature is described in more
 detail in `docs/FEATURES.md`.
 
+## 2026-12-17
+
+### Fixes
+- A mask's gradients and brush strokes stay on what they were drawn over when the photo is
+  turned, flipped, straightened or corrected for perspective, as retouches do: they used to stay
+  in place on the screen while the photo moved under them. A mask drawn before on a photo that
+  was already turned or straightened may need to be placed again.
+
 ## 2026-12-16
 
 ### Editor
+- The crop tool corrects the perspective: Vertical and Horizontal sliders straighten the
+  converging lines of a building or a document photographed at an angle, keep its proportions,
+  and trim the empty edges by themselves.
 - Masks are easier to read and to build. Their list sits at the top of the adjustments, above
   the presets: the whole photo, each mask with a checkbox to turn it on or off, and the parts
   a combined mask is made of, each of which can be turned off too. Next to the Masks title, the

@@ -744,13 +744,13 @@ Bibliothèque
         (la retouche est-elle bien rouverte par Qaama ?), le menu contextuel sur le canevas
         Metal, la touche ⌫ selon l'endroit où est le focus. Une Live Photo est copiée sans sa
         vidéo.
-- [ ] Grille performante (vignettes en cache, prefetch), tri et filtres (date, type,
+- [x] Grille performante (vignettes en cache, prefetch), tri et filtres (date, type,
       RAW, édité/non édité, favoris), recherche simple.
       Fait le 30/10/2026 : tri (dates, note, nom), filtres (note, drapeau, modifié, RAW,
       favoris), recherche noms et mots-clés pour les dossiers ; Photos en natif pour dates,
       favoris, note (prédicats confirmés par sonde, PhotoKit ne documente pas la note).
       Prefetch des vignettes Photos le 30/10/2026 (fenêtre de 60 lignes autour de l'écran via
-      `PHCachingImageManager`, libérée au-delà). Reste : filtre par type de fichier.
+      `PHCachingImageManager`, libérée au-delà). Filtre par type de fichier fait le 3/12/2026 (plus bas).
       Panneau de filtres le 19/11/2026 (demande de Michaël, sur le principe de celui de
       Photomator) : le menu de filtres devient un popover à cases à cocher (Favorites, Edited,
       RAW, Rating, Flag, Date, Location), avec interrupteur général et remise à zéro.
@@ -2035,11 +2035,12 @@ Bibliothèque
 
 Éditeur
 
-- [ ] Pile d'ajustements non destructive, ordonnée, activable/désactivable, avec
+- [x] Pile d'ajustements non destructive, ordonnée, activable/désactivable, avec
       undo/redo et comparaison avant/après. Fait le 30/10/2026 : calques dans la recette,
       undo/redo par geste relié au menu Édition. Avant/après le 30/10/2026 (bouton Compare à
-      maintenir). Reste : interface des calques, à faire avec les masques (sans masque rendu,
-      un calque supplémentaire n'apporte rien de visible).
+      maintenir). Interface des calques faite avec les masques : liste des masques en tête des
+      ajustements, refaite le 16/12/2026 (vignettes, cases par masque et par composant, aperçu
+      au survol, renommage ; voir la phase 3, masques). Seul reste : glisser pour réordonner.
       Interrupteur par catégorie de réglages (demandé le 11/11/2026), fait : `AdjustmentGroup`
       dans la recette (groupes coupés, valeurs gardées), `AdjustmentSet.effective` pour le
       rendu, `SectionSwitch` en tête de chaque carte de l'inspecteur.
@@ -2283,10 +2284,10 @@ Bibliothèque
         un outil dédié (PureRAW).
       - Le champ `noiseReduction` disparaît de la recette : les sidecars qui le portaient
         s'ouvrent sans lui (pas de rétrocompatibilité à ce stade).
-- [ ] Recadrage, redressement, rotation, perspective simple.
+- [x] Recadrage, redressement, rotation, perspective simple.
       Fait le 30/10/2026 : cadre à poignées, grille des tiers, rapports verrouillables
       (original, carré, 3:2, 4:3, 16:9, 5:4), redressement ±45° avec rognage automatique des
-      coins, quarts de tour, retournement. Reste : perspective.
+      coins, quarts de tour, retournement. Perspective faite le 16/12/2026 (plus bas).
       Rapports personnalisés et préréglages de rapports faits le 22/11/2026 (demande de
       Michaël : « Ajouter le système de presets pour les ratios de crop ») :
       - « New Ratio… » dans le menu Aspect demande le rapport en un seul champ (« 7:5 »,
@@ -2348,6 +2349,90 @@ Bibliothèque
         - Pas fait : ces commandes dans le menu contextuel de la grille.
       - Pas fait : les rapports livrés ne proposent toujours pas l'orientation debout (2:3,
         4:5… se créent à la main), ni tailles fixes en pixels.
+      - Perspective, le 16/12/2026. Michaël : « on attaque la perspective dans le recadrage »,
+        capture de Photomator à l'appui (section Perspective, curseurs Vertical et Horizontal en
+        %, une icône de forme à chaque bout).
+        - Modèle : `Geometry.verticalPerspective` et `horizontalPerspective`, -100 à 100 %,
+          absents du document quand ils valent 0 (les sidecars sans perspective restent ce qu'ils
+          étaient et se relisent). Ordre de la recette : miroir, quarts de tour, perspective,
+          redressement, recadrage. La perspective s'applique donc à l'image telle qu'elle est
+          tournée, comme on la voit.
+        - Choix : une vraie bascule du plan de l'image devant l'appareil (homographie
+          `K·R·K⁻¹`, focale prise égale à la diagonale, un objectif normal), pas un trapèze tiré
+          aux coins : une façade redressée garde ses proportions, ses étages du haut
+          s'allongent. ±100 % = 40° de bascule. Négatif en vertical élargit le haut (verticales
+          qui fuyaient vers le haut, appareil levé), négatif en horizontal agrandit le côté
+          gauche. La bascule est une seule rotation autour d'un axe dans le plan de l'image (pas
+          deux rotations enchaînées, qui ne commutent pas) : un quart de tour ou un miroir
+          tourne ou reflète l'axe, si bien que `GeometryChange` reste exact (un quart de tour
+          échange vertical et horizontal, un miroir horizontal inverse l'horizontal).
+        - `ReferenceFrame` (EditModel) porte tout le calcul, pour le rendu comme pour les
+          correspondances de points des masques et des retouches : où tombent les coins, et le
+          cadre gardé, le plus grand rectangle aux proportions de l'image sans zone vide.
+          Trouvé par un petit programme linéaire (centre et échelle ; une contrainte par bord du
+          quadrilatère, optimum là où trois se rejoignent ; à égalité, le milieu, pour qu'une
+          correction symétrique garde un cadre centré). Sans perspective, c'est le calcul
+          d'avant (rectangle centré, `inscribedScale`), vérifié égal par test.
+        - Leçon : aux réglages forts, la bascule agrandit le côté proche, et le cadre gardé
+          faisait jusqu'à deux fois la taille de l'original (export suréchantillonné).
+          L'homographie est ramenée à l'échelle 1 au centre de la photo, et le cadre gardé est
+          plafonné à la taille de l'original.
+        - Rendu : `GeometryRenderer` passe, quand il y a de la perspective, par un seul
+          `CIPerspectiveTransformWithExtent` (perspective et redressement ensemble) sur l'image
+          tenue à ses bords (`clampedToExtent()`), puis coupe le cadre gardé. Sans perspective,
+          le chemin d'avant (rotation affine) ne change pas.
+        - Les masques par modèle (sujet, ciel…) sont recalculés quand la perspective change,
+          comme pour l'angle ; nom d'annulation « Perspective ».
+        - Inspecteur : section Perspective sous Crop & Straighten, deux `AdjustmentSlider` avec
+          `SliderEnds` (symboles système `trapezoid.and.line.vertical` et `.horizontal`, tels
+          quels au bout positif, en miroir au bout négatif, largeur fixe pour que les pistes
+          s'alignent).
+        - Vérifié : tests (60 EditModel, 164 + 18 RenderEngine, 164 EditorKit), dont rectangle
+          gardé maximal, aller-retour des points, quarts de tour et miroirs avec perspective,
+          repère rouge rendu là où la correspondance le dit ; rendu d'une mire à -50, +50, -100 %
+          regardé à l'œil ; inspecteur capturé hors écran, clair et sombre ; compilation de
+          l'appli. Non vérifié à l'écran : la fluidité du curseur sur une grande photo ou un
+          RAW, le canevas pendant le glisser, l'enregistrement dans Photos.
+        - Pas fait : une grille plus serrée sur le canevas pendant le réglage (pour aligner
+          les verticales), une correction automatique.
+      - Masques dessinés qui suivent la photo, le 17/12/2026. Michaël, après avoir essayé la
+        perspective : « J'ai ajouté un masque à la photo éditée (masque radial) […] le masque ne
+        bouge pas de position. Est-ce que le résultat attendu est que le masque bouge également
+        plutôt que de rester fixe ? C'est en tout cas le comportement dans Photomator », puis
+        « j'avais vu ça pour la rotation en effet ». Le défaut datait des masques (30/10) : les
+        dégradés et le pinceau étaient décrits dans le repère de l'image redressée, et restaient
+        donc fixes à l'écran pendant que le contenu bougeait dessous, avec le redressement, les
+        quarts de tour, le miroir, et maintenant la perspective. L'entrée de FEATURES.md sur la
+        perspective affirmait à tort que les masques restaient sur ce qu'ils couvrent.
+        - Deux voies proposées : décrire les masques dessinés sur l'original, comme les retouches,
+          et les faire passer par la géométrie de la photo au rendu ; ou recalculer leurs points
+          à chaque changement de géométrie (plus léger, approché sous perspective, avec des
+          arrondis qui s'accumulent). Michaël : « Go pour l'option 1 ».
+        - Modèle : centres, extrémités, points du pinceau sur l'original (unités, origine en
+          haut à gauche, avant toute géométrie), rayons en part du grand côté de l'original,
+          angle sur l'original. Pas de conversion des recettes existantes (pas de compatibilité
+          à tenir pour l'instant) : un masque dessiné sur une photo déjà tournée ou redressée
+          se retrouve décalé et se replace à la main.
+        - Rendu : `MaskRenderer` dessine chaque composant dessiné sur l'emprise de l'original
+          puis lui applique `GeometryRenderer.straighten`, exactement comme à la photo ; une
+          ellipse sous perspective se déforme comme le contenu. Les plages (luminance, couleur)
+          lisent toujours l'image de référence, les masques par modèle y sont toujours calculés.
+        - Canevas : `MaskOverlay` passe par `sourcePoint(fromDisplayed:)` et
+          `displayedPoint(fromSource:)`, comme les retouches ; l'ellipse est tracée point par
+          point (96 segments) à travers la géométrie, les poignées de rotation et de douceur
+          gardent leur distance à l'écran, les glissers se mesurent en pixels de l'original.
+          Le rayon du curseur du pinceau se mesure là où est le pointeur. Au passage, l'ellipse
+          et le curseur ne sont plus à la taille du cadre recadré mais à celle du rendu (ils
+          étaient trop petits sur une photo recadrée). Coût : 3 µs par point converti en Debug,
+          moins d'une milliseconde par image du glisser.
+        - Un nouveau dégradé se pose toujours sur ce que montre le canevas (au milieu, vers le
+          bas de l'écran, taillé sur l'image affichée) : `EditorModel.placedOnOriginal(_:)`
+          convertit sa place par défaut vers l'original, sans quoi un dégradé linéaire ajouté à
+          une photo tournée serait parti de côté.
+        - Vérifié : tests (rendu d'un dégradé radial et d'un coup de pinceau là où la géométrie
+          emmène leur point, pour miroir, quart de tour, angle, perspective et le tout combiné ;
+          pose d'un nouveau dégradé sur une photo tournée et recadrée), compilation de l'appli
+          et des benchmarks. Non vérifié à l'écran : les poignées sous forte perspective.
 - [ ] Préréglages (sauvegarde/import de recettes), copier/coller les ajustements.
       Fait le 30/10/2026 : préréglages en fichiers JSON dans Application Support (appliquer,
       enregistrer, supprimer), copier/coller des ajustements entre photos (le recadrage reste
@@ -3099,7 +3184,7 @@ Interface
       - Vérifié hors écran par `editor-display` du banc des vues (trois états ajoutés :
         composant ajouté, deuxième masque, masque éteint) ; `piece-masks` au niveau de
         `piece-none` par cran de curseur. Les clics (sélection, menus) restent à vérifier dans
-        l'appli. Reste : vignettes du masque à la place des icônes, glisser pour réordonner.
+        l'appli. Reste : glisser pour réordonner (les vignettes sont faites, plus haut).
 - [ ] Super‑résolution et débruitage via modèles open source convertis en Core ML.
       Débruitage, état des lieux du 19/11/2026 (l'étape 1, sans modèle, est dans la phase 2) :
       - macOS 27 apporte un décodeur RAW « version 9 » (`CIRAWDecoderVersion.version9`, API
@@ -4721,7 +4806,7 @@ Interface
               elle détonnerait à côté du titre). Retenu : champ toujours visible en haut. Une
               loupe à droite de l'en-tête était exclue d'emblée : le bouton de repli de la
               section s'y dessine au survol.
-      - [ ] **Importer des fichiers du Finder** (question de Michaël : « Tu penses que c'est une
+      - [x] **Importer des fichiers du Finder** (question de Michaël : « Tu penses que c'est une
             fonction utile de pouvoir importer individuellement des fichiers ? »). Le besoin est
             réel (photo reçue par Mail ou AirDrop, « Ouvrir avec », dépôt sur l'icône du Dock),
             mais le modèle de Photomator (des fichiers dispersés référencés sur place) est ce qui
@@ -4747,8 +4832,8 @@ Interface
               `DroppedImages` prend le fichier lui-même quand le glisser donne son emplacement (le
               Finder), sinon une copie dans un dossier temporaire (navigateur, Photos), retirée
               ensuite. Le sidecar d'une image glissée du Finder n'est pas copié : le bac à sable
-              ne donne accès qu'aux fichiers glissés. Reste ouvert : un dossier entier, et l'import
-              par la feuille d'import.
+              ne donne accès qu'aux fichiers glissés. Non faits, sans demande à ce jour : un dossier
+              entier, et l'import par la feuille d'import (File › Import Files…).
             - Dépôt sur la grille du dossier affiché, demandé par Michaël le même jour (« il faudra
               gérer un déposer sur la mosaïque en cours (si on est dans un dossier) ») : capacité
               `.adding` et `LibrarySource.add(_:toFolder:undoManager:)` (dossiers seulement ; All

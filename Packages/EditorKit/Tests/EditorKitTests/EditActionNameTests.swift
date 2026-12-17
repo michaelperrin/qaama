@@ -68,6 +68,7 @@ struct EditActionNameTests {
         #expect(name(of: { $0.geometry = Geometry(quarterTurns: 0) }, from: { var r = EditRecipe.identity; r.geometry = Geometry(quarterTurns: 3); return r }()) == "Rotate Right")
         #expect(name { $0.geometry = Geometry(isFlippedHorizontally: true) } == "Flip Horizontal")
         #expect(name { $0.geometry = Geometry(angle: 3) } == "Straighten")
+        #expect(name { $0.geometry = Geometry(verticalPerspective: -20) } == "Perspective")
         #expect(name { $0.geometry = Geometry(crop: UnitRect(x: 0.1, y: 0.1, width: 0.5, height: 0.5)) } == "Crop")
         #expect(name { $0.geometry = Geometry(crop: UnitRect(x: 0.1, y: 0, width: 0.8, height: 1), aspectRatio: 1) } == "Aspect Ratio")
         #expect(name { $0.geometry = Geometry(angle: 3, quarterTurns: 1) } == "Crop & Straighten")
