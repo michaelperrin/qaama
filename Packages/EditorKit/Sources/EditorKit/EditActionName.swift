@@ -165,8 +165,8 @@ nonisolated enum EditActionName {
     private static func adjustmentNames(from old: AdjustmentSet, to new: AdjustmentSet) -> [String] {
         var names: [String] = []
         let values: [(KeyPath<AdjustmentSet, Double?>, String)] = [
-            (\.temperature, "Temperature"), (\.tint, "Tint"), (\.exposure, "Exposure"), (\.highlights, "Highlights"),
-            (\.shadows, "Shadows"), (\.blackPoint, "Black Point"), (\.contrast, "Contrast"), (\.vibrance, "Vibrance"),
+            (\.temperature, "Temperature"), (\.tint, "Tint"), (\.exposure, "Exposure"), (\.brightness, "Brightness"),
+            (\.highlights, "Highlights"), (\.shadows, "Shadows"), (\.whites, "Whites"), (\.blackPoint, "Black Point"), (\.contrast, "Contrast"), (\.vibrance, "Vibrance"),
             (\.saturation, "Saturation"), (\.sharpness, "Sharpness"), (\.texture, "Texture"), (\.clarity, "Clarity"),
             (\.dehaze, "Dehaze"), (\.grain, "Grain"),
         ]

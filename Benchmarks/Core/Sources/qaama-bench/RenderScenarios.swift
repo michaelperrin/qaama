@@ -50,6 +50,8 @@ enum RenderScenarios {
         [
             Family(name: "white-balance", range: -0.6 ... 0.6, recipe: global { $0.temperature = $1; $0.tint = 0.1 }),
             Family(name: "exposure", range: -1 ... 1, recipe: global { $0.exposure = $1 }),
+            // A new gain table at each position, the whites set too.
+            Family(name: "brightness-whites", range: -0.8 ... 0.8, recipe: global { $0.brightness = $1; $0.whites = 0.3 }),
             Family(name: "contrast", range: -0.6 ... 0.6, recipe: global { $0.contrast = $1 }),
             Family(name: "tone-curve", range: -0.15 ... 0.15, recipe: global { adjustments, value in
                 adjustments.curves = Curves(rgb: ToneCurve(points: [CurvePoint(x: 0, y: 0), CurvePoint(x: 0.3, y: 0.3 - value / 2),

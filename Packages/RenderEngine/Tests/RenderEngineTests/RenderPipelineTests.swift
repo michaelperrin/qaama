@@ -71,6 +71,57 @@ struct RenderPipelineTests {
         #expect(lifted.r > 0.1, "black turns into dark gray")
     }
 
+    private func solid(_ value: Double) -> CIImage {
+        CIImage(color: CIColor(red: value, green: value, blue: value)).cropped(to: CGRect(x: 0, y: 0, width: 1, height: 1))
+    }
+
+    private func rendered(_ value: Double, _ adjustments: AdjustmentSet) -> Double {
+        color(of: RenderPipeline.apply(EditRecipe(adjustments: adjustments), to: solid(value))).r
+    }
+
+    @Test func brightnessMovesTheMidtonesAndKeepsBlackAndWhite() {
+        let middle = color(of: gray).r
+        #expect(rendered(0.5, AdjustmentSet(brightness: 1)) > middle + 0.1)
+        #expect(rendered(0.5, AdjustmentSet(brightness: -1)) < middle - 0.1)
+        for amount in [-1.0, 1] {
+            #expect(rendered(0, AdjustmentSet(brightness: amount)) < 0.01, "black stays black")
+            #expect(rendered(1, AdjustmentSet(brightness: amount)) > 0.99, "white stays white")
+        }
+    }
+
+    @Test func brightnessKeepsTheColors() throws {
+        let linear = try #require(CGColorSpace(name: CGColorSpace.extendedLinearSRGB))
+        func channels(_ image: CIImage) -> [Float] {
+            var pixel = [Float](repeating: 0, count: 4)
+            context.render(image, toBitmap: &pixel, rowBytes: 16, bounds: CGRect(x: 0, y: 0, width: 1, height: 1), format: .RGBAf, colorSpace: linear)
+            return pixel
+        }
+        let before = channels(red)
+        for amount in [-0.6, 0.6] {
+            let after = channels(RenderPipeline.apply(EditRecipe(adjustments: AdjustmentSet(brightness: amount)), to: red))
+            #expect(amount > 0 ? after[0] > before[0] + 0.05 : after[0] < before[0] - 0.05)
+            #expect(abs(after[1] / after[0] - before[1] / before[0]) < 0.005, "one gain for the three channels")
+        }
+        let top = CIImage(color: CIColor(red: 1, green: 0.3, blue: 0.2)).cropped(to: CGRect(x: 0, y: 0, width: 1, height: 1))
+        let kept = channels(RenderPipeline.apply(EditRecipe(adjustments: AdjustmentSet(brightness: 1)), to: top))
+        #expect(zip(kept, channels(top)).allSatisfy { abs($0 - $1) < 0.005 }, "a color at the top already is not washed out")
+    }
+
+    @Test func whitesClipOrDimTheBrightEndAndKeepBlack() {
+        #expect(rendered(0.8, AdjustmentSet(whites: 1)) > 0.99, "light gray becomes white")
+        #expect(rendered(1, AdjustmentSet(whites: -1)) < 0.8, "white becomes light gray")
+        for amount in [-1.0, 1] {
+            #expect(rendered(0, AdjustmentSet(whites: amount)) < 0.01, "black stays black")
+            #expect(abs(rendered(0.1, AdjustmentSet(whites: amount)) - color(of: solid(0.1)).r) < 0.01, "the shadows barely move")
+        }
+    }
+
+    @Test func aGroupSwitchedOffDropsBrightnessAndWhites() {
+        var set = AdjustmentSet(brightness: 1, whites: 1)
+        set.setEnabled(false, for: .light)
+        #expect(RenderPipeline.apply(EditRecipe(adjustments: set), to: gray) === gray)
+    }
+
     @Test func vibranceIncreasesSaturation() {
         let before = color(of: red)
         let after = color(of: RenderPipeline.apply(EditRecipe(adjustments: AdjustmentSet(vibrance: 1)), to: red))

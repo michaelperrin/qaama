@@ -22,7 +22,9 @@ public enum AdjustmentGroup: String, CaseIterable, Codable, Sendable {
     }
 
     private static let whiteBalanceValues: [WritableKeyPath<AdjustmentSet, Double?> & Sendable] = [\.temperature, \.tint]
-    private static let lightValues: [WritableKeyPath<AdjustmentSet, Double?> & Sendable] = [\.exposure, \.highlights, \.shadows, \.blackPoint, \.contrast]
+    private static let lightValues: [WritableKeyPath<AdjustmentSet, Double?> & Sendable] = [
+        \.exposure, \.highlights, \.shadows, \.brightness, \.whites, \.blackPoint, \.contrast,
+    ]
     private static let colorValues: [WritableKeyPath<AdjustmentSet, Double?> & Sendable] = [\.vibrance, \.saturation]
     private static let detailValues: [WritableKeyPath<AdjustmentSet, Double?> & Sendable] = [\.sharpness]
     private static let effectsValues: [WritableKeyPath<AdjustmentSet, Double?> & Sendable] = [\.texture, \.clarity, \.dehaze, \.grain]

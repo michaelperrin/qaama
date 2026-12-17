@@ -30,8 +30,10 @@ struct AdjustmentsInspector: View {
             CardReader {
                 SliderGroupCard("Light", .light, model: model, sliders: [
                     .init("Exposure", \.exposure, unit: "EV"),
+                    .init("Brightness", \.brightness),
                     .init("Highlights", \.highlights),
                     .init("Shadows", \.shadows),
+                    .init("Whites", \.whites),
                     .init("Black Point", \.blackPoint),
                     .init("Contrast", \.contrast),
                 ])

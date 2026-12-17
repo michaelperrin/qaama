@@ -2045,7 +2045,7 @@ Bibliothèque
       dans la recette (groupes coupés, valeurs gardées), `AdjustmentSet.effective` pour le
       rendu, `SectionSwitch` en tête de chaque carte de l'inspecteur.
       Noms précis des étapes d'annulation dans le menu Edit (18/11/2026, `EditActionName`).
-- [ ] Ajustements de base : balance des blancs, exposition, contraste, luminosité,
+- [x] Ajustements de base : balance des blancs, exposition, contraste, luminosité,
       hautes lumières/ombres, saturation/vibrance, netteté, réduction de bruit simple,
       vignettage, grain, courbes, niveaux, teinte/saturation sélective, noir et blanc.
       Fait le 30/10/2026 : balance des blancs (température, teinte via `CITemperatureAndTint`),
@@ -2111,6 +2111,42 @@ Bibliothèque
         aussi, comme dans tout automatisme ; la dominante chaude forte bute sur le curseur, comme
         la pipette (ci-dessus). Testé sur des scènes générées (pelouse majoritaire, fenêtre
         brûlée, masque) ; non essayé sur les photos de Michaël.
+      Luminosité (« Brightness ») et blancs (« Whites ») le 17/12/2026. Michaël demandait s'il
+      fallait une luminosité en plus de l'exposition (« Faudrait-il ajouter en plus un paramètre
+      brightness ? ») ; l'agent a répondu oui à condition qu'elle diffère de l'exposition, et
+      surtout pas `CIColorControls.brightness`, qui ajoute une constante (noirs grisés, blancs
+      écrêtés), le « Brightness » des vieux logiciels que Lightroom a retiré en 2012. Réponse de
+      Michaël : « Excellent cet historique du brightness qui fonctionne de la vieille manière
+      (celle que je connaissais) et qui est finalement quasi inutilisable pour de la photo
+      (coucou Paint Shop Pro 8 que j'utilisais) […] ton approche me convient. » Whites, proposé
+      par l'agent comme pendant du point noir, est voulu aussi par Michaël (« Je voulais aussi
+      qu'on implémente "Whites" :) »). Deux curseurs de la carte Light (Exposure, Brightness,
+      Highlights, Shadows, Whites, Black Point, Contrast), dans le groupe `light`, donc coupés
+      par son interrupteur et disponibles sur les masques.
+      - `BrightnessAndWhites` (RenderEngine), après texture et clarté, avant point noir et
+        contraste. Une courbe en valeurs d'affichage : luminosité par le « bias » de Schlick
+        (1994), x / ((1/t − 2)(1 − x) + 1), qui mène le gris moyen à t (0,8 au maximum, environ
+        1,5 IL, 0,2 au minimum), croissante pour tout t, son inverse étant la même courbe avec
+        1 − t, et de pente finie au noir (t / (1 − t)) : ni bruit gonflé ni ombres écrasées.
+        Première version, le jour même, en x + a·x(1 − x) avec a = 0,8 (gris moyen à 0,7) ;
+        Michaël, à l'usage : « il faudrait peut-être pouvoir aller plus loin dans les valeurs de
+        brightness ». Cette bosse ne peut pas dépasser a = 1 (0,75) sans redescendre avant le
+        blanc, d'où le changement de courbe. Blancs x + c·x³, +1 amène 0,75 au blanc et écrête au-delà, −1
+        descend le blanc à 0,75 sans jamais replier la courbe (pente 0,25 au plus bas).
+      - La courbe est lue sur le canal le plus fort de chaque pixel et appliquée comme un seul
+        gain aux trois canaux : teinte et saturation gardées, et aucun canal poussé au-delà du
+        blanc par la courbe (un ciel bleu saturé dont le bleu est déjà au plafond ne blanchit
+        pas, contrairement à une courbe par canal). Le gain est une fonction d'une seule valeur :
+        une table de 4 096 échantillons en lumière linéaire lue par `CIColorCurves`, multipliée
+        à l'image par `CIMultiplyCompositing`, sans noyau maison. Table en cache pour les quatre
+        derniers réglages, 1 ms à construire en Debug.
+      - Leçon (sondé) : `CIColorCurves` rend des valeurs au-dessus de 1 (un gain de 3 passe) et
+        prolonge ses extrémités hors de son domaine. Au-dessus du blanc (HDR, marge d'un RAW), le
+        gain est donc celui du blanc : 1, sauf blancs baissés, qui descendent tout d'autant.
+      - Mesuré (`render/brightness-whites`, 24 Mpx) : 3 ms par position en Release, 5 ms en
+        Debug ; 1,2 et 3,7 ms sur la copie réduite.
+      - Réglages à juger à l'usage par Michaël (portée de 0,3 pour la luminosité, étendue des
+        blancs de 0,25).
       Niveaux abandonnés (couverts par point noir et courbes, comme dans les éditeurs RAW
       récents) ; à rouvrir si Michaël y tient.
       Vignette refaite le 11/11/2026, en deux temps. D'abord trois réglages façon Photomator

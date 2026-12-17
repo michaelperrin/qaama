@@ -12,10 +12,15 @@ public struct AdjustmentSet: Codable, Hashable, Sendable {
     /// Light
     /// Exposure compensation in EV, -3 to +3.
     public var exposure: Double?
+    /// Brighter (+) or darker (-) midtones, black and white staying where they are, -1 to +1.
+    public var brightness: Double?
     /// Recover (-) or lift (+) the highlights, -1 to +1.
     public var highlights: Double?
     /// Lift (+) or deepen (-) the shadows, -1 to +1.
     public var shadows: Double?
+    /// Where white starts: higher (+) clips the brightest tones to white, lower (-) dims white into
+    /// light gray. The counterpart of the black point, -1 to +1.
+    public var whites: Double?
     /// Where black starts: deeper (-) clips the darkest tones, lifted (+) turns black into dark gray.
     public var blackPoint: Double?
     /// Contrast, -1 (flat) to +1 (punchy).
@@ -67,8 +72,8 @@ public struct AdjustmentSet: Codable, Hashable, Sendable {
     public static let exposureRange: ClosedRange<Double> = -3 ... 3
     public static let unitRange: ClosedRange<Double> = -1 ... 1
 
-    public init(temperature: Double? = nil, tint: Double? = nil, exposure: Double? = nil, highlights: Double? = nil,
-                shadows: Double? = nil, blackPoint: Double? = nil, contrast: Double? = nil, vibrance: Double? = nil,
+    public init(temperature: Double? = nil, tint: Double? = nil, exposure: Double? = nil, brightness: Double? = nil,
+                highlights: Double? = nil, shadows: Double? = nil, whites: Double? = nil, blackPoint: Double? = nil, contrast: Double? = nil, vibrance: Double? = nil,
                 saturation: Double? = nil, sharpness: Double? = nil, denoise: Denoise? = nil, texture: Double? = nil,
                 clarity: Double? = nil, dehaze: Double? = nil, grain: Double? = nil, vignette: Vignette? = nil, monochrome: Monochrome? = nil, lut: LUT? = nil,
                 selectiveClarity: SelectiveClarity? = nil)
@@ -76,8 +81,10 @@ public struct AdjustmentSet: Codable, Hashable, Sendable {
         self.temperature = temperature
         self.tint = tint
         self.exposure = exposure
+        self.brightness = brightness
         self.highlights = highlights
         self.shadows = shadows
+        self.whites = whites
         self.blackPoint = blackPoint
         self.contrast = contrast
         self.vibrance = vibrance
@@ -97,8 +104,8 @@ public struct AdjustmentSet: Codable, Hashable, Sendable {
 
     /// Every single-value adjustment, in the order the engine applies them.
     public static let all: [WritableKeyPath<AdjustmentSet, Double?> & Sendable] = [
-        \.temperature, \.tint, \.exposure, \.highlights, \.shadows, \.blackPoint, \.contrast, \.vibrance, \.saturation,
-        \.sharpness, \.texture, \.clarity, \.dehaze, \.grain,
+        \.temperature, \.tint, \.exposure, \.highlights, \.shadows, \.brightness, \.whites, \.blackPoint, \.contrast,
+        \.vibrance, \.saturation, \.sharpness, \.texture, \.clarity, \.dehaze, \.grain,
     ]
 
     public static let positiveRange: ClosedRange<Double> = 0 ... 1

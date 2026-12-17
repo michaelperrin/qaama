@@ -77,13 +77,15 @@ private struct PieceForm: View {
             case .lut:
                 LUTSection(model: model, luts: luts)
             case .sliders:
-                // The other 19 sliders of the inspector's groups, bound the same way.
+                // The other sliders of the inspector's groups, bound the same way.
                 Section {
                     SliderStack {
                         slider("Temperature", \.temperature)
                         slider("Tint", \.tint)
+                        slider("Brightness", \.brightness)
                         slider("Highlights", \.highlights)
                         slider("Shadows", \.shadows)
+                        slider("Whites", \.whites)
                         slider("Black Point", \.blackPoint)
                         slider("Contrast", \.contrast)
                     }

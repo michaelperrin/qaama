@@ -5,6 +5,12 @@ detail in `docs/FEATURES.md`.
 
 ## 2026-12-17
 
+### Editor
+- Two new sliders in the Light card. Brightness lightens or darkens the midtones without
+  graying the blacks or blowing out the whites, as exposure would, and without washing out
+  colors. Whites, the counterpart of Black Point, sets where white begins: raise it to make the
+  brightest tones white, lower it to soften them into a light gray. Both work on masks too.
+
 ### Fixes
 - A mask's gradients and brush strokes stay on what they were drawn over when the photo is
   turned, flipped, straightened or corrected for perspective, as retouches do: they used to stay

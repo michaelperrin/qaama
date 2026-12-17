@@ -564,6 +564,11 @@ can feed a website one day. Dates are when the feature landed.
   the scene. One undoable step, on the whole photo or on the mask layer being edited, where only
   what the mask holds counts; the sliders stay free to adjust it (2026-12-16).
 - Light: exposure, highlights, shadows, black point, contrast (2026-10-29/30).
+- Brightness: brightens or darkens the midtones while black stays black and white stays white,
+  unlike exposure, which moves every tone. Colors keep their hue and saturation, and a color
+  already at its brightest isn't washed out to white (2026-12-17).
+- Whites: the counterpart of the black point. Raised, the brightest tones turn white; lowered,
+  white turns into a light gray, for a softer, matte look. The shadows barely move (2026-12-17).
 - Color: vibrance, saturation (2026-10-29/30).
 - Tone curves: RGB and per-channel, monotone interpolation (no overshoot), points added by
   clicking, removed by double-clicking, applied in display values (2026-10-30).

@@ -14,6 +14,8 @@ struct EditActionNameTests {
     @Test func slidersAreNamedAfterTheirSetting() {
         #expect(name { $0.global.exposure = 1 } == "Exposure")
         #expect(name { $0.global.blackPoint = -0.2 } == "Black Point")
+        #expect(name { $0.global.brightness = 0.3 } == "Brightness")
+        #expect(name { $0.global.whites = -0.4 } == "Whites")
         #expect(name { $0.global.denoise = Denoise(luminance: 0.4) } == "Luminance Noise Reduction")
         #expect(name(of: { $0.global.denoise?.color = 0 }, from: EditRecipe(adjustments: AdjustmentSet(denoise: Denoise(luminance: 0.4))))
             == "Color Noise Reduction")
