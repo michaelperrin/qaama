@@ -25,6 +25,10 @@ nonisolated enum PhotosFetchPredicate {
         if let rating = filters.rating, native.contains(.rating) {
             predicates.append(NSPredicate(format: "rating \(rating.comparisonOperator) %d", rating.stars))
         }
+        if let pixelSize = filters.pixelSize, native.contains(pixelSize.measure == .megapixels ? .megapixels : .pixelSize) {
+            let condition = pixelSize.condition(width: "pixelWidth", height: "pixelHeight", placeholder: "%f")
+            predicates.append(NSPredicate(format: condition.format, argumentArray: condition.arguments))
+        }
         if let dates = filters.captureDates {
             predicates.append(NSPredicate(format: "creationDate >= %@ AND creationDate < %@", dates.lowerBound as NSDate, dates.upperBound as NSDate))
         }

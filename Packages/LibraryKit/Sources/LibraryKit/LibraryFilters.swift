@@ -26,6 +26,8 @@ public nonisolated struct LibraryFilters: Hashable, Sendable {
     public var aperture: ClosedRange<Double>?
     public var shutterSpeed: ClosedRange<Double>?
     public var iso: ClosedRange<Double>?
+    /// Photos at least or at most this large. A photo whose size isn't known yet isn't listed.
+    public var pixelSize: PixelSizeFilter?
 
     public init() {}
 
@@ -54,6 +56,9 @@ public nonisolated struct LibraryFilters: Hashable, Sendable {
         }
         if let place {
             guard let location = asset.location, place.contains(location) else { return false }
+        }
+        if let pixelSize, !pixelSize.matches(width: asset.pixelWidth, height: asset.pixelHeight) {
+            return false
         }
         return true
     }

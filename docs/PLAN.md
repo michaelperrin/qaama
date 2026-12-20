@@ -1313,6 +1313,24 @@ Bibliothèque
       aussi : `LibrarySource.isApplyingQuery` (la liste en place n'est pas celle de la requête
       courante), une roue dans l'en-tête du panneau et « Filtering… » dans le sous-titre, après
       300 ms pour ne pas clignoter (`settled(_:into:)`).
+      Filtre par taille, le 20/12/2026, à la demande de Michaël (« un filtre par taille de
+      photo […] la taille maximale entre la largeur et la hauteur […] "more than", "less
+      than" »). Ses arbitrages : « Long Edge / Short Edge » plutôt que largeur et hauteur (« ton
+      vocabulaire, que je préfère » ; un filtre portrait / paysage viendra dans un 2e temps),
+      « At Least / At Most » comme la note, mégapixels en plus des pixels (« on va voir ce que
+      ça donne »), taille de l'original (un recadrage de Qaama n'y change rien).
+      `PixelSizeFilter` écrit une seule condition pour SQLite et `NSPredicate`, sans `MAX` ni
+      `MIN` (côté long ≥ N ⇔ largeur ≥ N OU hauteur ≥ N). Dossiers : colonnes `pixelWidth` et
+      `pixelHeight` du catalogue (orientation appliquée), donc rien avant la seconde phase du
+      scan. Photos : `PHAsset.pixelWidth`, natif ; la sonde au chargement dit côtés acceptés,
+      produit largeur × hauteur refusé : pas de mégapixels pour Photos (capacités `.pixelSize`
+      et `.megapixels` séparées, le panneau n'offre que ce que la source sait). Les dimensions
+      de l'original passeraient par `PHAssetResource`, 200 s pour la photothèque (voir plus
+      haut) : Photos filtre sur celles de `PHAsset`, peut-être celles de la version retouchée.
+      Piste si les mégapixels manquent côté Photos : stocker `pixelWidth` et `pixelHeight` dans
+      l'index (lus sans coût, l'asset est déjà chargé), au prix d'une migration et d'une passe.
+      Arbitrage de Michaël le même jour : « pas grave pour le filtre sur Photos qui s'applique sur
+      la version retouchée » et « c'est très bien en pixels finalement » : piste laissée de côté.
 - [ ] Inspecteur : métadonnées EXIF, histogramme, localisation (MapKit).
       Fait le 30/10/2026 : EXIF lu sur l'original (boîtier, objectif, exposition, dimensions,
       date) et histogramme RGB (`CIAreaHistogram` sur un échantillon 512 px, comptage en sRGB,

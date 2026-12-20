@@ -43,8 +43,9 @@ public final class PhotosLibrarySource: LibrarySource {
         return [.favorite, .rating, .keywords, .captureDate, .location, .deletion, .duplication, .adding, .editing]
     }
 
-    /// Dates and favorite are native; rating filter and sort are too on macOS 27, confirmed by a probe at
-    /// load time since PhotoKit doesn't document them. Edited isn't: the same probe found a predicate
+    /// Dates and favorite are native; rating filter and sort are too on macOS 27, and so are the edges
+    /// of the size filter, while the product of `pixelWidth` and `pixelHeight` (megapixels) is refused,
+    /// confirmed by a probe at load time since PhotoKit doesn't document them all. Edited isn't: the same probe found a predicate
     /// on `hasAdjustments` refused, so it comes from the index, with what follows. File types, the place and the search on names and
     /// keywords come from the local index, and so do the JPEG twins once it has found pairs stored as
     /// two photos. Flags don't exist in Photos.
@@ -1042,8 +1043,18 @@ public final class PhotosLibrarySource: LibrarySource {
         if accepts({ $0.sortDescriptors = [NSSortDescriptor(key: "rating", ascending: false)] }) {
             supported.insert(.sortByRating)
         }
+        // The predicates `PhotosFetchPredicate` writes for a size, each tried as it is written.
+        for (capability, measure) in [(QueryCapability.pixelSize, PixelSizeFilter.Measure.longEdge), (.megapixels, .megapixels)] {
+            let condition = PixelSizeFilter(measure, .atLeast, 1).condition(width: "pixelWidth", height: "pixelHeight", placeholder: "%f")
+            if accepts({ $0.predicate = NSPredicate(format: condition.format, argumentArray: condition.arguments) }) {
+                supported.insert(capability)
+            }
+        }
         nativeCapabilities = supported
-        logger.notice("PhotoKit native queries: rating filter \(supported.contains(.rating)), rating sort \(supported.contains(.sortByRating))")
+        logger.notice("""
+        PhotoKit native queries: rating filter \(supported.contains(.rating)), rating sort \(supported.contains(.sortByRating)), \
+        edges \(supported.contains(.pixelSize)), megapixels \(supported.contains(.megapixels))
+        """)
     }
 
     // MARK: - Search and index changes

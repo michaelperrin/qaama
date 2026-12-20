@@ -131,6 +131,14 @@ struct FilterPanel: View {
                 if supports.contains(.cameraSettings) {
                     cameraSettingRows(settings)
                 }
+                let measures = PixelSizeFilter.Measure.allCases.filter { supports.contains($0 == .megapixels ? .megapixels : .pixelSize) }
+                if !measures.isEmpty {
+                    FilterRow("Size", symbol: "ruler", isOn: settings.filtersPixelSize) {
+                        sizeMeasurePicker(settings, offering: measures)
+                    } detail: {
+                        sizeValue(settings)
+                    }
+                }
             }
             .disabled(!settings.wrappedValue.isEnabled)
             if supports.contains(.pairedJPEGs) {
@@ -315,6 +323,59 @@ struct FilterPanel: View {
         }
         .labelsHidden()
         .fixedSize()
+    }
+
+    // MARK: - Size
+
+    /// What the size is: an edge of the photo or its pixel count. A library that can't tell one
+    /// shows the other alone.
+    private func sizeMeasurePicker(_ settings: Binding<LibraryFilterSettings>, offering measures: [PixelSizeFilter.Measure]) -> some View {
+        let shown = measures.contains(settings.wrappedValue.pixelSizeMeasure) ? settings.wrappedValue.pixelSizeMeasure : measures[0]
+        return Picker("Measure", selection: Binding(get: { shown }, set: { settings.wrappedValue.pixelSizeMeasure = $0 })) {
+            ForEach(measures, id: \.self) { measure in
+                switch measure {
+                case .longEdge: Text("Long Edge").tag(measure)
+                case .shortEdge: Text("Short Edge").tag(measure)
+                case .megapixels: Text("Megapixels").tag(measure)
+                }
+            }
+        }
+        .labelsHidden()
+        .fixedSize()
+        .help("The long or short edge of the original, or its number of pixels")
+        .onAppear {
+            if shown != settings.wrappedValue.pixelSizeMeasure {
+                settings.wrappedValue.pixelSizeMeasure = shown
+            }
+        }
+    }
+
+    /// At least or at most, and the value, in pixels for an edge, in millions of pixels otherwise.
+    private func sizeValue(_ settings: Binding<LibraryFilterSettings>) -> some View {
+        let isCount = settings.wrappedValue.pixelSizeMeasure == .megapixels
+        let range = isCount ? LibraryFilterSettings.megapixelsRange : LibraryFilterSettings.edgeLengthRange
+        let value = Binding(get: { settings.wrappedValue.pixelSize.value }, set: { typed in
+            let value = min(max(typed, range.lowerBound), range.upperBound)
+            if isCount {
+                settings.wrappedValue.megapixels = value
+            } else {
+                settings.wrappedValue.edgeLength = value.rounded()
+            }
+        })
+        return HStack(spacing: 8) {
+            Picker("Comparison", selection: settings.pixelSizeComparison) {
+                Text("At Least").tag(PixelSizeFilter.Comparison.atLeast)
+                Text("At Most").tag(PixelSizeFilter.Comparison.atMost)
+            }
+            .fixedSize()
+            TextField("Size", value: value, format: .number.precision(.fractionLength(0 ... (isCount ? 1 : 0))))
+                .multilineTextAlignment(.trailing)
+                .frame(width: 64)
+            Text(isCount ? "MP" : "px")
+                .foregroundStyle(.secondary)
+        }
+        .labelsHidden()
+        .help(isCount ? "How many millions of pixels the original has" : "How many pixels the edge of the original has")
     }
 
     // MARK: - Rating and flag

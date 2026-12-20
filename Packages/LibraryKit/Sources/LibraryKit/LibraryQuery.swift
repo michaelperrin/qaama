@@ -139,5 +139,9 @@ public nonisolated enum QueryCapability: Sendable, Hashable {
     case captureDates
     /// Photos taken within a distance of a place.
     case place
+    /// Photos whose long or short edge is at least or at most some pixels.
+    case pixelSize
+    /// Photos of at least or at most some millions of pixels.
+    case megapixels
     case search
 }

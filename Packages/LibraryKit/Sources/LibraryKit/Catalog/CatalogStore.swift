@@ -449,6 +449,11 @@ public final nonisolated class CatalogStore: Sendable {
                 arguments += [range.upperBound]
             }
         }
+        if let pixelSize = filters.pixelSize {
+            let condition = pixelSize.condition(width: "item.pixelWidth", height: "item.pixelHeight", placeholder: "?")
+            clauses.append(condition.format)
+            arguments += StatementArguments(condition.arguments)
+        }
         if let dates = filters.captureDates {
             clauses.append("\(captureDate) >= ? AND \(captureDate) < ?")
             arguments += [dates.lowerBound, dates.upperBound]

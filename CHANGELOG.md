@@ -3,6 +3,13 @@
 What changed in Qaama for its users, day by day. Newest first. Each feature is described in more
 detail in `docs/FEATURES.md`.
 
+## 2026-12-20
+
+### Library
+- The Filter panel has a Size row: the photos whose long or short edge is at least or at most a
+  number of pixels, in folders and in the Apple Photos library, or, in folders, a number of
+  megapixels.
+
 ## 2026-12-17
 
 ### Editor

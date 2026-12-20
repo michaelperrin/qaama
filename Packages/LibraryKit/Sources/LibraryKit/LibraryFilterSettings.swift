@@ -52,6 +52,16 @@ public nonisolated struct LibraryFilterSettings: Hashable, Codable, Sendable {
     public var shutterSpeed = ExposureScale.shutterSpeed.full
     public var filtersISO = false
     public var iso = ExposureScale.iso.full
+    public var filtersPixelSize = false
+    public var pixelSizeMeasure = PixelSizeFilter.Measure.longEdge
+    public var pixelSizeComparison = PixelSizeFilter.Comparison.atLeast
+    /// The edge asked for, in pixels, and the pixel count, in millions: each kept while the other measure shows.
+    public var edgeLength = 2000.0
+    public var megapixels = 12.0
+
+    /// The edges and pixel counts the panel takes: below are icons, beyond is more than any camera makes.
+    public static let edgeLengthRange: ClosedRange<Double> = 1 ... 100_000
+    public static let megapixelsRange: ClosedRange<Double> = 0.1 ... 1000
 
     /// Nothing checked; the dates start as the year ending at `now`.
     public init(now: Date = .now, calendar: Calendar = .current) {
@@ -105,6 +115,11 @@ public nonisolated struct LibraryFilterSettings: Hashable, Codable, Sendable {
         try read(.shutterSpeed, into: &shutterSpeed)
         try read(.filtersISO, into: &filtersISO)
         try read(.iso, into: &iso)
+        try read(.filtersPixelSize, into: &filtersPixelSize)
+        try read(.pixelSizeMeasure, into: &pixelSizeMeasure)
+        try read(.pixelSizeComparison, into: &pixelSizeComparison)
+        try read(.edgeLength, into: &edgeLength)
+        try read(.megapixels, into: &megapixels)
     }
 
     /// The settings that show these filters, as a panel opened on a library filtered elsewhere.
@@ -156,6 +171,22 @@ public nonisolated struct LibraryFilterSettings: Hashable, Codable, Sendable {
             filtersISO = true
             iso = ExposureScale.iso.chosen(for: range)
         }
+        if let size = filters.pixelSize {
+            filtersPixelSize = true
+            pixelSizeMeasure = size.measure
+            pixelSizeComparison = size.comparison
+            if size.measure == .megapixels {
+                megapixels = size.value
+            } else {
+                edgeLength = size.value
+            }
+        }
+    }
+
+    /// What the Size box asks, checked or not: the value of its measure, within what the panel takes.
+    public var pixelSize: PixelSizeFilter {
+        let (value, range) = pixelSizeMeasure == .megapixels ? (megapixels, Self.megapixelsRange) : (edgeLength, Self.edgeLengthRange)
+        return PixelSizeFilter(pixelSizeMeasure, pixelSizeComparison, min(max(value, range.lowerBound), range.upperBound))
     }
 
     /// The same settings with the two days inside `period` (a period opened under Dates, which the
@@ -181,7 +212,7 @@ public nonisolated struct LibraryFilterSettings: Hashable, Codable, Sendable {
     /// True when a box is checked: there is something to reset.
     public var hasChoices: Bool {
         favoritesOnly || editedOnly || filtersFileTypes || filtersRating || filtersFlag || filtersDates || filtersPlace
-            || filtersCameras || filtersLenses || filtersAperture || filtersShutterSpeed || filtersISO
+            || filtersCameras || filtersLenses || filtersAperture || filtersShutterSpeed || filtersISO || filtersPixelSize
     }
 
     /// True when both ask a library the same thing, today and tomorrow: the same filters, and dates
@@ -241,6 +272,9 @@ public nonisolated struct LibraryFilterSettings: Hashable, Codable, Sendable {
         }
         if filtersISO {
             filters.iso = ExposureScale.iso.accepted(iso)
+        }
+        if filtersPixelSize {
+            filters.pixelSize = pixelSize
         }
         return filters
     }
