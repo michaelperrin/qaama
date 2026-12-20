@@ -9,8 +9,9 @@ import OSLog
 /// reader: without it no device is ever announced (measured, `Experiments/card-import`). The
 /// card's volume itself stays out of reach: the device gives no path, everything is asked of it.
 ///
-/// The delegate methods are called on the main thread, which is what lets them stay on the main
-/// actor (`@preconcurrency`); the completion blocks of requests aren't always, so they are
+/// The delegate methods that do something are called on the main thread, which is what lets them
+/// stay on the main actor (`@preconcurrency`); the ones that don't are `nonisolated`, since a PTP
+/// device sends some from a queue of its own (see `ImageCaptureConnection`). The completion blocks of requests aren't always, so they are
 /// `@Sendable` and only hand over values.
 public final class ImageCaptureBrowser: NSObject, CameraBrowser, @preconcurrency ICDeviceBrowserDelegate {
     public var onConnect: ((any CameraConnection) -> Void)?
@@ -227,13 +228,16 @@ final class ImageCaptureConnection: NSObject, CameraConnection, @preconcurrency 
     }
 
     // The browser tells when the device leaves; the rest doesn't concern a card being read.
-    func didRemove(_: ICDevice) {}
-    func cameraDevice(_: ICCameraDevice, didReceiveThumbnail _: CGImage?, for _: ICCameraItem, error _: (any Error)?) {}
-    func cameraDevice(_: ICCameraDevice, didReceiveMetadata _: [AnyHashable: Any]?, for _: ICCameraItem, error _: (any Error)?) {}
-    func cameraDevice(_: ICCameraDevice, didRenameItems _: [ICCameraItem]) {}
-    func cameraDeviceDidChangeCapability(_: ICCameraDevice) {}
-    func cameraDevice(_: ICCameraDevice, didReceivePTPEvent _: Data) {}
-    func cameraDeviceDidRemoveAccessRestriction(_: ICDevice) {}
-    func cameraDeviceDidEnableAccessRestriction(_: ICDevice) {}
+    // These are `nonisolated`: they touch nothing, and not all of them come on the main thread.
+    // A PTP device (an Android phone) sends its PTP events from an operation queue of
+    // ImageCaptureCore, and the main actor's check on entry crashed the app on connection.
+    nonisolated func didRemove(_: ICDevice) {}
+    nonisolated func cameraDevice(_: ICCameraDevice, didReceiveThumbnail _: CGImage?, for _: ICCameraItem, error _: (any Error)?) {}
+    nonisolated func cameraDevice(_: ICCameraDevice, didReceiveMetadata _: [AnyHashable: Any]?, for _: ICCameraItem, error _: (any Error)?) {}
+    nonisolated func cameraDevice(_: ICCameraDevice, didRenameItems _: [ICCameraItem]) {}
+    nonisolated func cameraDeviceDidChangeCapability(_: ICCameraDevice) {}
+    nonisolated func cameraDevice(_: ICCameraDevice, didReceivePTPEvent _: Data) {}
+    nonisolated func cameraDeviceDidRemoveAccessRestriction(_: ICDevice) {}
+    nonisolated func cameraDeviceDidEnableAccessRestriction(_: ICDevice) {}
 }
 #endif

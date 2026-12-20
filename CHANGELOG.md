@@ -10,6 +10,10 @@ detail in `docs/FEATURES.md`.
   number of pixels, in folders and in the Apple Photos library, or, in folders, a number of
   megapixels.
 
+### Fixes
+- Plugging in an Android phone (or another device that talks PTP) no longer makes Qaama quit
+  a moment after its photos are listed.
+
 ## 2026-12-17
 
 ### Editor

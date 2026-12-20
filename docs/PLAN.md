@@ -3390,6 +3390,13 @@ Interface
           barre latérale tant qu'un appareil est branché (`CameraDevices`), symbole selon le
           type (carte, téléphone, appareil). L'iPhone de Michaël, branché, y apparaît aussi :
           ImageCaptureCore l'annonce comme les cartes.
+        - Leçon du 20/12/2026 (téléphone Android, Pixel 5, en PTP) : l'appli plantait juste
+          après la liste. ImageCaptureCore envoie `cameraDevice(_:didReceivePTPEvent:)` depuis
+          une file d'opérations à lui, pas le fil principal, et le contrôle d'isolement du
+          MainActor à l'entrée du délégué (`@preconcurrency`) arrêtait l'appli, la méthode
+          fût-elle vide. Une carte n'envoie pas d'événement PTP, d'où un plantage resté caché.
+          Les méthodes du délégué qui ne font rien sont `nonisolated` ; celles qui servent
+          (liste, session) arrivent bien sur le fil principal, vérifié sur le Pixel.
         - `CameraLibraryView` : la grille, le nom et le nombre de photos en titre, un bandeau
           pendant la lecture. La carte n'est lue qu'une fois sélectionnée.
         - Liste : les fichiers annoncés un par un sont regroupés (une mise à jour de la grille
