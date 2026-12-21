@@ -5219,8 +5219,10 @@ Interface
             photo", et adapter le message de confirmation ». Delete, Duplicate et Restore, leur
             confirmation et leur nom d'annulation disent Photo, Video ou Item selon ce sur quoi
             ils agissent (`MediaNoun`, `LibrarySource.noun(of:)`) ; au-delà de 200 éléments
-            sélectionnés, Items sans regarder. Les autres libellés du menu contextuel (date,
-            lieu) disent encore Photos.
+            sélectionnés, Items sans regarder. Puis, avant la fusion : « corrige les libellés
+            (date, lieu) pour les vidéos » : Adjust Date & Time of N…, Paste Location to N… et
+            la feuille Adjust Date & Time (compte, Previous / Next) suivent le même nommage.
+            Puis, à sa demande, Remove N … from Album et « N … selected » du panneau Info aussi.
             Suite, sur ma liste de ce qui restait (21/12/2026), avec les mots de Michaël :
             - « Glisser une vidéo hors de Qaama : le fichier part bien en effet, mais l'annoncer
               en tant que vidéo » : `OutgoingPhoto` a une seconde `FileRepresentation`, `.movie`,

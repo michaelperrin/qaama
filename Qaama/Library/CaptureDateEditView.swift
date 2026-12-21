@@ -13,11 +13,16 @@ struct CaptureDateEditView: View {
     let undoManager: UndoManager?
     let onClose: () -> Void
 
+    /// What the dates are given to: photos, videos, or items for both.
+    private var noun: MediaNoun {
+        MediaNoun(model.assets)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Adjust Date & Time").font(.headline)
-                Text(model.assets.count == 1 ? "1 photo" : "\(model.assets.count) photos")
+                Text("\(model.assets.count) \(noun.text(count: model.assets.count))")
                     .foregroundStyle(.secondary)
             }
             .padding([.horizontal, .top], 20)
@@ -106,15 +111,15 @@ struct CaptureDateEditView: View {
     /// Steps through the selected photos, earliest first, to check the result on any of them.
     private var exampleStepper: some View {
         HStack {
-            Button("Previous Photo", systemImage: "chevron.left") { model.showPreviousExample() }
+            Button("Previous \(noun.title(count: 1))", systemImage: "chevron.left") { model.showPreviousExample() }
                 .disabled(!model.canShowPreviousExample)
                 .help("Previous photo")
             Spacer()
-            Text("Photo \(model.exampleIndex + 1) of \(model.assets.count)")
+            Text("\(noun.title(count: 1)) \(model.exampleIndex + 1) of \(model.assets.count)")
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
             Spacer()
-            Button("Next Photo", systemImage: "chevron.right") { model.showNextExample() }
+            Button("Next \(noun.title(count: 1))", systemImage: "chevron.right") { model.showNextExample() }
                 .disabled(!model.canShowNextExample)
                 .help("Next photo")
         }

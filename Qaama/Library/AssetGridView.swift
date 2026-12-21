@@ -1431,7 +1431,7 @@ struct AssetGridCell: View, Equatable {
             Divider()
         }
         if menu.canAdjustDate {
-            Button(menu.count > 1 ? "Adjust Date & Time of \(menu.count) Photos…" : "Adjust Date & Time…") { actions.adjustDate(asset) }
+            Button(menu.count > 1 ? "Adjust Date & Time of \(menu.count) \(menu.noun.title(count: menu.count))…" : "Adjust Date & Time…") { actions.adjustDate(asset) }
         }
         if let location = menu.location {
             // Whether the photos have a location to remove or revert isn't read here: the menu is
@@ -1447,13 +1447,13 @@ struct AssetGridCell: View, Equatable {
                 Divider()
                 Button("Copy Location") { actions.location(.copy, asset) }
                     .disabled(asset.location == nil)
-                Button(menu.count > 1 ? "Paste Location to \(menu.count) Photos" : "Paste Location") { actions.location(.paste, asset) }
+                Button(menu.count > 1 ? "Paste Location to \(menu.count) \(menu.noun.title(count: menu.count))" : "Paste Location") { actions.location(.paste, asset) }
                     .disabled(!location.canPaste)
             }
         }
         if menu.albums != nil {
             Divider()
-            AlbumMenuItems(albums: actions.albums, placement: .contextMenu(count: menu.count)) { actions.targetIDs(asset) }
+            AlbumMenuItems(albums: actions.albums, placement: .contextMenu(count: menu.count, noun: menu.noun)) { actions.targetIDs(asset) }
         }
         if let decisions = menu.decisions {
             Divider()

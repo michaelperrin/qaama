@@ -56,7 +56,7 @@ struct LibraryInspector: View {
                 }
             } else {
                 Section("Info") {
-                    Text(selection.isEmpty ? "No photo selected" : "\(selection.count) photos selected")
+                    Text(selection.isEmpty ? "No photo selected" : "\(selection.count) \(source.noun(of: selection).text(count: selection.count)) selected")
                         .foregroundStyle(.secondary)
                     if !selection.isEmpty {
                         Text("Details are shown for up to \(AssetInfoModel.selectionLimit) photos.")

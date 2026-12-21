@@ -34,7 +34,7 @@ struct AlbumMenuItems: View {
         /// The Image menu: every item is always there, disabled when it doesn't apply, and holds the shortcut.
         case menuBar
         /// A context menu on `count` photos: only what applies is listed.
-        case contextMenu(count: Int)
+        case contextMenu(count: Int, noun: MediaNoun = .photo)
     }
 
     /// Nil when there is nothing to act on.
@@ -93,8 +93,8 @@ struct AlbumMenuItems: View {
     }
 
     private var removeTitle: String {
-        if case let .contextMenu(count) = placement, count > 1 {
-            return "Remove \(count) Photos from Album"
+        if case let .contextMenu(count, noun) = placement, count > 1 {
+            return "Remove \(count) \(noun.title(count: count)) from Album"
         }
         return "Remove from Album"
     }

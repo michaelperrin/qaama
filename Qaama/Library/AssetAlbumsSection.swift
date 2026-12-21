@@ -48,10 +48,10 @@ struct AssetAlbumsSection: View {
                         AlbumRow(match: match,
                                  open: match.id == navigation.currentID ? nil : { navigation.open(match.id) },
                                  remove: remove,
-                                 removeTitle: Self.removeTitle(count: assets.count))
+                                 removeTitle: Self.removeTitle(of: assets))
                             .contextMenu {
                                 if let remove {
-                                    Button(Self.removeTitle(count: assets.count), action: remove)
+                                    Button(Self.removeTitle(of: assets), action: remove)
                                 }
                             }
                     }
@@ -70,8 +70,8 @@ struct AssetAlbumsSection: View {
     }
 
     /// As the grid's context menu says it.
-    private static func removeTitle(count: Int) -> String {
-        count == 1 ? "Remove from Album" : "Remove \(count) Photos from Album"
+    private static func removeTitle(of assets: [LibraryAsset]) -> String {
+        assets.count == 1 ? "Remove from Album" : "Remove \(assets.count) \(MediaNoun(assets).title(count: assets.count)) from Album"
     }
 
     private static func noneText(count: Int) -> String {
