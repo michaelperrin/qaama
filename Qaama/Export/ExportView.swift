@@ -132,6 +132,11 @@ struct ExportView: View {
             HStack {
                 Text(model.isBatch ? "Export \(model.items.count) Photos" : "Export Photo")
                     .font(.title3.bold())
+                if model.skippedVideoCount > 0 {
+                    Text(model.skippedVideoCount == 1 ? "1 video left out" : "\(model.skippedVideoCount) videos left out")
+                        .foregroundStyle(.secondary)
+                        .help("The export renders photos. Export Unmodified Original, in the File menu, writes videos as they are.")
+                }
                 Spacer()
                 presetMenu
             }

@@ -5221,6 +5221,29 @@ Interface
             ils agissent (`MediaNoun`, `LibrarySource.noun(of:)`) ; au-delà de 200 éléments
             sélectionnés, Items sans regarder. Les autres libellés du menu contextuel (date,
             lieu) disent encore Photos.
+            Suite, sur ma liste de ce qui restait (21/12/2026), avec les mots de Michaël :
+            - « Glisser une vidéo hors de Qaama : le fichier part bien en effet, mais l'annoncer
+              en tant que vidéo » : `OutgoingPhoto` a une seconde `FileRepresentation`, `.movie`,
+              choisie par `exportingCondition`. Retirée un moment à tort : Michaël voyait le
+              dépôt échouer dans le Finder, mais c'était vers `/tmp` même (« ça a l'air de
+              fonctionner vers mon dossier Downloads […] ça a marché vers un sous-dossier de
+              /tmp »), le Finder journalisant `sandbox_extension_consume failed`. Sans lien avec
+              le type annoncé ; pas vérifié si une photo y échoue aussi ;
+            - « Panneau info : ajouter toutes les infos qu'on pourrait afficher (type de fichier,
+              taille en pixels, débit, si possible appareil et objectif) » : lignes Format (type
+              de fichier et codec), Frame Rate et Bit Rate, appareil et objectif lus dans le
+              fichier (`VideoMetadataReader.read(_: AVAsset)`). Pour Photos, la vidéo est
+              demandée à PhotoKit (`requestAVAsset`), sans réseau tant qu'on ne le demande pas ;
+              la clé de l'objectif (`com.apple.quicktime.camera.lens_model`) n'a pas de
+              constante dans AVFoundation et n'a pas été vérifiée sur un vrai fichier ;
+            - « File > Export : indiquer que les vidéos sont ignorées, sauf si c'est facile de
+              faire les options avec redimensionnement comme sur Apple Photos. Mais ce n'est
+              peut-être pas le rôle de Qaama de savoir faire de la conversion de vidéo » : la
+              feuille dit « N videos left out ». Pas de conversion : `AVAssetExportSession` la
+              rendrait faisable (préréglages 480p à 4K), mais c'est une seconde chaîne d'export
+              à côté de celle des photos, hors du rôle de l'appli pour l'instant ;
+            - « Sur le site web, ajouter le fait que Qaama sait afficher les vidéos (pas les
+              éditer) » : ligne Videos du tableau (« View only ») et réponse de la FAQ.
             Pas mesuré : le temps du premier scan d'un dossier qui a des vidéos.
       - [ ] Finitions : durée, codec et cadence dans le panneau Info ; type de fichier exporté
             au glisser (`OutgoingPhoto` annonce `.image`) ; vidéos modifiées dans Photos

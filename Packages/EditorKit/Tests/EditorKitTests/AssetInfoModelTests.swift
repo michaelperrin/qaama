@@ -257,6 +257,17 @@ struct InfoSummaryTests {
         // A photo tells no duration; a video tells how long it plays.
         #expect(summary.duration == .none)
         #expect(InfoSummary(metadata: ImageMetadata(pixelWidth: 1920, pixelHeight: 1080, duration: 83)).duration == .value("1:23"))
+        var video = ImageMetadata(pixelWidth: 1920, pixelHeight: 1080, duration: 83)
+        video.videoKind = "QuickTime movie"
+        video.videoCodec = "HEVC"
+        video.frameRate = 29.97
+        video.bitRate = 12_340_000
+        let told = InfoSummary(metadata: video)
+        #expect(told.format == .value("QuickTime movie · HEVC"))
+        #expect(told.frameRate == .value("\(29.97.formatted(.number.precision(.fractionLength(0 ... 2)))) fps"))
+        #expect(told.bitRate == .value("\(12.3.formatted(.number.precision(.fractionLength(0 ... 1)))) Mbit/s"))
+        #expect(summary.format == .none && summary.frameRate == .none && summary.bitRate == .none)
+        #expect(InfoSummary.bitRate(640_000) == "640 kbit/s")
     }
 
     @Test func severalPhotosShareAValueOrAreMixed() {

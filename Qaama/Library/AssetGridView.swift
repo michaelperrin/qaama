@@ -778,7 +778,7 @@ struct AssetGridView: View {
     private func export(_ assets: [LibraryAsset]) {
         let photos = assets.filter { !$0.isVideo }
         guard !photos.isEmpty else { return }
-        exportModel = ExportModel(items: photos.map { ExportItem.make(for: $0, in: source) })
+        exportModel = ExportModel(items: photos.map { ExportItem.make(for: $0, in: source) }, skippedVideoCount: assets.count - photos.count)
     }
 }
 

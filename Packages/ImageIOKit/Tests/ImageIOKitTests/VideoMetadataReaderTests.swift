@@ -3,6 +3,7 @@ import CoreVideo
 import Foundation
 @testable import ImageIOKit
 import Testing
+import UniformTypeIdentifiers
 
 struct VideoMetadataReaderTests {
     /// Writes a short H.264 movie of gray frames, with the metadata a camera or a phone would add.
@@ -72,6 +73,22 @@ struct VideoMetadataReaderTests {
         #expect(metadata.location?.isAlmostEqual(to: GeoCoordinate(latitude: 48.8584, longitude: 2.2945)) == true)
         #expect(metadata.cameraMake == "Apple")
         #expect(metadata.cameraModel == "iPhone 13")
+        // How it is encoded, as the Info panel tells it.
+        #expect(metadata.videoCodec == "H.264")
+        #expect(metadata.videoKind == UTType.quickTimeMovie.localizedDescription)
+        #expect(abs((metadata.frameRate ?? 0) - 10) < 0.5)
+        #expect((metadata.bitRate ?? 0) > 0)
+    }
+
+    @Test func namesCodecsAsPeopleDo() {
+        func code(_ text: String) -> FourCharCode {
+            text.utf8.reduce(0) { $0 << 8 | FourCharCode($1) }
+        }
+        #expect(VideoMetadataReader.codecName(code("avc1")) == "H.264")
+        #expect(VideoMetadataReader.codecName(code("hvc1")) == "HEVC")
+        #expect(VideoMetadataReader.codecName(code("apch")) == "Apple ProRes")
+        // One not listed keeps the four characters the file names it by.
+        #expect(VideoMetadataReader.codecName(code("xyz ")) == "xyz")
     }
 
     @Test func aVideoRecordedSidewaysTellsItsSizeAsItPlays() async throws {

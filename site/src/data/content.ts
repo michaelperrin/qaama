@@ -104,7 +104,7 @@ export const questions: Question[] = [
   },
   {
     question: 'Does it handle videos?',
-    answer: 'No. Qaama can import the videos of a card along with the photos, but it doesn’t show or edit them.',
+    answer: 'It shows them, it doesn’t edit them. The videos of the Apple Photos library and of your folders appear among the photos and play in place; you can rate them, give them keywords, delete them and export them as they are. Qaama also imports the videos of a card along with the photos.',
   },
 ];
 
@@ -351,7 +351,7 @@ export const comparison: Group[] = [
   {
     name: 'Beyond photos on the Mac',
     rows: [
-      { feature: 'Videos', qaama: false, photomator: true, darkroom: true, photos: true },
+      { feature: 'Videos', qaama: 'View only', photomator: true, darkroom: true, photos: true },
       { feature: 'iPhone and iPad', qaama: false, photomator: true, darkroom: true, photos: true },
     ],
   },

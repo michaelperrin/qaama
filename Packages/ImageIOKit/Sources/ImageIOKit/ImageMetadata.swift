@@ -69,6 +69,13 @@ public nonisolated struct ImageMetadata: Hashable, Sendable {
     public var copyright: String?
     /// How long a video plays, in seconds; nil for a photo.
     public var duration: TimeInterval?
+    /// What only a video says, nil for a photo: the kind of file as the system names it
+    /// ("QuickTime movie"), how its pictures are encoded ("HEVC"), how many it shows per second
+    /// and how many bits its pictures take per second.
+    public var videoKind: String?
+    public var videoCodec: String?
+    public var frameRate: Double?
+    public var bitRate: Double?
 
     public init(pixelWidth: Int, pixelHeight: Int, orientation: Int = 1, captureDate: Date? = nil, cameraMake: String? = nil,
                 cameraModel: String? = nil, lens: String? = nil, iso: Int? = nil, exposureTime: Double? = nil,

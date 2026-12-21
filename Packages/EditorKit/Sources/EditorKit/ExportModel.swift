@@ -111,10 +111,14 @@ public final class ExportModel {
     public let watermarks: WatermarkStore
     public let presets: ExportPresetStore
 
-    public init(items: [ExportItem], defaults: UserDefaults = .standard, watermarks: WatermarkStore = WatermarkStore(),
+    /// Videos of the selection left out of `items`: the export renders photos. Told in the sheet.
+    public let skippedVideoCount: Int
+
+    public init(items: [ExportItem], skippedVideoCount: Int = 0, defaults: UserDefaults = .standard, watermarks: WatermarkStore = WatermarkStore(),
                 presets: ExportPresetStore = ExportPresetStore())
     {
         self.items = items
+        self.skippedVideoCount = skippedVideoCount
         self.defaults = defaults
         self.watermarks = watermarks
         self.presets = presets

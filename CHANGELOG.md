@@ -11,7 +11,10 @@ detail in `docs/FEATURES.md`.
   pauses), and the arrow keys go from photos to videos and back. Videos can be rated, given
   keywords, deleted and exported as they are; they can't be edited. The Filter panel has a
   Media row to list the photos alone or the videos alone, and the window's subtitle counts
-  both ("1204 photos · 37 videos"). Videos imported from a card now show in their folder.
+  both ("1204 photos · 37 videos"). Videos imported from a card now show in their folder. The
+  Info panel tells a video's duration, format, frame rate and bit rate, and its camera and lens
+  when the file names them. The Delete, Duplicate and Restore commands name videos as videos,
+  and the export sheet says how many videos of a selection it leaves out.
 - The Filter panel has an Orientation row: the portrait, landscape or square photos, in
   folders and in the Apple Photos library.
 - In the Apple Photos library, the Size row can now count megapixels too, as in folders.

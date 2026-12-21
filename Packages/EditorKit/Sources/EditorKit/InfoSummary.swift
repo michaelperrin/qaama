@@ -18,8 +18,12 @@ public nonisolated struct InfoSummary: Hashable, Sendable {
     public var lens = Row.none
     public var exposure = Row.none
     public var size = Row.none
-    /// How long a video plays; left out for photos.
+    /// How long a video plays; left out for photos, as the three lines after it.
     public var duration = Row.none
+    /// The kind of file and how its pictures are encoded: "QuickTime movie · HEVC".
+    public var format = Row.none
+    public var frameRate = Row.none
+    public var bitRate = Row.none
     public var author = Row.none
     public var copyright = Row.none
     /// One date, or the span of the dates when the photos were taken at different times.
@@ -30,7 +34,7 @@ public nonisolated struct InfoSummary: Hashable, Sendable {
 
     /// True when there is nothing to show.
     public var isEmpty: Bool {
-        [camera, lens, exposure, size, duration, captured, author, copyright].allSatisfy { $0 == .none }
+        [camera, lens, exposure, size, duration, format, frameRate, bitRate, captured, author, copyright].allSatisfy { $0 == .none }
     }
 
     public init() {}
@@ -47,6 +51,9 @@ public nonisolated struct InfoSummary: Hashable, Sendable {
         copyright = Self.row(read.map(\.copyright))
         size = Self.row(known.map { $0.pixelWidth > 0 && $0.pixelHeight > 0 ? "\($0.pixelWidth) × \($0.pixelHeight)" : nil })
         duration = Self.row(known.map { $0.duration.map(VideoDuration.text) })
+        format = Self.row(read.map(Self.format))
+        frameRate = Self.row(read.map { $0.frameRate.map(Self.frameRate) })
+        bitRate = Self.row(read.map { $0.bitRate.map(Self.bitRate) })
         captured = Self.captured(known.compactMap(\.captureDate), calendar: calendar)
     }
 
@@ -65,6 +72,23 @@ public nonisolated struct InfoSummary: Hashable, Sendable {
     static func camera(_ metadata: ImageMetadata) -> String? {
         let parts = [metadata.cameraMake, metadata.cameraModel].compactMap(\.self)
         return parts.isEmpty ? nil : parts.joined(separator: " ")
+    }
+
+    /// "QuickTime movie · HEVC", or the one of the two a video tells.
+    static func format(_ metadata: ImageMetadata) -> String? {
+        let parts = [metadata.videoKind, metadata.videoCodec].compactMap(\.self)
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// "30 fps", "29.97 fps".
+    static func frameRate(_ rate: Double) -> String {
+        "\(rate.formatted(.number.precision(.fractionLength(0 ... 2)))) fps"
+    }
+
+    /// "12.3 Mbit/s", or "640 kbit/s" under a million bits a second.
+    static func bitRate(_ rate: Double) -> String {
+        rate >= 1_000_000 ? "\((rate / 1_000_000).formatted(.number.precision(.fractionLength(0 ... 1)))) Mbit/s"
+            : "\((rate / 1000).formatted(.number.precision(.fractionLength(0)))) kbit/s"
     }
 
     /// "1/250 s · f/2.8 · ISO 800 · 35 mm", skipping what the file doesn't say.

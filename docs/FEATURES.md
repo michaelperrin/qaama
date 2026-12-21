@@ -16,7 +16,11 @@ can feed a website one day. Dates are when the feature landed.
   arrow keys go on to the photos and videos next to it. A video is looked at, not edited: it
   takes a favorite, a rating, keywords, a date and a place, is deleted, duplicated and exported
   as its original, and adjustments pasted to a selection leave it out. The Info panel tells its
-  size, how long it plays, when and where it was shot and with what. In a folder, the formats
+  size, how long it plays, its format (kind of file and codec), frame rate and bit rate, when and
+  where it was shot, and the camera and lens when the file names them; for a video of the Photos
+  library still in iCloud, those that need the file come once it is asked for. Dragged or shared
+  out of Qaama, a video is handed over as a movie. The export sheet, which renders photos, says
+  how many videos of the selection it leaves out. In a folder, the formats
   macOS plays are listed (QuickTime, MPEG-4 and the like); a video is moved, copied, deleted
   with its sidecar and dropped in like a photo.
 - A folder of albums of the Apple Photos library, clicked in the sidebar, shows the photos of

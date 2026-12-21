@@ -576,10 +576,11 @@ public final class PhotosLibrarySource: LibrarySource {
         } else {
             details.fileName = await Task.detached { phAsset.extendedMetadata.originalFilename }.value
         }
-        // A video has no header of a photo to read: what Photos' database says is all there is.
-        guard !asset.isVideo else { return details }
-        let original = await Self.originalHeader(of: phAsset, allowingDownload: allowingDownload)
-        if let header = original.header {
+        let original = asset.isVideo ? await Self.videoHeader(of: phAsset, allowingDownload: allowingDownload)
+            : await Self.originalHeader(of: phAsset, allowingDownload: allowingDownload)
+        if var header = original.header {
+            // How long Photos says the video plays, should the file not tell.
+            header.duration = header.duration ?? details.metadata?.duration
             details.metadata = header
         } else {
             details.isOriginalInCloud = original.isMissing
@@ -597,6 +598,42 @@ public final class PhotosLibrarySource: LibrarySource {
             logger.error("Original of \(asset.id, privacy: .public) unavailable: \(failure, privacy: .public)")
         }
         return details
+    }
+
+    /// What a video says of itself (`VideoMetadataReader`): read from the disk when Photos has the
+    /// video there, and with `allowingDownload` from iCloud, which streams what is read rather
+    /// than fetching the whole video. `isMissing` and `failure` as for a photo's header.
+    private nonisolated static func videoHeader(of phAsset: PHAsset, allowingDownload: Bool) async
+        -> (header: ImageMetadata?, isMissing: Bool, failure: String?)
+    {
+        let options = PHVideoRequestOptions()
+        options.isNetworkAccessAllowed = allowingDownload
+        options.deliveryMode = .automatic
+        // As it is shown: the version an edit made in Photos left.
+        options.version = .current
+        let manager = PHImageManager.default()
+        let requestID = OSAllocatedUnfairLock<PHImageRequestID?>(initialState: nil)
+        // AVAsset isn't Sendable; PhotoKit hands it over once and only the reading below touches it.
+        let answer = await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<(video: UncheckedSendable<AVAsset>?, isMissing: Bool, failure: String?), Never>) in
+                let id = manager.requestAVAsset(forVideo: phAsset, options: options) { @Sendable video, _, info in
+                    let wasCancelled = (info?[PHImageCancelledKey] as? Bool) ?? false
+                    let failure = (info?[PHImageErrorKey] as? NSError)?.localizedDescription
+                    continuation.resume(returning: (video.map { UncheckedSendable($0) }, video == nil && !wasCancelled, failure))
+                }
+                requestID.withLock { $0 = id }
+                if Task.isCancelled {
+                    manager.cancelImageRequest(id)
+                }
+            }
+        } onCancel: {
+            if let id = requestID.withLock({ $0 }) {
+                manager.cancelImageRequest(id)
+            }
+        }
+        guard let video = answer.video else { return (nil, answer.isMissing, answer.failure) }
+        let header = try? await VideoMetadataReader.read(video.value)
+        return (header, false, nil)
     }
 
     /// The header of the original: from the disk when Photos has it there, from iCloud only when

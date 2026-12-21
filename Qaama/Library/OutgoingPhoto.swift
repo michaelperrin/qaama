@@ -137,6 +137,8 @@ nonisolated struct OutgoingPhoto: Transferable, Identifiable {
     let file: (@MainActor @Sendable () async throws -> URL)?
     /// The image of the share sheet's preview.
     let thumbnail: PhotoThumbnail
+    /// A video leaves as a movie, not as an image: an app that only takes images must not be handed one.
+    var isVideo = false
 
     static var transferRepresentation: some TransferRepresentation {
         // `.image` rather than JPEG: an original may be HEIC or RAW. The file says what it is.
@@ -144,7 +146,14 @@ nonisolated struct OutgoingPhoto: Transferable, Identifiable {
             guard let file = photo.file else { throw CocoaError(.fileNoSuchFile) }
             return try await SentTransferredFile(file())
         }
-        .exportingCondition { $0.file != nil }
+        .exportingCondition { $0.file != nil && !$0.isVideo }
+        .suggestedFileName { $0.fileName }
+        // `.movie` likewise: QuickTime, MPEG-4 or another, as the file says.
+        FileRepresentation(exportedContentType: .movie) { photo in
+            guard let file = photo.file else { throw CocoaError(.fileNoSuchFile) }
+            return try await SentTransferredFile(file())
+        }
+        .exportingCondition { $0.file != nil && $0.isVideo }
         .suggestedFileName { $0.fileName }
         DataRepresentation(exportedContentType: .qaamaPhotos) { photo in
             try JSONEncoder().encode(PhotoDrag(assetIDs: [photo.id]))
@@ -165,7 +174,7 @@ nonisolated struct OutgoingPhoto: Transferable, Identifiable {
         return OutgoingPhoto(id: id, fileName: nil, file: {
             guard let asset = source.asset(id: id) else { throw LibrarySourceError.assetUnavailable }
             return try await OutgoingPhotoFile.write(asset, of: source)
-        }, thumbnail: thumbnail)
+        }, thumbnail: thumbnail, isVideo: source.asset(id: id)?.isVideo == true)
     }
 
     /// The photo, named, for a drag: looks it up in `source`.
