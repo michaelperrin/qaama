@@ -3,6 +3,13 @@
 What changed in Qaama for its users, day by day. Newest first. Each feature is described in more
 detail in `docs/FEATURES.md`.
 
+## 2026-12-21
+
+### Library
+- In the list of albums a photo is in (Info panel, and the editor's Info tab), a cross shows at
+  the end of an album's line under the pointer: a click takes the photo, or the selected
+  photos, out of that album. A secondary click still does it too.
+
 ## 2026-12-20
 
 ### Library

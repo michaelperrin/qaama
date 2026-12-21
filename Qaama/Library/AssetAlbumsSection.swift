@@ -9,7 +9,8 @@ import SwiftUI
 /// Only the albums of the sidebar are named: Favorites is a smart album, and the shared and synced
 /// albums Photos also answers with can't be opened here.
 ///
-/// A secondary click on an album offers to take the photos out of it.
+/// A secondary click on an album offers to take the photos out of it, as does the cross that shows
+/// at the end of its line while the pointer is over it.
 struct AssetAlbumsSection: View {
     let source: any LibrarySource
     let assets: [LibraryAsset]
@@ -40,11 +41,17 @@ struct AssetAlbumsSection: View {
                         Text(Self.noneText(count: assets.count)).foregroundStyle(.secondary)
                     }
                     ForEach(albums) { match in
-                        AlbumRow(match: match, open: match.id == navigation.currentID ? nil : { navigation.open(match.id) })
+                        let remove = navigation.remove.map { remove in
+                            let ids = assets.map(\.id)
+                            return { remove(match.album, ids) }
+                        }
+                        AlbumRow(match: match,
+                                 open: match.id == navigation.currentID ? nil : { navigation.open(match.id) },
+                                 remove: remove,
+                                 removeTitle: Self.removeTitle(count: assets.count))
                             .contextMenu {
-                                if let remove = navigation.remove {
-                                    let ids = assets.map(\.id)
-                                    Button(Self.removeTitle(count: ids.count)) { remove(match.album, ids) }
+                                if let remove {
+                                    Button(Self.removeTitle(count: assets.count), action: remove)
                                 }
                             }
                     }
@@ -81,30 +88,59 @@ extension EnvironmentValues {
 /// One album a photo is in: its title above the folders it is in. The whole line goes to the
 /// album, which the arrow at its end tells. No link: the system's is a fixed blue, too loud next
 /// to photos in a list that can be long.
+///
+/// Where the photos can be taken out of the album, a cross after the arrow does it. It shows only
+/// while the pointer is over the line, as the remove buttons of the system's lists do, so a long
+/// list stays quiet; its place is kept meanwhile, so the title doesn't move when it comes.
 private struct AlbumRow: View {
     let match: PhotosAlbumSearch.Match
     /// Goes to the album; nil for the album on screen.
     let open: (() -> Void)?
+    /// Takes the photos out of the album; nil where albums can't be changed.
+    let remove: (() -> Void)?
+    let removeTitle: String
+
+    @State private var isHovered = false
 
     var body: some View {
-        Group {
-            if let open {
-                Button(action: open) {
-                    HStack(spacing: 6) {
-                        label
-                        Image(systemName: "arrow.forward.circle")
-                            .foregroundStyle(.secondary)
+        HStack(spacing: 6) {
+            Group {
+                if let open {
+                    Button(action: open) {
+                        HStack(spacing: 6) {
+                            label
+                            Image(systemName: "arrow.forward.circle")
+                                .foregroundStyle(.secondary)
+                        }
+                        .contentShape(.rect)
                     }
-                    .contentShape(.rect)
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Shows the album")
+                } else {
+                    label
+                }
+            }
+            // The whole of what may be truncated.
+            .help((match.folders + [match.album.title]).joined(separator: " › "))
+            .accessibilityActions {
+                if let remove {
+                    Button(removeTitle, action: remove)
+                }
+            }
+            if let remove {
+                Button(action: remove) {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .accessibilityHint("Shows the album")
-            } else {
-                label
+                .help(removeTitle)
+                .opacity(isHovered ? 1 : 0)
+                // VoiceOver takes it as an action of the album's line, above.
+                .accessibilityHidden(true)
             }
         }
-        // The whole of what may be truncated.
-        .help((match.folders + [match.album.title]).joined(separator: " › "))
+        .onHover { isHovered = $0 }
     }
 
     private var label: some View {
