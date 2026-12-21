@@ -221,6 +221,20 @@ nonisolated enum CatalogSchema {
                 t.add(column: "fileType", .text).notNull().defaults(to: "")
             }
         }
+
+        migrator.registerMigration("v14-photos-dimensions") { db in
+            // The size of each photo of the Photos library (`PHAsset.pixelWidth` and `pixelHeight`):
+            // PhotoKit refuses a predicate on their product (megapixels) or comparing them (the
+            // orientation), probed on macOS 27, so those filters ask the index. Read with the rest in
+            // the same pass; the index starts over to fill it.
+            try db.execute(sql: "DELETE FROM photosAssetKeyword")
+            try db.execute(sql: "DELETE FROM photosAsset")
+            try db.execute(sql: "DELETE FROM photosIndexState")
+            try db.alter(table: "photosAsset") { t in
+                t.add(column: "pixelWidth", .integer).notNull().defaults(to: 0)
+                t.add(column: "pixelHeight", .integer).notNull().defaults(to: 0)
+            }
+        }
         return migrator
     }
 }

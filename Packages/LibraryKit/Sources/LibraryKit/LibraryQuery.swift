@@ -143,5 +143,7 @@ public nonisolated enum QueryCapability: Sendable, Hashable {
     case pixelSize
     /// Photos of at least or at most some millions of pixels.
     case megapixels
+    /// Photos taller than wide, wider than tall, or square.
+    case orientation
     case search
 }

@@ -25,10 +25,10 @@ actor FakePhotosLibrary: PhotosIndexLibrary {
     }
 
     static func reading(_ id: String, _ fileName: String?, at second: TimeInterval = 0, keywords: [String] = [],
-                        location: GeoCoordinate? = nil, edited: Bool = false) -> PhotosAssetReading
+                        location: GeoCoordinate? = nil, edited: Bool = false, width: Int = 0, height: Int = 0) -> PhotosAssetReading
     {
         PhotosAssetReading(id: id, fileName: fileName, captureDate: Date(timeIntervalSince1970: second), keywords: keywords, location: location,
-                           hasAdjustments: edited)
+                           hasAdjustments: edited, pixelWidth: width, pixelHeight: height)
     }
 
     // MARK: - Changing the library

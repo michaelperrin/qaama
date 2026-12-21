@@ -217,4 +217,18 @@ struct PhotosIndexStoreTests {
         try await store.save([entry("b", "DSCF0002.RAF", edited: true)])
         #expect(try await store.search("", edits: .notEdited) == [])
     }
+
+    @Test func findsTheAssetsOfASizeAndAnOrientation() async throws {
+        let store = try makeStore()
+        func entry(_ id: String, _ width: Int, _ height: Int) -> PhotosAssetEntry {
+            PhotosAssetEntry(id: id, fileName: "\(id).jpg", captureDate: nil, isRAW: false, pixelWidth: width, pixelHeight: height)
+        }
+        try await store.save([entry("camera", 6000, 4000), entry("phone", 3024, 4032), entry("square", 2000, 2000), entry("unread", 0, 0)])
+        #expect(try await store.search("", orientation: .landscape) == ["camera"])
+        #expect(try await store.search("", orientation: .portrait) == ["phone"])
+        #expect(try await store.search("", orientation: .square) == ["square"])
+        #expect(try await store.search("", pixelSize: PixelSizeFilter(.megapixels, .atLeast, 12)).map(Set.init) == ["camera", "phone"])
+        #expect(try await store.search("", pixelSize: PixelSizeFilter(.megapixels, .atLeast, 12), orientation: .portrait) == ["phone"])
+        #expect(try await store.search("", pixelSize: PixelSizeFilter(.longEdge, .atMost, 2000)) == ["square"])
+    }
 }

@@ -29,6 +29,9 @@ nonisolated enum PhotosFetchPredicate {
             let condition = pixelSize.condition(width: "pixelWidth", height: "pixelHeight", placeholder: "%f")
             predicates.append(NSPredicate(format: condition.format, argumentArray: condition.arguments))
         }
+        if let orientation = filters.orientation, native.contains(.orientation) {
+            predicates.append(NSPredicate(format: orientation.condition(width: "pixelWidth", height: "pixelHeight")))
+        }
         if let dates = filters.captureDates {
             predicates.append(NSPredicate(format: "creationDate >= %@ AND creationDate < %@", dates.lowerBound as NSDate, dates.upperBound as NSDate))
         }

@@ -36,6 +36,14 @@ struct PhotosIndexerTests {
         #expect(try await store.changeToken() == library.currentChangeToken())
     }
 
+    @Test func keepsTheSizeTheLibraryGives() async throws {
+        let store = try makeStore()
+        let library = FakePhotosLibrary([FakePhotosLibrary.reading("p", "IMG_1.HEIC", width: 3024, height: 4032)])
+        _ = try await PhotosIndexer(store: store, library: library).update(rawIDs: []) { _ in }
+        let entry = try #require(try await store.entry(id: "p"))
+        #expect(entry.pixelWidth == 3024 && entry.pixelHeight == 4032)
+    }
+
     @Test func resumesAnInterruptedBuild() async throws {
         let store = try makeStore()
         let library = library(count: 5)

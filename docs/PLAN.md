@@ -1331,6 +1331,20 @@ Bibliothèque
       l'index (lus sans coût, l'asset est déjà chargé), au prix d'une migration et d'une passe.
       Arbitrage de Michaël le même jour : « pas grave pour le filtre sur Photos qui s'applique sur
       la version retouchée » et « c'est très bien en pixels finalement » : piste laissée de côté.
+      Filtre par orientation, le 21/12/2026, à la demande de Michaël (« un filtre orientation
+      "portrait / landscape" ») : le 2e temps annoncé avec la taille. Carré ajouté en 3e choix,
+      sans quoi les photos carrées ne seraient jamais trouvables. `OrientationFilter` écrit la
+      comparaison des deux colonnes pour SQLite et `NSPredicate`, mêmes dimensions que la taille
+      (orientation appliquée, original). Photos : comparer deux clés de `PHAsset` n'est pas
+      documenté ; la sonde au chargement teste le prédicat tel qu'il est écrit (capacité
+      `.orientation`, le journal dit « orientation true/false »), et sans elle la ligne ne
+      s'affiche pas pour Photos. Résultat au lancement : « orientation false », comme les
+      mégapixels. Arbitrage de Michaël le même jour : « oui, stocke les dimensions dans l'index
+      de Photos ». Migration v14 : `photosAsset.pixelWidth` et `pixelHeight` (lus sans coût dans
+      la passe, l'index se reconstruit) ; mégapixels et orientation passent par
+      `PhotosIndexStore.search` quand PhotoKit les refuse, les côtés restent natifs. Pendant la
+      reconstruction, ces filtres ne couvrent que les photos déjà indexées (avis dans la fenêtre,
+      comme pour les autres filtres de l'index).
 - [ ] Inspecteur : métadonnées EXIF, histogramme, localisation (MapKit).
       Fait le 30/10/2026 : EXIF lu sur l'original (boîtier, objectif, exposition, dimensions,
       date) et histogramme RGB (`CIAreaHistogram` sur un échantillon 512 px, comptage en sRGB,

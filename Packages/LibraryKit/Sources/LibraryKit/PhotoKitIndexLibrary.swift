@@ -34,7 +34,8 @@ public nonisolated struct PhotoKitIndexLibrary: PhotosIndexLibrary {
             readings.append(PhotosAssetReading(id: asset.localIdentifier, fileName: metadata.originalFilename,
                                                captureDate: asset.creationDate, keywords: metadata.keywords,
                                                location: asset.geoCoordinate, hasAdjustments: asset.hasAdjustments,
-                                               fileType: asset.contentType.identifier))
+                                               fileType: asset.contentType.identifier, pixelWidth: asset.pixelWidth,
+                                               pixelHeight: asset.pixelHeight))
         }
         return readings
     }

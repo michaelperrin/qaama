@@ -243,6 +243,8 @@ photosAsset
   hasAdjustments: Bool           retouchée par une app quelconque, pour le filtre Edits
   fileType: String               identifiant UTType de l'original (`PHAsset.contentType`), celui du
                                  JPEG pour une paire RAW + JPEG en un seul asset ; filtre File Type
+  pixelWidth, pixelHeight: Int   dimensions (`PHAsset.pixelWidth`, `pixelHeight`), 0 si inconnues ;
+                                 filtres Size (mégapixels) et Orientation
 
 photosAssetKeyword               une ligne par photo et mot-clé, supprimée avec la photo
   assetID: String
@@ -273,6 +275,13 @@ sa ligne RAW répond aussi pour le JPEG (par `pairedItemID` dans les dossiers, p
 dans Photos). Les réglages de prise de vue (boîtier, objectif, ouverture, vitesse, ISO) ne se
 filtrent que dans les dossiers : Photos ne les donne qu'avec l'original, le plus souvent dans
 iCloud (essai `Experiments/photos-preview-exif`).
+
+**Dimensions (21/12/2026, migration v14).** `PHAsset.pixelWidth` et `pixelHeight`, lus dans la
+même passe, sans coût (l'asset est déjà chargé) ; la migration vide l'index, qui se reconstruit.
+PhotoKit refuse un prédicat sur leur produit (mégapixels) comme sur leur comparaison
+(orientation) : ces deux filtres demandent l'index, comme les autres listes d'identifiants
+(`PhotosIndexStore.search`). Les côtés restent filtrés par PhotoKit, qui les accepte. Ce sont
+les dimensions de la version affichée, retouchée dans Photos le cas échéant.
 
 **Pour la suite : une table par source de données, pas une table qui s'élargit.** `photosAsset`
 garde ce qui est lu ensemble dans la même passe et périmé ensemble. Ce qui a plusieurs valeurs

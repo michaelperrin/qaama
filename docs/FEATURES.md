@@ -138,7 +138,7 @@ can feed a website one day. Dates are when the feature landed.
 - Filters: rating, flag, edited only, RAW only, favorites only (2026-10-30).
 - Filter panel, from the toolbar's Filter button (2026-11-19):
   - One row per filter with a checkbox: Favorites, Edits, File Type, Rating, Flag, Date,
-    Location, Size, and in folders Camera, Lens, Aperture, Shutter Speed and ISO. A checked row shows
+    Location, Size, Orientation, and in folders Camera, Lens, Aperture, Shutter Speed and ISO. A checked row shows
     what it asks; unchecking it keeps the value for the next time.
   - File Type: RAW, JPEG, HEIF, PNG, TIFF or other images, any number of them; the variants of a
     format count as one (JPG and JPEG, HEIC and HEIF), and a RAW + JPEG pair shown as one photo
@@ -159,9 +159,14 @@ can feed a website one day. Dates are when the feature landed.
     roads are measured in them). The place is searched by name or clicked on the panel's map,
     which draws the disc; the radius is set with a slider or typed.
   - Size: the photos whose long edge or short edge is at least or at most a number of pixels,
-    or, in folders, whose pixel count is at least or at most a number of megapixels. The size
+    or whose pixel count is at least or at most a number of megapixels (in the Apple Photos
+    library since 2026-12-21). The size
     is the original's: a crop doesn't change it. In folders, a photo is filtered once its header
     has been read (2026-12-20).
+  - Orientation: the portrait photos (taller than wide), the landscape ones (wider than tall) or
+    the square ones, as the original is shown: a crop doesn't change it. In folders, a photo is
+    filtered once its header has been read; in the Apple Photos library, once Qaama has indexed
+    it, and as edited in Photos (2026-12-21).
   - A switch turns every filter off without losing them, and an arrow unchecks them all. The
     panel of each library comes back as it was left; the toolbar button is filled while filters
     apply.

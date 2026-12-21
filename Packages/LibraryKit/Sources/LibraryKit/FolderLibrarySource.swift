@@ -37,7 +37,7 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
     }
 
     public var queryCapabilities: Set<QueryCapability> {
-        [.sortByRating, .sortByFileName, .favorite, .rating, .flag, .edited, .fileType, .cameraSettings, .pairedJPEGs, .captureDates, .place, .pixelSize, .megapixels, .search]
+        [.sortByRating, .sortByFileName, .favorite, .rating, .flag, .edited, .fileType, .cameraSettings, .pairedJPEGs, .captureDates, .place, .pixelSize, .megapixels, .orientation, .search]
     }
 
     /// Sorting and filtering, answered by the catalog; changing it restarts the observation. A group

@@ -139,6 +139,11 @@ struct FilterPanel: View {
                         sizeValue(settings)
                     }
                 }
+                if supports.contains(.orientation) {
+                    FilterRow("Orientation", symbol: "rectangle.portrait.rotate", isOn: settings.filtersOrientation) {
+                        orientationPicker(settings.orientation)
+                    }
+                }
             }
             .disabled(!settings.wrappedValue.isEnabled)
             if supports.contains(.pairedJPEGs) {
@@ -376,6 +381,19 @@ struct FilterPanel: View {
         }
         .labelsHidden()
         .help(isCount ? "How many millions of pixels the original has" : "How many pixels the edge of the original has")
+    }
+
+    // MARK: - Orientation
+
+    private func orientationPicker(_ orientation: Binding<OrientationFilter>) -> some View {
+        Picker("Orientation", selection: orientation) {
+            Text("Portrait").tag(OrientationFilter.portrait)
+            Text("Landscape").tag(OrientationFilter.landscape)
+            Text("Square").tag(OrientationFilter.square)
+        }
+        .labelsHidden()
+        .fixedSize()
+        .help("Which way the original is shown: taller than wide, wider than tall, or square")
     }
 
     // MARK: - Rating and flag

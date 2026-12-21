@@ -14,12 +14,17 @@ public nonisolated struct PhotosAssetReading: Hashable, Sendable {
     public var hasAdjustments: Bool
     /// The type identifier of the photo's original, as the library tells it.
     public var fileType: String
+    /// The size the library gives the photo (`PHAsset.pixelWidth` and `pixelHeight`); 0 when unknown.
+    public var pixelWidth: Int
+    public var pixelHeight: Int
 
     public init(id: String, fileName: String?, captureDate: Date?, keywords: [String] = [], location: GeoCoordinate? = nil,
-                hasAdjustments: Bool = false, fileType: String = "")
+                hasAdjustments: Bool = false, fileType: String = "", pixelWidth: Int = 0, pixelHeight: Int = 0)
     {
         self.hasAdjustments = hasAdjustments
         self.fileType = fileType
+        self.pixelWidth = pixelWidth
+        self.pixelHeight = pixelHeight
         self.id = id
         self.fileName = fileName
         self.captureDate = captureDate
@@ -176,7 +181,7 @@ public nonisolated struct PhotosIndexer: Sendable {
             let readings = await library.readings(for: batch)
             let entries = readings.map {
                 PhotosAssetEntry(id: $0.id, fileName: $0.fileName, captureDate: $0.captureDate, isRAW: rawIDs.contains($0.id), location: $0.location,
-                                 hasAdjustments: $0.hasAdjustments, fileType: $0.fileType)
+                                 hasAdjustments: $0.hasAdjustments, fileType: $0.fileType, pixelWidth: $0.pixelWidth, pixelHeight: $0.pixelHeight)
             }
             let keywords = Dictionary(readings.lazy.filter { !$0.keywords.isEmpty }.map { ($0.id, $0.keywords) }) { first, _ in first }
             do {

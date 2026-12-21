@@ -12,7 +12,7 @@ public final class SampleLibrarySource: LibrarySource {
     public private(set) var timeline: DateTimeline?
     public var capabilities: Set<LibraryCapability> = [.favorite, .rating, .flag, .keywords, .captureDate, .location, .originalLocation, .deletion, .duplication, .editing]
     public var queryCapabilities: Set<QueryCapability> {
-        [.sortByRating, .sortByFileName, .rating, .flag, .edited, .favorite, .captureDates, .place, .pixelSize, .megapixels, .search]
+        [.sortByRating, .sortByFileName, .rating, .flag, .edited, .favorite, .captureDates, .place, .pixelSize, .megapixels, .orientation, .search]
     }
 
     public var query = LibraryQuery.default {

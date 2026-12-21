@@ -93,11 +93,14 @@ public final class PhotosIndex {
 
     /// The assets whose file name or keywords hold every word of `text`, that were taken within
     /// `place`, were edited or not as `edits` says, were given one of `keywords` and are of one of
-    /// `fileTypes` (see `PhotosIndexStore.search`), among those indexed so far; nil when nothing is asked.
+    /// `fileTypes`, of `pixelSize` and of `orientation` (see `PhotosIndexStore.search`), among those indexed
+    /// so far; nil when nothing is asked.
     public func search(_ text: String, within place: PlaceFilter? = nil, edits: EditsFilter? = nil,
-                       keywords: Set<String>? = nil, fileTypes: Set<PhotoFileType>? = nil, pairsShowAsOne: Bool = true) async throws -> [String]?
+                       keywords: Set<String>? = nil, fileTypes: Set<PhotoFileType>? = nil, pairsShowAsOne: Bool = true,
+                       pixelSize: PixelSizeFilter? = nil, orientation: OrientationFilter? = nil) async throws -> [String]?
     {
-        try await store.search(text, within: place, edits: edits, keywords: keywords, fileTypes: fileTypes, pairsShowAsOne: pairsShowAsOne)
+        try await store.search(text, within: place, edits: edits, keywords: keywords, fileTypes: fileTypes, pairsShowAsOne: pairsShowAsOne,
+                               pixelSize: pixelSize, orientation: orientation)
     }
 
     /// The assets indexed so far that have a position (see `PhotosIndexStore.locatedAssets`).

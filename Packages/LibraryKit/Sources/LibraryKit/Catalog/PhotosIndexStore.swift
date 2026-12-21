@@ -24,12 +24,18 @@ public nonisolated struct PhotosAssetEntry: Codable, Hashable, Sendable, Identif
     /// The type identifier of the original (`PHAsset.contentType`): the JPEG's for a RAW + JPEG
     /// pair held as one asset, which `isRAW` tells apart.
     public var fileType: String
+    /// The size PhotoKit gives the photo, as it is shown (the edited version's for a photo edited in
+    /// Photos); 0 when unknown. For the size and orientation filters PhotoKit can't apply itself.
+    public var pixelWidth: Int
+    public var pixelHeight: Int
 
     public init(id: String, fileName: String?, captureDate: Date?, isRAW: Bool, location: GeoCoordinate? = nil, hasAdjustments: Bool = false,
-                fileType: String = "")
+                fileType: String = "", pixelWidth: Int = 0, pixelHeight: Int = 0)
     {
         self.hasAdjustments = hasAdjustments
         self.fileType = fileType
+        self.pixelWidth = pixelWidth
+        self.pixelHeight = pixelHeight
         self.id = id
         self.fileName = fileName
         nameStem = Self.stem(of: fileName)
@@ -185,7 +191,8 @@ public final nonisolated class PhotosIndexStore: Sendable {
     /// The assets whose file name or keywords hold every word of `text`, as substrings and whatever the
     /// case and accents ("1234 lapland" finds `DSCF1234.RAF` tagged "Lapland"), and that were taken
     /// within `place`, were edited or not as `edits` says, were given one of `keywords` (whole
-    /// keywords, folded) and are of one of `fileTypes`, when those are given. With
+    /// keywords, folded), are of one of `fileTypes`, are as large as `pixelSize` asks and of
+    /// `orientation`, when those are given. With
     /// `pairsShowAsOne`, a RAW whose JPEG twin is a separate asset is of the twin's type too, as
     /// it stands for the pair. Nil when `text` has no word and none of the others is given:
     /// nothing is asked. An empty set of keywords finds nothing.
@@ -194,10 +201,12 @@ public final nonisolated class PhotosIndexStore: Sendable {
     /// names takes a few milliseconds. For a place, SQLite keeps the positions of the box around the
     /// disc and the distances are measured here.
     public func search(_ text: String, within place: PlaceFilter? = nil, edits: EditsFilter? = nil,
-                       keywords: Set<String>? = nil, fileTypes: Set<PhotoFileType>? = nil, pairsShowAsOne: Bool = true) async throws -> [String]?
+                       keywords: Set<String>? = nil, fileTypes: Set<PhotoFileType>? = nil, pairsShowAsOne: Bool = true,
+                       pixelSize: PixelSizeFilter? = nil, orientation: OrientationFilter? = nil) async throws -> [String]?
     {
         let words = SearchText.words(in: text)
-        guard !words.isEmpty || place != nil || edits != nil || keywords != nil || fileTypes != nil else { return nil }
+        guard !words.isEmpty || place != nil || edits != nil || keywords != nil || fileTypes != nil || pixelSize != nil || orientation != nil
+        else { return nil }
         var clauses: [String] = []
         var arguments = StatementArguments()
         for word in words {
@@ -207,6 +216,14 @@ public final nonisolated class PhotosIndexStore: Sendable {
         }
         if let edits {
             clauses.append("hasAdjustments = \(edits == .edited ? 1 : 0)")
+        }
+        if let pixelSize {
+            let condition = pixelSize.condition(width: "pixelWidth", height: "pixelHeight", placeholder: "?")
+            clauses.append(condition.format)
+            arguments += StatementArguments(condition.arguments)
+        }
+        if let orientation {
+            clauses.append(orientation.condition(width: "pixelWidth", height: "pixelHeight"))
         }
         if let keywords {
             let folded = Set(keywords.map(SearchText.fold))

@@ -58,6 +58,8 @@ public nonisolated struct LibraryFilterSettings: Hashable, Codable, Sendable {
     /// The edge asked for, in pixels, and the pixel count, in millions: each kept while the other measure shows.
     public var edgeLength = 2000.0
     public var megapixels = 12.0
+    public var filtersOrientation = false
+    public var orientation = OrientationFilter.landscape
 
     /// The edges and pixel counts the panel takes: below are icons, beyond is more than any camera makes.
     public static let edgeLengthRange: ClosedRange<Double> = 1 ... 100_000
@@ -120,6 +122,8 @@ public nonisolated struct LibraryFilterSettings: Hashable, Codable, Sendable {
         try read(.pixelSizeComparison, into: &pixelSizeComparison)
         try read(.edgeLength, into: &edgeLength)
         try read(.megapixels, into: &megapixels)
+        try read(.filtersOrientation, into: &filtersOrientation)
+        try read(.orientation, into: &orientation)
     }
 
     /// The settings that show these filters, as a panel opened on a library filtered elsewhere.
@@ -181,6 +185,10 @@ public nonisolated struct LibraryFilterSettings: Hashable, Codable, Sendable {
                 edgeLength = size.value
             }
         }
+        if let orientation = filters.orientation {
+            filtersOrientation = true
+            self.orientation = orientation
+        }
     }
 
     /// What the Size box asks, checked or not: the value of its measure, within what the panel takes.
@@ -213,6 +221,7 @@ public nonisolated struct LibraryFilterSettings: Hashable, Codable, Sendable {
     public var hasChoices: Bool {
         favoritesOnly || editedOnly || filtersFileTypes || filtersRating || filtersFlag || filtersDates || filtersPlace
             || filtersCameras || filtersLenses || filtersAperture || filtersShutterSpeed || filtersISO || filtersPixelSize
+            || filtersOrientation
     }
 
     /// True when both ask a library the same thing, today and tomorrow: the same filters, and dates
@@ -275,6 +284,9 @@ public nonisolated struct LibraryFilterSettings: Hashable, Codable, Sendable {
         }
         if filtersPixelSize {
             filters.pixelSize = pixelSize
+        }
+        if filtersOrientation {
+            filters.orientation = orientation
         }
         return filters
     }

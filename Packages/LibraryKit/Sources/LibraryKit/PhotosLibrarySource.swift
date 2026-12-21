@@ -44,15 +44,17 @@ public final class PhotosLibrarySource: LibrarySource {
     }
 
     /// Dates and favorite are native; rating filter and sort are too on macOS 27, and so are the edges
-    /// of the size filter, while the product of `pixelWidth` and `pixelHeight` (megapixels) is refused,
-    /// confirmed by a probe at load time since PhotoKit doesn't document them all. Edited isn't: the same probe found a predicate
+    /// of the size filter, confirmed by a probe at load time since PhotoKit doesn't document them. The
+    /// product of `pixelWidth` and `pixelHeight` (megapixels) and their comparison (the orientation) are
+    /// refused, so they come from the index, which keeps both; the probe still tries them, and PhotoKit
+    /// applies them itself where it takes them. Edited isn't native either: the same probe found a predicate
     /// on `hasAdjustments` refused, so it comes from the index, with what follows. File types, the place and the search on names and
     /// keywords come from the local index, and so do the JPEG twins once it has found pairs stored as
     /// two photos. Flags don't exist in Photos.
     public var queryCapabilities: Set<QueryCapability> {
         var supported = nativeCapabilities
         if let index {
-            supported.formUnion([.fileType, .place, .edited, .search])
+            supported.formUnion([.fileType, .place, .edited, .pixelSize, .megapixels, .orientation, .search])
             if !index.snapshot.twinIDs.isEmpty {
                 supported.insert(.pairedJPEGs)
             }
@@ -177,6 +179,12 @@ public final class PhotosLibrarySource: LibrarySource {
         if lookup.fileTypes != nil {
             return "Still indexing the Photos library: the file type filter only covers the photos indexed so far."
         }
+        if lookup.pixelSize != nil {
+            return "Still indexing the Photos library: the size filter only covers the photos indexed so far."
+        }
+        if lookup.orientation != nil {
+            return "Still indexing the Photos library: the orientation filter only covers the photos indexed so far."
+        }
         if query.filters.fileTypes != [.raw], !query.includesPairedJPEGs {
             return "Still indexing the Photos library: some JPEG twins of RAW photos may show until it finishes."
         }
@@ -241,13 +249,17 @@ public final class PhotosLibrarySource: LibrarySource {
         var fileTypes: Set<PhotoFileType>?
         /// Whether a RAW stands for its JPEG twin; only told when `fileTypes` are asked.
         var pairsShowAsOne = true
+        /// The size and the orientation, when PhotoKit can't apply them itself.
+        var pixelSize: PixelSizeFilter?
+        var orientation: OrientationFilter?
 
         var isEmpty: Bool {
-            text.isEmpty && place == nil && edits == nil && keywords == nil && fileTypes == nil
+            text.isEmpty && place == nil && edits == nil && keywords == nil && fileTypes == nil && pixelSize == nil && orientation == nil
         }
 
         func run(on index: PhotosIndex) async throws -> [String]? {
-            try await index.search(text, within: place, edits: edits, keywords: keywords, fileTypes: fileTypes, pairsShowAsOne: pairsShowAsOne)
+            try await index.search(text, within: place, edits: edits, keywords: keywords, fileTypes: fileTypes, pairsShowAsOne: pairsShowAsOne,
+                                   pixelSize: pixelSize, orientation: orientation)
         }
     }
 
@@ -1050,10 +1062,15 @@ public final class PhotosLibrarySource: LibrarySource {
                 supported.insert(capability)
             }
         }
+        // The orientation compares two keys, which a PhotoKit predicate may refuse as it does their product.
+        if accepts({ $0.predicate = NSPredicate(format: OrientationFilter.portrait.condition(width: "pixelWidth", height: "pixelHeight")) }) {
+            supported.insert(.orientation)
+        }
         nativeCapabilities = supported
         logger.notice("""
         PhotoKit native queries: rating filter \(supported.contains(.rating)), rating sort \(supported.contains(.sortByRating)), \
-        edges \(supported.contains(.pixelSize)), megapixels \(supported.contains(.megapixels))
+        edges \(supported.contains(.pixelSize)), megapixels \(supported.contains(.megapixels)), \
+        orientation \(supported.contains(.orientation))
         """)
     }
 
@@ -1065,8 +1082,12 @@ public final class PhotosLibrarySource: LibrarySource {
         guard index != nil else { return IndexLookup() }
         // RAW alone is the library's own RAW set, complete before the index is (`PhotosFetchPredicate`).
         let fileTypes = query.filters.fileTypes == [.raw] ? nil : query.filters.fileTypes
+        // What PhotoKit takes natively stays with it (`PhotosFetchPredicate`); the index has the rest.
+        let pixelSize = query.filters.pixelSize.flatMap { nativeCapabilities.contains($0.measure == .megapixels ? .megapixels : .pixelSize) ? nil : $0 }
+        let orientation = nativeCapabilities.contains(.orientation) ? nil : query.filters.orientation
         return IndexLookup(text: query.searchText.trimmingCharacters(in: .whitespaces), place: query.filters.place, edits: query.filters.edits,
-                           keywords: query.keywordScope, fileTypes: fileTypes, pairsShowAsOne: fileTypes == nil || !query.includesPairedJPEGs)
+                           keywords: query.keywordScope, fileTypes: fileTypes, pairsShowAsOne: fileTypes == nil || !query.includesPairedJPEGs,
+                           pixelSize: pixelSize, orientation: orientation)
     }
 
     private func queryChanged() {
