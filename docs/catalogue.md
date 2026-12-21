@@ -85,6 +85,8 @@ item
   iso: Int?  exposureTime, aperture, focalLength: Double?
   latitude, longitude: Double?   position GPS de l'en-tête (13/11/2026, migration v7), pour la carte
   isRAW: Bool
+  isVideo: Bool                  fichier vidéo (21/12/2026, migration v15), dit par le listage comme isRAW
+  duration: Double?              durée d'une vidéo en secondes, lue en phase B (VideoMetadataReader)
   metadataRead: Date?            nil = à lire
 
   -- décisions de l'utilisateur (miroir du sidecar)

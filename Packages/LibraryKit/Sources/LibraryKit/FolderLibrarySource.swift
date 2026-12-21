@@ -1,3 +1,4 @@
+import AVFoundation
 import CoreGraphics
 import Foundation
 import ImageIOKit
@@ -20,6 +21,7 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
     /// The months of `assets`, when they are sorted by capture date. Photos whose header has no date
     /// (or isn't read yet) are listed last, as the section without a date.
     public private(set) var timeline: DateTimeline?
+    public private(set) var videoCount = 0
     /// Duration of the listing phase of the last scan.
     /// True once the catalog has delivered the items (even if a scan is still running).
     public private(set) var isLoaded = false
@@ -37,7 +39,7 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
     }
 
     public var queryCapabilities: Set<QueryCapability> {
-        [.sortByRating, .sortByFileName, .favorite, .rating, .flag, .edited, .fileType, .cameraSettings, .pairedJPEGs, .captureDates, .place, .pixelSize, .megapixels, .orientation, .search]
+        [.sortByRating, .sortByFileName, .favorite, .rating, .flag, .edited, .fileType, .cameraSettings, .pairedJPEGs, .captureDates, .place, .pixelSize, .megapixels, .orientation, .mediaKind, .search]
     }
 
     /// Sorting and filtering, answered by the catalog; changing it restarts the observation. A group
@@ -283,6 +285,9 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
         rowsByID = listing.rowsByID
         listedDates = listing.listedDates
         assets = AssetCollection(listing.assets)
+        if listing.videoCount != videoCount {
+            videoCount = listing.videoCount
+        }
         if listing.timeline != timeline {
             timeline = listing.timeline
         }
@@ -335,6 +340,12 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
             }
         }
         return await FileImageLoader.thumbnail(at: url, pixelSize: pixelSize)
+    }
+
+    /// The file itself: a folder's video is on a disk the app can read.
+    public func playerItem(for asset: LibraryAsset) async -> AVPlayerItem? {
+        guard asset.isVideo, let url = fileURL(for: asset) else { return nil }
+        return AVPlayerItem(url: url)
     }
 
     public func fullSizeImage(for asset: LibraryAsset) async -> CGImage? {
@@ -503,7 +514,10 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
     public func details(for asset: LibraryAsset, allowingDownload _: Bool) async -> AssetDetails {
         guard let uuid = UUID(uuidString: asset.id), let item = itemsByID[uuid] else { return AssetDetails(asset) }
         let url = folderURL.appendingPathComponent(item.relativePath)
-        let header = await Task.detached(priority: .userInitiated) { try? ImageMetadataReader.read(url) }.value
+        let isVideo = item.isVideo
+        let header = await Task.detached(priority: .userInitiated) {
+            isVideo ? try? await VideoMetadataReader.read(url) : try? ImageMetadataReader.read(url)
+        }.value
         var metadata = header ?? ImageMetadata(item)
         // Read again after the wait: the correction may have changed meanwhile.
         if let corrected = itemsByID[uuid]?.captureDateOverride {
@@ -516,6 +530,7 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
     }
 
     public func editingInput(for asset: LibraryAsset) async throws -> EditingInput {
+        guard !asset.isVideo else { throw LibrarySourceError.editingFailed("a video can't be edited") }
         guard let url = fileURL(for: asset) else { throw LibrarySourceError.assetUnavailable }
         let recipeData = await Task.detached { try? Sidecar.read(forImageAt: url)?.recipeData }.value
         return EditingInput(imageURL: url, recipeData: recipeData)
@@ -970,6 +985,7 @@ private nonisolated struct FolderDelivery: Sendable {
     let rowsByID: [UUID: Int]
     let listedDates: [Date?]
     let assets: [LibraryAsset]
+    let videoCount: Int
     let timeline: DateTimeline?
 
     @concurrent static func make(_ all: [CatalogItem], query: LibraryQuery) async -> FolderDelivery {
@@ -993,6 +1009,7 @@ private nonisolated struct FolderDelivery: Sendable {
         let byModification = query.sort == .modificationDate
         listedDates = items.map { byModification ? $0.sidecarModified ?? $0.contentModified : $0.effectiveCaptureDate }
         assets = items.map(LibraryAsset.init)
+        videoCount = items.count(where: \.isVideo)
         timeline = query.sort == .captureDate ? DateTimeline(dates: items.lazy.map(\.effectiveCaptureDate)) : nil
     }
 }
@@ -1015,6 +1032,8 @@ nonisolated extension LibraryAsset {
             pairedAssetID: item.pairedItemID?.uuidString,
             location: item.effectiveLocation
         )
+        isVideo = item.isVideo
+        duration = item.duration ?? 0
     }
 }
 

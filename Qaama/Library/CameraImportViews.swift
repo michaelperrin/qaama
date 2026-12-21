@@ -144,7 +144,7 @@ struct CameraImportSheet: View {
                     .help("Given to every photo imported. Type a keyword, in use or new, and a comma or Return; or pick among those in use with the tag button.")
                     if videoCount > 0 {
                         Toggle(videoCount == 1 ? "Import the video too" : "Import the \(videoCount.formatted()) videos too", isOn: $includesVideos)
-                            .help("Videos are copied with the photos; once imported, Qaama doesn't list them")
+                            .help("Videos are copied with the photos, and show among them once imported")
                     }
                     LabeledContent("Second copy") {
                         HStack(spacing: 6) {

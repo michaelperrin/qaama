@@ -235,6 +235,16 @@ nonisolated enum CatalogSchema {
                 t.add(column: "pixelHeight", .integer).notNull().defaults(to: 0)
             }
         }
+
+        migrator.registerMigration("v15-videos") { db in
+            // Folders list their videos among their photos: which files they are, told by the
+            // listing as `isRAW` is, and how long each plays, read with its header. Folders are
+            // listed again at the next scan, which finds the videos left out until now.
+            try db.alter(table: "item") { t in
+                t.add(column: "isVideo", .boolean).notNull().defaults(to: false)
+                t.add(column: "duration", .double)
+            }
+        }
         return migrator
     }
 }

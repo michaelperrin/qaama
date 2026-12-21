@@ -254,6 +254,9 @@ struct InfoSummaryTests {
         #expect(summary.captured == .value(date.formatted(date: .abbreviated, time: .shortened)))
         #expect(summary.exposure != .none && summary.exposure != .mixed)
         #expect(!summary.isEmpty && InfoSummary([]).isEmpty && InfoSummary(metadata: nil).isEmpty)
+        // A photo tells no duration; a video tells how long it plays.
+        #expect(summary.duration == .none)
+        #expect(InfoSummary(metadata: ImageMetadata(pixelWidth: 1920, pixelHeight: 1080, duration: 83)).duration == .value("1:23"))
     }
 
     @Test func severalPhotosShareAValueOrAreMixed() {

@@ -18,6 +18,8 @@ public nonisolated struct InfoSummary: Hashable, Sendable {
     public var lens = Row.none
     public var exposure = Row.none
     public var size = Row.none
+    /// How long a video plays; left out for photos.
+    public var duration = Row.none
     public var author = Row.none
     public var copyright = Row.none
     /// One date, or the span of the dates when the photos were taken at different times.
@@ -28,7 +30,7 @@ public nonisolated struct InfoSummary: Hashable, Sendable {
 
     /// True when there is nothing to show.
     public var isEmpty: Bool {
-        [camera, lens, exposure, size, captured, author, copyright].allSatisfy { $0 == .none }
+        [camera, lens, exposure, size, duration, captured, author, copyright].allSatisfy { $0 == .none }
     }
 
     public init() {}
@@ -44,6 +46,7 @@ public nonisolated struct InfoSummary: Hashable, Sendable {
         author = Self.row(read.map(\.author))
         copyright = Self.row(read.map(\.copyright))
         size = Self.row(known.map { $0.pixelWidth > 0 && $0.pixelHeight > 0 ? "\($0.pixelWidth) × \($0.pixelHeight)" : nil })
+        duration = Self.row(known.map { $0.duration.map(VideoDuration.text) })
         captured = Self.captured(known.compactMap(\.captureDate), calendar: calendar)
     }
 

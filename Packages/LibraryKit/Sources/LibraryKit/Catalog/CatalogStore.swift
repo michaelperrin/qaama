@@ -457,6 +457,9 @@ public final nonisolated class CatalogStore: Sendable {
         if let orientation = filters.orientation {
             clauses.append(orientation.condition(width: "item.pixelWidth", height: "item.pixelHeight"))
         }
+        if let mediaKind = filters.mediaKind {
+            clauses.append("item.isVideo = \(mediaKind == .videos ? 1 : 0)")
+        }
         if let dates = filters.captureDates {
             clauses.append("\(captureDate) >= ? AND \(captureDate) < ?")
             arguments += [dates.lowerBound, dates.upperBound]

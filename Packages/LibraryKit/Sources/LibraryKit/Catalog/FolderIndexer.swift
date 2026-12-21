@@ -84,6 +84,7 @@ public nonisolated struct FolderIndexer: Sendable {
                 found.contentModified = file.contentModified
                 found.fileIdentifier = file.fileIdentifier ?? found.fileIdentifier
                 found.isRAW = file.isRAW
+                found.isVideo = file.isVideo
                 item = found
                 result.matched += 1
             } else {
@@ -92,6 +93,7 @@ public nonisolated struct FolderIndexer: Sendable {
                 item = CatalogItem(id: id, folderID: folder.id, relativePath: file.relativePath, fileType: file.fileType.identifier,
                                    fileSize: file.fileSize, contentModified: file.contentModified,
                                    fileIdentifier: file.fileIdentifier, isRAW: file.isRAW)
+                item.isVideo = file.isVideo
                 result.created += 1
             }
             switch sidecarStatus {
@@ -158,9 +160,10 @@ public nonisolated struct FolderIndexer: Sendable {
 
     /// Links a RAW file and a non-RAW image shot together: same directory, same name without extension.
     /// Only unambiguous pairs (exactly one RAW and one other image) are linked; everything else is cleared.
+    /// A video of the same name takes no part: it is an item of its own next to the pair.
     static func pairRAWAndJPEG(_ items: inout [CatalogItem]) {
         var groups: [String: [Int]] = [:]
-        for (index, item) in items.enumerated() {
+        for (index, item) in items.enumerated() where !item.isVideo {
             let path = item.relativePath as NSString
             let key = (path.deletingPathExtension as String).lowercased()
             groups[key, default: []].append(index)

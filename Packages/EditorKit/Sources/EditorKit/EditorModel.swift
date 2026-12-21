@@ -1058,6 +1058,12 @@ public final class EditorModel {
             keywords = read
         }
         keywordsAreKnown = true
+        // What the library tells of the file, as the grid's Info panel shows it.
+        let details = await source.details(for: asset, allowingDownload: false)
+        guard !isClosed else { return }
+        if let metadata = details.metadata {
+            header = metadata
+        }
     }
 
     /// Saves what is left to save, releases what the source held for the edit and lets go of the

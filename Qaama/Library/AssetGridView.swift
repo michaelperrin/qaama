@@ -301,7 +301,7 @@ struct AssetGridView: View {
         // View › Zoom In, Zoom Out and the thumbnail shape act on this grid while it is shown; under
         // the editor these commands are the editor's, and the grid publishes none.
         .focusedSceneValue(\.hasAssetGrid, isCovered ? nil : true)
-        .focusedSceneValue(\.exportAction, isCovered || selection.isEmpty || !canEdit ? nil : ExportAction { export(source.assets(withIDs: selection)) })
+        .focusedSceneValue(\.exportAction, isCovered || !canEdit || !selectionHasPhotos ? nil : ExportAction { export(source.assets(withIDs: selection)) })
         .focusedSceneValue(\.exportOriginalsAction, isCovered || selection.isEmpty || !canEdit ? nil
             : ExportAction { originalsRequest = source.assets(withIDs: selection) })
         .focusedSceneValue(\.shareAction, isCovered || selection.isEmpty || !canEdit ? nil
@@ -764,6 +764,13 @@ struct AssetGridView: View {
         let photos = ids.map { OutgoingPhoto.dragged(id: $0, in: source) }
         Self.logger.notice("Drag of \(photos.count) photos prepared in \(clock.now - start, privacy: .public)")
         return photos
+    }
+
+    /// False when the selection holds videos only, or nothing: File › Export has nothing to render,
+    /// and is dimmed rather than left to do nothing. Too many photos to look up count as some.
+    private var selectionHasPhotos: Bool {
+        guard selection.count <= AssetInfoModel.selectionLimit else { return true }
+        return selection.contains { source.asset(id: $0)?.isVideo != true }
     }
 
     /// The export renders photos: the videos of a selection are left out of it.

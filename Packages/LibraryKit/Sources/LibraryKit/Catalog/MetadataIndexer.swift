@@ -2,7 +2,7 @@ import Foundation
 import ImageIOKit
 import OSLog
 
-/// Phase B of a scan: reads image headers for the items that still lack them, in batches, off the
+/// Phase B of a scan: reads image headers (and what video files say, `VideoMetadataReader`) for the items that still lack them, in batches, off the
 /// main actor, and stores the result so the grid can refresh batch by batch.
 ///
 /// Also computes the fingerprint while the file is open, so later scans can recognize copies.
@@ -56,7 +56,7 @@ public nonisolated struct MetadataIndexer: Sendable {
                     var item = item
                     let url = root.appendingPathComponent(item.relativePath)
                     do {
-                        try item.apply(ImageMetadataReader.read(url))
+                        try await item.apply(item.isVideo ? VideoMetadataReader.read(url) : ImageMetadataReader.read(url))
                     } catch {
                         logger.error("Header unreadable for \(item.relativePath, privacy: .public): \(error.localizedDescription, privacy: .public)")
                     }
@@ -96,6 +96,7 @@ nonisolated extension CatalogItem {
         aperture = metadata.aperture
         focalLength = metadata.focalLength
         location = metadata.location
+        duration = metadata.duration
     }
 }
 
@@ -106,6 +107,7 @@ nonisolated extension ImageMetadata {
         guard !item.needsMetadata, let width = item.pixelWidth, let height = item.pixelHeight else { return nil }
         self.init(pixelWidth: width, pixelHeight: height, orientation: item.orientation ?? 1, captureDate: item.captureDate,
                   cameraMake: item.cameraMake, cameraModel: item.cameraModel, lens: item.lens, iso: item.iso,
-                  exposureTime: item.exposureTime, aperture: item.aperture, focalLength: item.focalLength, location: item.location)
+                  exposureTime: item.exposureTime, aperture: item.aperture, focalLength: item.focalLength, location: item.location,
+                  duration: item.duration)
     }
 }

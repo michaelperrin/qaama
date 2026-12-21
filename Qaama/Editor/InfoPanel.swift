@@ -23,6 +23,7 @@ struct InfoPanel: View {
         row("Lens", summary.lens)
         row("Exposure", summary.exposure)
         row("Size", summary.size)
+        row("Duration", summary.duration)
         if summary.captured != .none || onAdjustDate != nil {
             if let onAdjustDate {
                 // The date itself is the button: an icon next to it pushed the value onto a second line.

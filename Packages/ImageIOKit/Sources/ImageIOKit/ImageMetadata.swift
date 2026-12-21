@@ -67,12 +67,15 @@ public nonisolated struct ImageMetadata: Hashable, Sendable {
     /// Who made the photo, and who holds its rights, as the file credits them.
     public var author: String?
     public var copyright: String?
+    /// How long a video plays, in seconds; nil for a photo.
+    public var duration: TimeInterval?
 
     public init(pixelWidth: Int, pixelHeight: Int, orientation: Int = 1, captureDate: Date? = nil, cameraMake: String? = nil,
                 cameraModel: String? = nil, lens: String? = nil, iso: Int? = nil, exposureTime: Double? = nil,
                 aperture: Double? = nil, focalLength: Double? = nil, location: GeoCoordinate? = nil, author: String? = nil,
-                copyright: String? = nil)
+                copyright: String? = nil, duration: TimeInterval? = nil)
     {
+        self.duration = duration
         self.pixelWidth = pixelWidth
         self.pixelHeight = pixelHeight
         self.orientation = orientation

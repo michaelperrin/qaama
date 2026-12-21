@@ -23,7 +23,8 @@ public nonisolated struct AssetDetails: Hashable, Sendable {
     /// What the listing alone knows, to show at once while the source reads the rest.
     public init(_ asset: LibraryAsset) {
         self.init(metadata: asset.pixelWidth > 0 && asset.pixelHeight > 0
-            ? ImageMetadata(pixelWidth: asset.pixelWidth, pixelHeight: asset.pixelHeight, captureDate: asset.creationDate)
+            ? ImageMetadata(pixelWidth: asset.pixelWidth, pixelHeight: asset.pixelHeight, captureDate: asset.creationDate,
+                            duration: asset.isVideo && asset.duration > 0 ? asset.duration : nil)
             : nil)
     }
 }

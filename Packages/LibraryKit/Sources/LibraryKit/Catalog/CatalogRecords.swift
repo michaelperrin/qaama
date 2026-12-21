@@ -63,6 +63,10 @@ public nonisolated struct CatalogItem: Codable, Hashable, Sendable, Identifiable
     public var latitude: Double?
     public var longitude: Double?
     public var isRAW: Bool
+    /// True for a video file: listed with the photos, played, never edited.
+    public var isVideo = false
+    /// How long a video plays, in seconds; nil for a photo, and until the metadata phase has read it.
+    public var duration: Double?
     public var metadataRead: Date?
 
     // User decisions, mirrored from the sidecar.
@@ -190,7 +194,7 @@ nonisolated extension CatalogItem: FetchableRecord, PersistableRecord {
 
     /// What the listing phase knows of the file (`FolderIndexer`).
     static let fileColumns: [String] = [
-        CodingKeys.relativePath, .fileName, .foldedName, .fileType, .fileSize, .contentModified, .fileIdentifier, .isRAW, .pairedItemID,
+        CodingKeys.relativePath, .fileName, .foldedName, .fileType, .fileSize, .contentModified, .fileIdentifier, .isRAW, .isVideo, .pairedItemID,
     ].map(\.stringValue)
 
     /// Where the file is, which a move made in Qaama changes (`CatalogStore.relocate(inFolder:paths:)`).
@@ -199,7 +203,7 @@ nonisolated extension CatalogItem: FetchableRecord, PersistableRecord {
     /// What the metadata phase reads in the file (`MetadataIndexer`).
     static let headerColumns: [String] = [
         CodingKeys.pixelWidth, .pixelHeight, .orientation, .captureDate, .cameraMake, .cameraModel, .lens, .iso, .exposureTime,
-        .aperture, .focalLength, .latitude, .longitude, .fingerprint, .metadataRead,
+        .aperture, .focalLength, .latitude, .longitude, .duration, .fingerprint, .metadataRead,
     ].map(\.stringValue)
 
     /// What the sidecar says (`CatalogItem.apply(_:modified:)`, and the source when it writes one).

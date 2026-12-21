@@ -8,13 +8,17 @@ can feed a website one day. Dates are when the feature landed.
 ### Sources
 - Apple Photos library: the whole library, the Favorites smart album, and every user album in
   its folder hierarchy, kept in sync with Photos (2026-10-29, albums 2026-10-30).
-- Videos of the Apple Photos library and its albums (2026-12-21): they show among the photos, at
+- Videos of the Apple Photos library, its albums and folders on disk (2026-12-21): they show among the photos, at
   their date, under a badge that tells how long they play, and the window's subtitle counts them
   apart ("1204 photos · 37 videos"). A double click opens one where a photo opens; it plays with
-  the player's controls or the space bar, streamed from iCloud when it isn't on the Mac, and the
+  the player's controls or the space bar, streamed from iCloud when it isn't on the Mac (a
+  folder's plays from its file), and the
   arrow keys go on to the photos and videos next to it. A video is looked at, not edited: it
   takes a favorite, a rating, keywords, a date and a place, is deleted, duplicated and exported
-  as its original, and adjustments pasted to a selection leave it out. Not in folders yet.
+  as its original, and adjustments pasted to a selection leave it out. The Info panel tells its
+  size, how long it plays, when and where it was shot and with what. In a folder, the formats
+  macOS plays are listed (QuickTime, MPEG-4 and the like); a video is moved, copied, deleted
+  with its sidecar and dropped in like a photo.
 - A folder of albums of the Apple Photos library, clicked in the sidebar, shows the photos of
   every album under it, at any depth, each photo once, kept in sync as photos are added to its
   albums or albums moved in or out (2026-12-16). Its photos are browsed, filtered and edited
@@ -119,7 +123,8 @@ can feed a website one day. Dates are when the feature landed.
 - Videos of a device are listed among its photos, under a Video badge, and can be selected,
   imported and deleted like them. An import of the new photos can bring the new videos too,
   filed like the photos in a folder (second copy included) or as videos in the Photos library,
-  and never twice. Once imported, Qaama doesn't list them (2026-11-20).
+  and never twice. Once imported, they show among the photos (2026-11-20, listed once imported
+  2026-12-21).
 - Keywords at import: a field of the import sheet gives keywords to every photo imported, as
   tokens, picked among the keywords already in use while typing, or new ones (2026-11-20).
 - Import presets: the settings of the import sheet (destination and album, filing, keywords,
@@ -155,8 +160,7 @@ can feed a website one day. Dates are when the feature landed.
     (f/1.4 to f/8, 1/8000 s to 1/125 s), the ends of the scale reaching beyond. Photos whose
     header doesn't tell are left out. Not in the Apple Photos library, which only gives these
     from originals stored on the Mac (2026-12-03).
-  - Media, in the Apple Photos library and its albums: the photos alone or the videos alone
-    (2026-12-21).
+  - Media: the photos alone or the videos alone (2026-12-21).
   - Edits: the edited photos or the ones not edited yet (2026-11-19). In folders an edit is
     Qaama's; in the Apple Photos library and its albums it is any app's, as the badge on
     thumbnails tells.

@@ -5191,8 +5191,31 @@ Interface
             iCloud, affichage du lecteur par-dessus le canevas, vol de la vignette, note et
             mots-clés sur une vidéo, duplication (ressource `.video`), durée de
             `countOfAssets` sur 74 000 éléments.
-      - [ ] Dossiers : listage (`FolderLister`), lecteur de métadonnées AVFoundation, colonnes
-            du catalogue (changement de schéma), vignettes par Quick Look (déjà là).
+      - [x] Dossiers (21/12/2026, à la suite de l'essai du POC par Michaël : « Ça marche très
+            bien (juste un peu lent au premier chargement de vidéo mais je pense que c'est normal
+            et qu'on ne peut rien y faire) »).
+            - listage : `FolderLister` prend les films qu'AVFoundation sait lire
+              (`ListedFile.isVideo`, d'après `AVURLAsset.audiovisualContentTypes`) ; les autres
+              (Matroska…) ne sont pas listés plutôt que montrés sans pouvoir être lus ;
+            - catalogue : migration v15, colonnes `isVideo` (listage) et `duration` (phase B) de
+              `item`. Un build plus ancien refuse alors le catalogue (`newerSchema`) et travaille
+              sans lui jusqu'à ce que v15 soit sur sa branche ;
+            - `VideoMetadataReader` (ImageIOKit, AVFoundation) : taille telle que la vidéo se
+              joue (transformation de la piste), durée, date, lieu (ISO 6709), marque et modèle ;
+            - une vidéo n'entre pas dans une paire RAW + JPEG du même nom, et n'est appariée à
+              aucune image (voir l'arbitrage sur les Live Photos) ;
+            - lecture depuis le fichier (`AVPlayerItem(url:)`), vignettes par Quick Look comme
+              avant, note et mots-clés dans le sidecar `<fichier>.qaama` ;
+            - filtre Media dans les dossiers (donc aussi All Files, la carte et Dates), compteur
+              des vidéos, ligne Duration du panneau Info ;
+            - fichiers vidéo déposés : copiés dans un dossier, créés comme vidéos dans Photos.
+            Essai de Michaël le même jour, sur le build v15 : « Top ça marche bien », puis
+            « File > Export ne fait rien du tout » sur une vidéo : l'export en rendu écartait les
+            vidéos mais le menu restait actif. Grisé quand la sélection n'a que des vidéos
+            (`selectionHasPhotos`) ; Export Unmodified Original reste la sortie d'une vidéo.
+            Son export d'un original avait d'abord échoué (`PHPhotosErrorDomain 3311`) : j'avais
+            recompilé sous son instance ouverte, rien à corriger dans le code.
+            Pas mesuré : le temps du premier scan d'un dossier qui a des vidéos.
       - [ ] Finitions : durée, codec et cadence dans le panneau Info ; type de fichier exporté
             au glisser (`OutgoingPhoto` annonce `.image`) ; vidéos modifiées dans Photos
             dupliquées avec leur modification ; visionneuse dans Recently Deleted.

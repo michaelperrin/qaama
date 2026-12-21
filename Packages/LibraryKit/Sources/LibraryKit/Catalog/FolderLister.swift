@@ -1,8 +1,9 @@
+import AVFoundation
 import CryptoKit
 import Foundation
 import UniformTypeIdentifiers
 
-/// One image file found by `FolderLister`, with the system attributes that identify it.
+/// One image or video file found by `FolderLister`, with the system attributes that identify it.
 public nonisolated struct ListedFile: Hashable, Sendable {
     public let url: URL
     /// Path from the folder root, e.g. `Trip/DSCF0001.RAF`.
@@ -18,6 +19,23 @@ public nonisolated struct ListedFile: Hashable, Sendable {
     public var isRAW: Bool {
         fileType.conforms(to: .rawImage)
     }
+
+    public var isVideo: Bool {
+        ListedFile.isVideo(fileType)
+    }
+
+    /// True for a type of movie AVFoundation plays: one it doesn't (a Matroska file) would show
+    /// in the grid and never play, so it isn't listed.
+    public static func isVideo(_ type: UTType) -> Bool {
+        type.conforms(to: .movie) && playableTypes.contains { type.conforms(to: $0) }
+    }
+
+    /// True for what a folder lists: an image, or a video that plays.
+    public static func isListed(_ type: UTType) -> Bool {
+        type.conforms(to: .image) || isVideo(type)
+    }
+
+    private static let playableTypes = AVURLAsset.audiovisualContentTypes
 }
 
 /// Result of `FolderLister.list`: the images, plus sidecars whose image is gone or was renamed.
@@ -27,7 +45,7 @@ public nonisolated struct FolderListing: Sendable {
     public var orphanSidecars: [String]
 }
 
-/// Phase A of a scan: lists the image files below a folder with their system attributes only.
+/// Phase A of a scan: lists the image and video files below a folder with their system attributes only.
 /// No image header is read here; that is `ImageMetadataReader`'s job, in the background.
 ///
 /// Blocking file-system work: call it off the main actor.
@@ -62,7 +80,7 @@ public nonisolated enum FolderLister {
                 sidecarDates[String(relativePath)] = values.contentModificationDate
                 continue
             }
-            guard let type = values.contentType, type.conforms(to: .image) else { continue }
+            guard let type = values.contentType, ListedFile.isListed(type) else { continue }
             let file = ListedFile(
                 url: url,
                 relativePath: String(relativePath),
