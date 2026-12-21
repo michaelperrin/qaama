@@ -472,7 +472,7 @@ struct EditorCommands: Commands {
             AlbumMenuItems(albums: albumsCommand?.action, placement: .menuBar, targets: albumsCommand?.targets ?? { [] })
             Divider()
             // ⌘D, as in the Finder and in Photos.
-            Button(PhotoFilingAction.duplicateTitle(count: filing?.count ?? 1)) { filing?.duplicate?() }
+            Button(PhotoFilingAction.duplicateTitle(count: filing?.count ?? 1, noun: filing?.noun ?? .photo)) { filing?.duplicate?() }
                 .keyboardShortcut("d")
                 .disabled(filing?.duplicate == nil)
             // ⌃⌘N, as in the Finder.
@@ -480,11 +480,11 @@ struct EditorCommands: Commands {
                 .keyboardShortcut("n", modifiers: [.command, .control])
                 .disabled(filing?.newFolder == nil)
             // No ellipsis: the confirmation that follows asks for nothing more to go on.
-            Button(PhotoFilingAction.deleteTitle(count: filing?.count ?? 1)) { filing?.delete?() }
+            Button(PhotoFilingAction.deleteTitle(count: filing?.count ?? 1, noun: filing?.noun ?? .photo)) { filing?.delete?() }
                 .keyboardShortcut(.delete, modifiers: albumsCommand?.action.remove == nil ? [] : [.command])
                 .disabled(filing?.delete == nil)
             // Out of Recently Deleted, back in the library.
-            Button(PhotoFilingAction.restoreTitle(count: filing?.count ?? 1)) { filing?.restore?() }
+            Button(PhotoFilingAction.restoreTitle(count: filing?.count ?? 1, noun: filing?.noun ?? .photo)) { filing?.restore?() }
                 .disabled(filing?.restore == nil)
             Divider()
             // ⌘L and ⌘R, as in Preview.

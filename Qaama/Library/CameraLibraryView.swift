@@ -129,7 +129,7 @@ struct CameraLibraryView: View {
         }
         // Image › Delete acts on the grid's selection, as in a library.
         .focusedSceneValue(\.photoFilingAction, viewedID == nil && source.capabilities.contains(.deletion) && !selection.isEmpty
-            ? PhotoFilingAction(count: selection.count, duplicate: nil, delete: { askToDelete(Array(selection)) }) : nil)
+            ? PhotoFilingAction(count: selection.count, noun: source.noun(of: selection), duplicate: nil, delete: { askToDelete(Array(selection)) }) : nil)
     }
 
     /// The selected photos in the grid's order, imported before or not; when none is selected,

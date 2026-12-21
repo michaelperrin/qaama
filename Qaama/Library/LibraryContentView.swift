@@ -704,16 +704,17 @@ struct LibraryContentView: View {
         let capabilities = source.capabilities
         guard !capabilities.isDisjoint(with: [.duplication, .deletion, .restoration, .moving]) else { return nil }
         let count: Int
+        let noun: MediaNoun
         let targets: () -> [LibraryAsset.ID]
         if let editorSession {
             let id = editorSession.model.assetID
-            (count, targets) = (1, { [id] })
+            (count, noun, targets) = (1, editorSession.model.isVideo ? .video : .photo, { [id] })
         } else if !selected.isEmpty {
-            (count, targets) = (selected.count, { Array(selection) })
+            (count, noun, targets) = (selected.count, source.noun(of: selected), { Array(selection) })
         } else {
             return nil
         }
-        return PhotoFilingAction(count: count,
+        return PhotoFilingAction(count: count, noun: noun,
                                  duplicate: capabilities.contains(.duplication) ? { duplicate(targets()) } : nil,
                                  delete: capabilities.contains(.deletion) ? { askToDelete(targets()) } : nil,
                                  restore: capabilities.contains(.restoration) ? { restore(targets()) } : nil,

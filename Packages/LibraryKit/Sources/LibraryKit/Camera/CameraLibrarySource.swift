@@ -45,6 +45,11 @@ public final class CameraLibrarySource: LibrarySource, Identifiable {
     public private(set) var currentImport: CameraImport?
     /// How many videos the device holds: they aren't listed, the grid shows photos only.
     public private(set) var movieCount = 0
+    /// The videos among the photos shown, which hiding the imported ones cuts down: counted from the listing.
+    public var videoCount: Int {
+        movieCount == 0 ? 0 : assets.count(where: \.isVideo)
+    }
+
     /// How many of its videos weren't imported yet: what an import that takes the videos brings.
     public private(set) var newMovieCount = 0
     /// How many photos the device holds that weren't imported yet.

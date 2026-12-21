@@ -114,6 +114,7 @@ struct AssetGridView: View {
         let albumState = albums.map(AssetGridCell.AlbumState.init)
         // What the selected photos share, read once per update: a cell reads only its own row.
         let selectionDecisions = sharedDecisions()
+        let selectionNoun = source.noun(of: selection)
         let side = CGFloat(thumbnailSide)
         let timeline = sections
         let _ = followVisibleRows(in: timeline)
@@ -139,7 +140,8 @@ struct AssetGridView: View {
                                     // Counted: a grid that makes far more cells than it shows tells the log.
                                     let asset = GridBuildMeter.shared.read(index) { source.assets[index] }
                                     AssetGridCell(asset: asset, index: index, side: side, fit: thumbnailFit, isSelected: selection.contains(asset.id),
-                                                  menu: AssetGridCell.MenuState(count: actsOnSelection(asset) ? selection.count : 1, canEdit: canEdit,
+                                                  menu: AssetGridCell.MenuState(count: actsOnSelection(asset) ? selection.count : 1,
+                                                                                noun: actsOnSelection(asset) ? selectionNoun : MediaNoun([asset]), canEdit: canEdit,
                                                                                 canPaste: canPaste, canAdjustDate: canAdjustDate, location: location,
                                                                                 canShowInFinder: canShowInFinder, canDuplicate: canDuplicate,
                                                                                 canMoveToNewFolder: canMoveToNewFolder,
@@ -767,10 +769,9 @@ struct AssetGridView: View {
     }
 
     /// False when the selection holds videos only, or nothing: File › Export has nothing to render,
-    /// and is dimmed rather than left to do nothing. Too many photos to look up count as some.
+    /// and is dimmed rather than left to do nothing.
     private var selectionHasPhotos: Bool {
-        guard selection.count <= AssetInfoModel.selectionLimit else { return true }
-        return selection.contains { source.asset(id: $0)?.isVideo != true }
+        !selection.isEmpty && source.noun(of: selection) != .video
     }
 
     /// The export renders photos: the videos of a selection are left out of it.
@@ -1249,6 +1250,8 @@ struct AssetGridCell: View, Equatable {
     nonisolated struct MenuState: Equatable {
         /// The photos the menu acts on: the selection when the photo is part of it, else 1.
         var count: Int
+        /// What they are, for the items that name them: photos, videos or both.
+        var noun = MediaNoun.photo
         /// The photos can be opened in the editor, take adjustments and be exported: not those
         /// still on a card.
         var canEdit: Bool
@@ -1464,7 +1467,7 @@ struct AssetGridCell: View, Equatable {
             Divider()
         }
         if menu.canDuplicate {
-            Button(PhotoFilingAction.duplicateTitle(count: menu.count)) { actions.duplicate(asset) }
+            Button(PhotoFilingAction.duplicateTitle(count: menu.count, noun: menu.noun)) { actions.duplicate(asset) }
         }
         if menu.canMoveToNewFolder {
             Button(PhotoFilingAction.newFolderTitle) { actions.newFolder(asset) }
@@ -1479,16 +1482,16 @@ struct AssetGridCell: View, Equatable {
             // Last and apart, as what destroys is in a context menu.
             if menu.canEdit {
                 Divider()
-                Button(PhotoFilingAction.deleteTitle(count: menu.count), role: .destructive) { actions.delete(asset) }
+                Button(PhotoFilingAction.deleteTitle(count: menu.count, noun: menu.noun), role: .destructive) { actions.delete(asset) }
             } else {
                 // The only items of the photos of a device and of the deleted ones: they are the
                 // ones that tell the menu opens.
                 ContextMenuOpening(report: { actions.menuIsOpening(for: asset.id, at: index) }) {
                     if menu.canRestore {
-                        Button(PhotoFilingAction.restoreTitle(count: menu.count)) { actions.restore(asset) }
+                        Button(PhotoFilingAction.restoreTitle(count: menu.count, noun: menu.noun)) { actions.restore(asset) }
                         Divider()
                     }
-                    Button(PhotoFilingAction.deleteTitle(count: menu.count), role: .destructive) { actions.delete(asset) }
+                    Button(PhotoFilingAction.deleteTitle(count: menu.count, noun: menu.noun), role: .destructive) { actions.delete(asset) }
                 }
             }
         }

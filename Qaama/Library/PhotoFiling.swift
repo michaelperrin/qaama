@@ -8,6 +8,8 @@ import SwiftUI
 struct PhotoFilingAction {
     /// How many photos the items act on, for their titles.
     let count: Int
+    /// What they are: photos, videos or both.
+    var noun = MediaNoun.photo
     /// Nil where the library can't copy a photo.
     let duplicate: (() -> Void)?
     /// Asks for confirmation first. Nil where the library can't delete a photo.
@@ -20,16 +22,16 @@ struct PhotoFilingAction {
     /// The Finder's own name for the command.
     static let newFolderTitle = "New Folder with Selection…"
 
-    static func duplicateTitle(count: Int) -> String {
-        count > 1 ? "Duplicate \(count) Photos" : "Duplicate Photo"
+    static func duplicateTitle(count: Int, noun: MediaNoun = .photo) -> String {
+        noun.command("Duplicate", count: count)
     }
 
-    static func deleteTitle(count: Int) -> String {
-        count > 1 ? "Delete \(count) Photos" : "Delete Photo"
+    static func deleteTitle(count: Int, noun: MediaNoun = .photo) -> String {
+        noun.command("Delete", count: count)
     }
 
-    static func restoreTitle(count: Int) -> String {
-        count > 1 ? "Restore \(count) Photos" : "Restore Photo"
+    static func restoreTitle(count: Int, noun: MediaNoun = .photo) -> String {
+        noun.command("Restore", count: count)
     }
 }
 
@@ -40,7 +42,8 @@ struct DeletionRequest {
     let notice: String
 
     var title: String {
-        assets.count == 1 ? "Delete this photo?" : "Delete \(assets.count.formatted()) photos?"
+        let noun = MediaNoun(assets)
+        return assets.count == 1 ? "Delete this \(noun.text(count: 1))?" : "Delete \(assets.count.formatted()) \(noun.text(count: assets.count))?"
     }
 }
 

@@ -5215,6 +5215,12 @@ Interface
             (`selectionHasPhotos`) ; Export Unmodified Original reste la sortie d'une vidéo.
             Son export d'un original avait d'abord échoué (`PHPhotosErrorDomain 3311`) : j'avais
             recompilé sous son instance ouverte, rien à corriger dans le code.
+            Puis : « Clic droit sur la vidéo devrait proposer "Delete video" au lieu de "Delete
+            photo", et adapter le message de confirmation ». Delete, Duplicate et Restore, leur
+            confirmation et leur nom d'annulation disent Photo, Video ou Item selon ce sur quoi
+            ils agissent (`MediaNoun`, `LibrarySource.noun(of:)`) ; au-delà de 200 éléments
+            sélectionnés, Items sans regarder. Les autres libellés du menu contextuel (date,
+            lieu) disent encore Photos.
             Pas mesuré : le temps du premier scan d'un dossier qui a des vidéos.
       - [ ] Finitions : durée, codec et cadence dans le panneau Info ; type de fichier exporté
             au glisser (`OutgoingPhoto` annonce `.image`) ; vidéos modifiées dans Photos

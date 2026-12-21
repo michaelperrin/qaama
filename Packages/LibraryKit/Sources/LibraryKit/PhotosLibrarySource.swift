@@ -842,7 +842,7 @@ public final class PhotosLibrarySource: LibrarySource {
     public func delete(_ assets: [LibraryAsset], undoManager: UndoManager?) async throws -> Bool {
         let ids = withHiddenTwins(assets.map(\.id))
         if let trash, !listsTrash {
-            trash.trash(ids, undoManager: undoManager)
+            trash.trash(ids, noun: MediaNoun(assets), undoManager: undoManager)
             logger.notice("Moved \(ids.count) photos to Recently Deleted")
         } else {
             guard try await PhotoKitAssetChanges.delete(ids) else { return false }

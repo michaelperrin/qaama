@@ -585,7 +585,7 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
         let images = await imageFiles(of: assets).flatMap(\.self)
         guard !images.isEmpty else { throw LibrarySourceError.assetUnavailable }
         let inverse = try await fileSteps.run(.trash(images))
-        fileSteps.register(inverse, named: assets.count == 1 ? "Delete Photo" : "Delete Photos", with: undoManager)
+        fileSteps.register(inverse, named: "Delete \(MediaNoun(assets).title(count: assets.count))", with: undoManager)
         return true
     }
 

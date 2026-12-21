@@ -25,3 +25,63 @@ public nonisolated enum VideoDuration {
         return hours > 0 ? "\(hours):\(String(format: "%02d", minutes)):\(tail)" : "\(minutes):\(tail)"
     }
 }
+
+/// What a command or a question calls what it acts on: photos, videos, or items when it acts on
+/// both ("Delete Video", "Delete 3 Items", "Delete this video?").
+public nonisolated enum MediaNoun: Hashable, Sendable {
+    case photo
+    case video
+    case item
+
+    /// Photos unless every one is a video; items for a mix. Nothing is photos, as a library without videos.
+    public init(_ assets: some Sequence<LibraryAsset>) {
+        var photos = false, videos = false
+        for asset in assets {
+            if asset.isVideo {
+                videos = true
+            } else {
+                photos = true
+            }
+            if photos, videos {
+                break
+            }
+        }
+        self = videos ? (photos ? .item : .video) : .photo
+    }
+
+    /// As a menu item writes it: "Photo", "Videos".
+    public func title(count: Int) -> String {
+        switch self {
+        case .photo: count == 1 ? "Photo" : "Photos"
+        case .video: count == 1 ? "Video" : "Videos"
+        case .item: count == 1 ? "Item" : "Items"
+        }
+    }
+
+    /// As a sentence writes it: "photo", "videos".
+    public func text(count: Int) -> String {
+        title(count: count).lowercased()
+    }
+
+    /// A menu item on that many of them: "Delete Video", "Delete 3 Items".
+    public func command(_ verb: String, count: Int) -> String {
+        count > 1 ? "\(verb) \(count) \(title(count: count))" : "\(verb) \(title(count: 1))"
+    }
+}
+
+public extension LibrarySource {
+    /// What these photos of the listing are, for the commands that name them. Where the listing
+    /// holds no video there is nothing to look up; a selection too large to look up at every
+    /// update of a menu (more than `MediaNoun.lookupLimit`) is items.
+    func noun(of ids: Set<LibraryAsset.ID>) -> MediaNoun {
+        guard videoCount > 0 else { return .photo }
+        guard videoCount < assets.count else { return .video }
+        guard ids.count <= MediaNoun.lookupLimit else { return .item }
+        return MediaNoun(ids.compactMap { asset(id: $0) })
+    }
+}
+
+public extension MediaNoun {
+    /// How many photos a menu looks up to name them.
+    static let lookupLimit = 200
+}

@@ -61,8 +61,9 @@ public final class PhotosTrash {
     }
 
     /// Notes photos as deleted, as one step of the Edit menu. Those already noted are left as they are.
-    public func trash(_ ids: [String], at date: Date = .now, undoManager: UndoManager?) {
-        apply(.add(ids.map { TrashedPhoto(id: $0, deletedAt: date) }), named: ids.count == 1 ? "Delete Photo" : "Delete Photos",
+    /// `noun` is what they are, for the name of the step.
+    public func trash(_ ids: [String], noun: MediaNoun = .photo, at date: Date = .now, undoManager: UndoManager?) {
+        apply(.add(ids.map { TrashedPhoto(id: $0, deletedAt: date) }), named: "Delete \(noun.title(count: ids.count))",
               undoManager: undoManager)
     }
 

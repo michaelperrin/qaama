@@ -65,6 +65,24 @@ struct VideoListingTests {
         #expect(LibraryCounts.text(photos: 5, videos: 2, matching: true) == "5 matching photos · 2 matching videos")
     }
 
+    @Test func commandsNameWhatTheyActOn() {
+        let source = SampleLibrarySource(count: 4)
+        let ids = source.assets.map(\.id)
+        // No video in the library: nothing to look up.
+        #expect(source.noun(of: [ids[0]]) == .photo)
+
+        source.makeVideo(ids[1], duration: 5)
+        #expect(source.noun(of: [ids[0]]) == .photo)
+        #expect(source.noun(of: [ids[1]]) == .video)
+        #expect(source.noun(of: [ids[0], ids[1]]) == .item)
+
+        #expect(MediaNoun.video.command("Delete", count: 1) == "Delete Video")
+        #expect(MediaNoun.video.command("Delete", count: 3) == "Delete 3 Videos")
+        #expect(MediaNoun.item.command("Duplicate", count: 2) == "Duplicate 2 Items")
+        #expect(MediaNoun.photo.command("Restore", count: 1) == "Restore Photo")
+        #expect(MediaNoun.video.text(count: 1) == "video" && MediaNoun.item.text(count: 2) == "items")
+    }
+
     @Test func aDurationReadsAsAClock() {
         #expect(VideoDuration.text(7.4) == "0:07")
         #expect(VideoDuration.text(83) == "1:23")

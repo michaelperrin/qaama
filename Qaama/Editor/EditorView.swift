@@ -306,11 +306,11 @@ struct EditorPane: View {
             Button("Remove from Album", action: removeFromAlbum)
         }
         if let duplicate = filing?.duplicate {
-            Button(PhotoFilingAction.duplicateTitle(count: 1), action: duplicate)
+            Button(PhotoFilingAction.duplicateTitle(count: 1, noun: model.isVideo ? .video : .photo), action: duplicate)
         }
         if let delete = filing?.delete {
             Divider()
-            Button(PhotoFilingAction.deleteTitle(count: 1), role: .destructive, action: delete)
+            Button(PhotoFilingAction.deleteTitle(count: 1, noun: model.isVideo ? .video : .photo), role: .destructive, action: delete)
         }
     }
 
