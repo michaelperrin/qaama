@@ -99,6 +99,16 @@ struct FilterPanel: View {
                         .fixedSize()
                     }
                 }
+                if supports.contains(.mediaKind) {
+                    FilterRow("Media", symbol: "video", isOn: settings.filtersMediaKind) {
+                        Picker("Media", selection: settings.mediaKind) {
+                            Text("Photos").tag(MediaKind.photos)
+                            Text("Videos").tag(MediaKind.videos)
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                    }
+                }
                 if supports.contains(.fileType) {
                     FilterRow("File Type", symbol: "doc", isOn: settings.filtersFileTypes) {
                         fileTypeMenu(settings.fileTypes)

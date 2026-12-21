@@ -164,7 +164,8 @@ nonisolated enum PhotoKitAssetChanges {
     /// comes without the edit.
     private static func resourcesToCopy(of asset: PHAsset) -> [PHAssetResource] {
         let resources = PHAssetResource.assetResources(for: asset)
-        let originals = resources.filter { $0.type == .photo || $0.type == .alternatePhoto }
+        // A video is copied as its original: the edit Photos may hold for it is left behind.
+        let originals = resources.filter { $0.type == .photo || $0.type == .alternatePhoto || $0.type == .video }
         let edit = resources.filter { $0.type == .fullSizePhoto || $0.type == .adjustmentData || $0.type == .adjustmentBasePhoto }
         let isEdited = edit.contains { $0.type == .fullSizePhoto } && edit.contains { $0.type == .adjustmentData }
         guard isEdited else { return originals }

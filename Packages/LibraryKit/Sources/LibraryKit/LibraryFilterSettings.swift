@@ -60,6 +60,9 @@ public nonisolated struct LibraryFilterSettings: Hashable, Codable, Sendable {
     public var megapixels = 12.0
     public var filtersOrientation = false
     public var orientation = OrientationFilter.landscape
+    public var filtersMediaKind = false
+    /// Which kind the Media box lists; the videos at first, the fewer of the two.
+    public var mediaKind = MediaKind.videos
 
     /// The edges and pixel counts the panel takes: below are icons, beyond is more than any camera makes.
     public static let edgeLengthRange: ClosedRange<Double> = 1 ... 100_000
@@ -124,6 +127,8 @@ public nonisolated struct LibraryFilterSettings: Hashable, Codable, Sendable {
         try read(.megapixels, into: &megapixels)
         try read(.filtersOrientation, into: &filtersOrientation)
         try read(.orientation, into: &orientation)
+        try read(.filtersMediaKind, into: &filtersMediaKind)
+        try read(.mediaKind, into: &mediaKind)
     }
 
     /// The settings that show these filters, as a panel opened on a library filtered elsewhere.
@@ -175,6 +180,10 @@ public nonisolated struct LibraryFilterSettings: Hashable, Codable, Sendable {
             filtersISO = true
             iso = ExposureScale.iso.chosen(for: range)
         }
+        if let kind = filters.mediaKind {
+            filtersMediaKind = true
+            mediaKind = kind
+        }
         if let size = filters.pixelSize {
             filtersPixelSize = true
             pixelSizeMeasure = size.measure
@@ -222,6 +231,7 @@ public nonisolated struct LibraryFilterSettings: Hashable, Codable, Sendable {
         favoritesOnly || editedOnly || filtersFileTypes || filtersRating || filtersFlag || filtersDates || filtersPlace
             || filtersCameras || filtersLenses || filtersAperture || filtersShutterSpeed || filtersISO || filtersPixelSize
             || filtersOrientation
+            || filtersMediaKind
     }
 
     /// True when both ask a library the same thing, today and tomorrow: the same filters, and dates
@@ -287,6 +297,9 @@ public nonisolated struct LibraryFilterSettings: Hashable, Codable, Sendable {
         }
         if filtersOrientation {
             filters.orientation = orientation
+        }
+        if filtersMediaKind {
+            filters.mediaKind = mediaKind
         }
         return filters
     }

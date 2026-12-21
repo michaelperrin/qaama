@@ -947,6 +947,13 @@ public final class EditorModel {
         sourceImage != nil
     }
 
+    /// True when the session is on a video: it plays in place of the canvas and nothing of it is
+    /// edited, so the model never opens. Its name, its keywords and what the library stores about
+    /// it (favorite, rating, date, place) are read and written as a photo's.
+    public var isVideo: Bool {
+        asset?.isVideo == true
+    }
+
     /// True while a committed change isn't written yet: waiting, being written, or failed.
     var needsSaving: Bool {
         checkpoint != savedRecipe || runningSave != nil
@@ -976,6 +983,10 @@ public final class EditorModel {
         guard !isClosed else { return }
         guard let asset else {
             errorMessage = LibrarySourceError.assetUnavailable.localizedDescription
+            return
+        }
+        guard !asset.isVideo else {
+            await openVideo(asset)
             return
         }
         let start = ContinuousClock.now
@@ -1034,6 +1045,21 @@ public final class EditorModel {
         }
     }
 
+    /// What a video shows in the Info tab; the canvas is cleared, since the video plays over it.
+    private func openVideo(_ asset: LibraryAsset) async {
+        renderer?.image = nil
+        fileName = source.originalFileName(for: asset)
+        if let fileName {
+            baseName = (fileName as NSString).deletingPathExtension
+        }
+        let read = await source.keywords(for: asset)
+        guard !isClosed else { return }
+        if !keywordsWereEdited {
+            keywords = read
+        }
+        keywordsAreKnown = true
+    }
+
     /// Saves what is left to save, releases what the source held for the edit and lets go of the
     /// canvas. Call when the editor goes away or moves to another photo; a closed model stays
     /// closed. The save goes on after this returns: whoever opens the photo again or releases it
@@ -1053,7 +1079,7 @@ public final class EditorModel {
         hueHistogramTask?.cancel()
         viewportSettling?.cancel()
         undoManager?.removeAllActions(withTarget: self)
-        if preparation == nil, let asset {
+        if preparation == nil, let asset, !asset.isVideo {
             let source = source
             Task {
                 await final.value

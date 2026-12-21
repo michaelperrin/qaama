@@ -8,6 +8,13 @@ can feed a website one day. Dates are when the feature landed.
 ### Sources
 - Apple Photos library: the whole library, the Favorites smart album, and every user album in
   its folder hierarchy, kept in sync with Photos (2026-10-29, albums 2026-10-30).
+- Videos of the Apple Photos library and its albums (2026-12-21): they show among the photos, at
+  their date, under a badge that tells how long they play, and the window's subtitle counts them
+  apart ("1204 photos · 37 videos"). A double click opens one where a photo opens; it plays with
+  the player's controls or the space bar, streamed from iCloud when it isn't on the Mac, and the
+  arrow keys go on to the photos and videos next to it. A video is looked at, not edited: it
+  takes a favorite, a rating, keywords, a date and a place, is deleted, duplicated and exported
+  as its original, and adjustments pasted to a selection leave it out. Not in folders yet.
 - A folder of albums of the Apple Photos library, clicked in the sidebar, shows the photos of
   every album under it, at any depth, each photo once, kept in sync as photos are added to its
   albums or albums moved in or out (2026-12-16). Its photos are browsed, filtered and edited
@@ -137,7 +144,7 @@ can feed a website one day. Dates are when the feature landed.
   (2026-10-30).
 - Filters: rating, flag, edited only, RAW only, favorites only (2026-10-30).
 - Filter panel, from the toolbar's Filter button (2026-11-19):
-  - One row per filter with a checkbox: Favorites, Edits, File Type, Rating, Flag, Date,
+  - One row per filter with a checkbox: Favorites, Media, Edits, File Type, Rating, Flag, Date,
     Location, Size, Orientation, and in folders Camera, Lens, Aperture, Shutter Speed and ISO. A checked row shows
     what it asks; unchecking it keeps the value for the next time.
   - File Type: RAW, JPEG, HEIF, PNG, TIFF or other images, any number of them; the variants of a
@@ -148,6 +155,8 @@ can feed a website one day. Dates are when the feature landed.
     (f/1.4 to f/8, 1/8000 s to 1/125 s), the ends of the scale reaching beyond. Photos whose
     header doesn't tell are left out. Not in the Apple Photos library, which only gives these
     from originals stored on the Mac (2026-12-03).
+  - Media, in the Apple Photos library and its albums: the photos alone or the videos alone
+    (2026-12-21).
   - Edits: the edited photos or the ones not edited yet (2026-11-19). In folders an edit is
     Qaama's; in the Apple Photos library and its albums it is any app's, as the badge on
     thumbnails tells.

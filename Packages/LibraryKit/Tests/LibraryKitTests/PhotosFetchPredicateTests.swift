@@ -25,10 +25,23 @@ struct PhotosFetchPredicateTests {
 
     @Test func hidesJPEGTwinsUnlessAskedFor() {
         var query = LibraryQuery()
-        #expect(matches(query, index: index) == ["raw", "pair-raw", "jpeg"])
+        #expect(matches(query, index: index) == ["raw", "pair-raw", "jpeg", "video"])
 
         query.includesPairedJPEGs = true
-        #expect(matches(query, index: index) == ["raw", "pair-raw", "pair-jpeg", "jpeg"])
+        #expect(matches(query, index: index) == ["raw", "pair-raw", "pair-jpeg", "jpeg", "video"])
+    }
+
+    @Test func listsPhotosAndVideosOrOneKindAlone() {
+        var query = LibraryQuery()
+        // A sound is neither.
+        let sound = asset("sound", mediaType: 3)
+        #expect(PhotosFetchPredicate.make(query: query, native: [], index: nil)?.evaluate(with: sound) == false)
+        #expect(matches(query, index: nil) == ["raw", "pair-raw", "pair-jpeg", "jpeg", "video"])
+
+        query.filters.mediaKind = .videos
+        #expect(matches(query, index: index) == ["video"])
+        query.filters.mediaKind = .photos
+        #expect(matches(query, index: index) == ["raw", "pair-raw", "jpeg"])
     }
 
     @Test func rawAloneKeepsTheLibrarysRAWSet() {
@@ -60,9 +73,9 @@ struct PhotosFetchPredicateTests {
         query.filters.rating = RatingFilter(.atLeast, 4)
         #expect(matches(query, index: index) == ["raw", "pair-jpeg"])
         query.filters.rating = RatingFilter(.atMost, 4)
-        #expect(matches(query, index: index) == ["raw", "pair-raw", "jpeg"])
+        #expect(matches(query, index: index) == ["raw", "pair-raw", "jpeg", "video"])
         query.filters.rating = RatingFilter(.exactly, 0)
-        #expect(matches(query, index: index) == ["pair-raw", "jpeg"])
+        #expect(matches(query, index: index) == ["pair-raw", "jpeg", "video"])
     }
 
     @Test func keepsThePhotosTakenWithinTheDates() {
@@ -125,14 +138,14 @@ struct PhotosFetchPredicateTests {
     @Test func withoutAnIndexOnlyNativeFiltersApply() {
         var query = LibraryQuery()
         query.filters.fileTypes = [.raw]
-        #expect(matches(query, index: nil) == ["raw", "pair-raw", "pair-jpeg", "jpeg"])
+        #expect(matches(query, index: nil) == ["raw", "pair-raw", "pair-jpeg", "jpeg", "video"])
     }
 
     @Test func leavesOutThePhotosDeletedInQaama() {
         var query = LibraryQuery()
-        #expect(matches(query, index: index, trash: ["raw", "pair-jpeg"]) == ["pair-raw", "jpeg"])
+        #expect(matches(query, index: index, trash: ["raw", "pair-jpeg"]) == ["pair-raw", "jpeg", "video"])
         // Without an index too: the trash doesn't come from it.
-        #expect(matches(query, index: nil, trash: ["raw"]) == ["pair-raw", "pair-jpeg", "jpeg"])
+        #expect(matches(query, index: nil, trash: ["raw"]) == ["pair-raw", "pair-jpeg", "jpeg", "video"])
 
         // Whatever else narrows the listing.
         query.filters.fileTypes = [.raw]

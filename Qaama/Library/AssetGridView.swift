@@ -766,9 +766,11 @@ struct AssetGridView: View {
         return photos
     }
 
+    /// The export renders photos: the videos of a selection are left out of it.
     private func export(_ assets: [LibraryAsset]) {
-        guard !assets.isEmpty else { return }
-        exportModel = ExportModel(items: assets.map { ExportItem.make(for: $0, in: source) })
+        let photos = assets.filter { !$0.isVideo }
+        guard !photos.isEmpty else { return }
+        exportModel = ExportModel(items: photos.map { ExportItem.make(for: $0, in: source) })
     }
 }
 
@@ -1401,13 +1403,14 @@ struct AssetGridCell: View, Equatable {
     private var contextMenu: some View {
         if menu.canEdit {
             ContextMenuOpening(report: { actions.menuIsOpening(for: asset.id, at: index) }) {
-                Button("Open in Editor") { actions.open(asset.id) }
+                Button(asset.isVideo ? "Open" : "Open in Editor") { actions.open(asset.id) }
             }
         }
         if menu.canShowInFinder {
             Button("Show in Finder") { actions.showInFinder(asset) }
         }
-        if menu.canEdit {
+        // A video takes no adjustments, and those pasted to a selection skip its videos.
+        if menu.canEdit, !asset.isVideo {
             Divider()
             Button("Copy Adjustments") { actions.copyAdjustments(asset) }
                 .disabled(!asset.hasEdit)
@@ -1459,8 +1462,10 @@ struct AssetGridCell: View, Equatable {
         if menu.canMoveToNewFolder {
             Button(PhotoFilingAction.newFolderTitle) { actions.newFolder(asset) }
         }
-        if menu.canEdit {
+        if menu.canEdit, !asset.isVideo {
             Button(menu.count > 1 ? "Export \(menu.count) Photos…" : "Export…") { actions.export(asset) }
+        }
+        if menu.canEdit {
             Button(menu.count > 1 ? "Export \(menu.count) Unmodified Originals…" : "Export Unmodified Original…") { actions.exportOriginals(asset) }
         }
         if menu.canDelete {

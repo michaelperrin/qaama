@@ -41,6 +41,12 @@ actor FakePhotosLibrary: PhotosIndexLibrary {
         record(upserted: [reading.id])
     }
 
+    /// An asset the library held all along but never listed for the index, and so without a change
+    /// in its history: a video, when the index only read photos.
+    func reveal(_ reading: PhotosAssetReading) {
+        assets.insert(reading, at: 0)
+    }
+
     func rename(_ id: String, to fileName: String) {
         guard let index = assets.firstIndex(where: { $0.id == id }) else { return }
         assets[index].fileName = fileName

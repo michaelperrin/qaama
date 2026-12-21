@@ -1,3 +1,4 @@
+import AVFoundation
 import CoreGraphics
 import Foundation
 import ImageIOKit
@@ -11,6 +12,8 @@ public protocol LibrarySource: AnyObject, Observable {
     var displayName: String { get }
     /// Photos of this source, in the order of its query. Random access only: large sources compute rows on demand.
     var assets: AssetCollection { get }
+    /// How many of `assets` are videos, for the counts the window tells; 0 where none is listed.
+    var videoCount: Int { get }
     /// One photo by identifier, without scanning the collection.
     func asset(id: LibraryAsset.ID) -> LibraryAsset?
     /// Position of a photo in `assets`, or nil when the current query doesn't list it.
@@ -48,6 +51,9 @@ public protocol LibrarySource: AnyObject, Observable {
     func quickThumbnail(for asset: LibraryAsset) async -> CGImage?
     /// Full-resolution image, oriented for display.
     func fullSizeImage(for asset: LibraryAsset) async -> CGImage?
+    /// What plays a video (`LibraryAsset.isVideo`); nil for a photo, and when the video can't be
+    /// reached. Each call gives a new item: an item plays in one player.
+    func playerItem(for asset: LibraryAsset) async -> AVPlayerItem?
     /// Marks a photo as a favorite, or no longer.
     func setFavorite(_ isFavorite: Bool, for asset: LibraryAsset) async throws
     /// Sets the star rating (0 to 5) of a photo.
@@ -420,6 +426,14 @@ public extension LibrarySource {
     }
 
     func prefetchThumbnails(around _: Int, pixelSize _: CGSize, fit _: ThumbnailFit) {}
+
+    func playerItem(for _: LibraryAsset) async -> AVPlayerItem? {
+        nil
+    }
+
+    var videoCount: Int {
+        0
+    }
 
     func quickThumbnail(for _: LibraryAsset) async -> CGImage? {
         nil

@@ -141,7 +141,7 @@ struct CombinedLibrarySourceTests {
         let (library, a, _) = await makeLibrary()
         #expect(library.capabilities == [.favorite, .rating, .flag, .keywords, .captureDate, .location, .originalLocation, .deletion, .duplication, .editing])
         // Orders other than by date don't weave.
-        #expect(library.queryCapabilities == [.rating, .flag, .edited, .favorite, .captureDates, .place, .pixelSize, .megapixels, .orientation, .search])
+        #expect(library.queryCapabilities == [.rating, .flag, .edited, .favorite, .captureDates, .place, .pixelSize, .megapixels, .orientation, .mediaKind, .search])
 
         a.capabilities = [.rating, .keywords]
         #expect(library.capabilities == [.rating, .keywords])

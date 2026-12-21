@@ -30,6 +30,8 @@ public nonisolated struct LibraryFilters: Hashable, Sendable {
     public var pixelSize: PixelSizeFilter?
     /// Photos shown upright, sideways or square. A photo whose size isn't known yet isn't listed.
     public var orientation: OrientationFilter?
+    /// The photos alone, or the videos alone.
+    public var mediaKind: MediaKind?
 
     public init() {}
 
@@ -65,7 +67,20 @@ public nonisolated struct LibraryFilters: Hashable, Sendable {
         if let orientation, !orientation.matches(width: asset.pixelWidth, height: asset.pixelHeight) {
             return false
         }
+        if let mediaKind, !mediaKind.matches(isVideo: asset.isVideo) {
+            return false
+        }
         return true
+    }
+}
+
+/// What a library lists besides photos, to list one kind alone.
+public nonisolated enum MediaKind: String, CaseIterable, Codable, Sendable {
+    case photos
+    case videos
+
+    public func matches(isVideo: Bool) -> Bool {
+        (self == .videos) == isVideo
     }
 }
 

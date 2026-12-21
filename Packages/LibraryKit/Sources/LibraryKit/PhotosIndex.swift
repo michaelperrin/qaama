@@ -52,6 +52,8 @@ public final class PhotosIndex {
     private var isStarted = false
     private var pass: Task<Void, Never>?
     private var passRequested = false
+    /// True until a pass has counted the library against the index (`PhotosIndexer.update`).
+    private var countIsUnverified = true
     private var notifications: Task<Void, Never>?
     private let logger = Logger(subsystem: "fr.michaelperrin.qaama", category: "PhotosIndex")
 
@@ -141,14 +143,18 @@ public final class PhotosIndex {
         let report: @Sendable (IndexingProgress) async -> Void = { [weak self] progress in
             await self?.report(progress)
         }
+        let verifyingCount = countIsUnverified
         let work = Task.detached(priority: Self.indexingPriority) {
-            try await indexer.update(rawIDs: rawIDs, progress: report)
+            try await indexer.update(rawIDs: rawIDs, verifyingCount: verifyingCount, progress: report)
         }
         var contentChanged = false
         do {
             // A detached task doesn't follow its awaiter's cancellation by itself.
             let outcome = try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
             contentChanged = outcome.read > 0 || outcome.deleted > 0
+            if outcome.isComplete {
+                countIsUnverified = false
+            }
             if !outcome.isComplete {
                 logger.notice("Indexing interrupted; it resumes at the next launch")
             }

@@ -51,8 +51,10 @@ public nonisolated struct PhotosLibraryChanges: Sendable {
 /// The photo library as the index sees it: PhotoKit in the app (`PhotoKitIndexLibrary`), a fake in tests.
 /// Every call may block; the indexer runs them off the main actor.
 public nonisolated protocol PhotosIndexLibrary: Sendable {
-    /// Every image of the library, newest first.
+    /// Every photo and video of the library, newest first.
     func assetIDs() async -> [String]
+    /// How many `assetIDs()` would list, without listing them.
+    func assetCount() async -> Int
     /// The images the library itself classifies as RAW, RAW + JPEG pairs included.
     func rawAssetIDs() async -> Set<String>
     /// Name, capture date, keywords, position, edited state and type of the given assets; those that no longer exist are left out.
@@ -63,6 +65,12 @@ public nonisolated protocol PhotosIndexLibrary: Sendable {
     func changes(since token: Data) async throws -> PhotosLibraryChanges
     /// Fires each time the library commits a change, from any app.
     func changeNotifications() -> AsyncStream<Void>
+}
+
+public nonisolated extension PhotosIndexLibrary {
+    func assetCount() async -> Int {
+        await assetIDs().count
+    }
 }
 
 /// Brings the index of the Photos library up to date, in batches, off the main actor.
@@ -103,14 +111,29 @@ public nonisolated struct PhotosIndexer: Sendable {
 
     /// Updates the index. `rawIDs` is the library's current RAW set; `progress` is told how far a pass
     /// longer than one batch is. Cancelling the task stops after the current batch.
+    ///
+    /// With `verifyingCount`, a pass that only read the changes then counts the library against the
+    /// index, and compares the two whole when they differ: the history can't tell what the index
+    /// never held, such as the videos of an index built when it only listed photos. Counting takes
+    /// a fetch; ask for it once per launch.
     @discardableResult
-    public func update(rawIDs: Set<String>, progress: @Sendable (IndexingProgress) async -> Void = { _ in }) async throws -> Outcome {
+    public func update(rawIDs: Set<String>, verifyingCount: Bool = false,
+                       progress: @Sendable (IndexingProgress) async -> Void = { _ in }) async throws -> Outcome
+    {
         let clock = ContinuousClock()
         let start = clock.now
-        let outcome: Outcome = if let changes = try await changesSinceLastPass() {
+        var outcome: Outcome = if let changes = try await changesSinceLastPass() {
             try await apply(changes, rawIDs: rawIDs, progress: progress)
         } else {
             try await reconcile(rawIDs: rawIDs, progress: progress)
+        }
+        if verifyingCount, outcome.mode == .incremental, outcome.isComplete {
+            let listed = await library.assetCount(), indexed = try await store.count()
+            if listed != indexed {
+                logger.notice("The library lists \(listed) assets and the index holds \(indexed): comparing them")
+                let whole = try await reconcile(rawIDs: rawIDs, progress: progress)
+                outcome = Outcome(mode: .full, read: outcome.read + whole.read, deleted: outcome.deleted + whole.deleted, isComplete: whole.isComplete)
+            }
         }
         if outcome.isComplete {
             try await store.syncRAW(rawIDs)

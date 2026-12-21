@@ -31,8 +31,9 @@ public nonisolated enum OutgoingPhotoFile {
     static let lifetime: Duration = .seconds(3600)
 
     /// Whether the photo leaves rendered, as a JPEG, rather than as its original.
+    /// Never a video: it leaves as its original, whatever edit Photos holds for it.
     public static func isRendered(_ asset: LibraryAsset) -> Bool {
-        asset.hasEdit || asset.isRAW
+        !asset.isVideo && (asset.hasEdit || asset.isRAW)
     }
 
     /// Whether the photo open in the editor leaves rendered: its edit on screen counts, saved or not.

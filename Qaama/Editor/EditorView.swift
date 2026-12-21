@@ -122,7 +122,10 @@ struct EditorToolbar: ToolbarContent {
             }
             ToolbarSpacer(.fixed)
         }
-        if let renderer = model.renderer {
+        // A video has neither zoom, edit to compare or share, turn nor tabs: its own controls
+        // are the player's, and its Info tab is all the inspector shows.
+        let isVideo = model.isVideo
+        if !isVideo, let renderer = model.renderer {
             ToolbarItem {
                 CanvasZoomSlider(renderer: renderer)
                     .disabled(!model.isOpen)
@@ -137,9 +140,11 @@ struct EditorToolbar: ToolbarContent {
                 CompareButton(model: model)
             }
         }
-        ToolbarItem(placement: .primaryAction) {
-            PhotoShareLink(photos: model.canExport ? [OutgoingPhoto.make(editing: model)] : [])
-                .help("Share the photo with its edit")
+        if !isVideo {
+            ToolbarItem(placement: .primaryAction) {
+                PhotoShareLink(photos: model.canExport ? [OutgoingPhoto.make(editing: model)] : [])
+                    .help("Share the photo with its edit")
+            }
         }
         if model.source.capabilities.contains(.favorite), let asset = model.asset {
             ToolbarItem(placement: .primaryAction) {
@@ -155,12 +160,14 @@ struct EditorToolbar: ToolbarContent {
                 }
             }
         }
-        ToolbarItem(placement: .primaryAction) {
-            RotateLeftButton { model.apply(.rotateLeft) }
-                .disabled(!model.isOpen)
+        if !isVideo {
+            ToolbarItem(placement: .primaryAction) {
+                RotateLeftButton { model.apply(.rotateLeft) }
+                    .disabled(!model.isOpen)
+            }
         }
         ToolbarSpacer(.fixed, placement: .primaryAction)
-        if isInspectorVisible {
+        if isInspectorVisible, !isVideo {
             ToolbarItem(placement: .primaryAction) {
                 InspectorTabPicker(selection: $panel.inspectorTab)
                     .disabled(!model.isOpen)

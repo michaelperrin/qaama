@@ -6,6 +6,12 @@ detail in `docs/FEATURES.md`.
 ## 2026-12-21
 
 ### Library
+- The videos of the Apple Photos library show among its photos, with how long they play on
+  their thumbnail. A double click plays one where a photo opens (the space bar plays and
+  pauses), and the arrow keys go from photos to videos and back. Videos can be rated, given
+  keywords, deleted and exported as they are; they can't be edited. The Filter panel has a
+  Media row to list the photos alone or the videos alone, and the window's subtitle counts
+  both ("1204 photos · 37 videos"). Videos of folders don't show yet.
 - The Filter panel has an Orientation row: the portrait, landscape or square photos, in
   folders and in the Apple Photos library.
 - In the Apple Photos library, the Size row can now count megapixels too, as in folders.

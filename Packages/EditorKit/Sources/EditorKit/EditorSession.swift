@@ -7,6 +7,9 @@ import RenderEngine
 
 /// One stay in the editor: the photo being edited, and the canvas it is drawn on.
 ///
+/// A video of the library is stepped onto like a photo, and looked at: its model never opens
+/// (`EditorModel.isVideo`), and the app plays it over the canvas.
+///
 /// Stepping to another photo replaces the photo's model and keeps everything else: the Metal
 /// canvas and its Core Image context here, the views built on top of them in the app.
 ///
@@ -57,7 +60,8 @@ public final class EditorSession {
         self.source = source
         self.renderer = renderer
         self.settleDelay = settleDelay
-        let preparation = Self.preparation(of: assetID, in: source, after: nil)
+        // A video isn't read for editing: its model shows it as it is.
+        let preparation = source.asset(id: assetID)?.isVideo == true ? nil : Self.preparation(of: assetID, in: source, after: nil)
         preparations[assetID] = preparation
         model = EditorModel(assetID: assetID, source: source, renderer: renderer, preparation: preparation)
     }
@@ -81,7 +85,8 @@ public final class EditorSession {
         renderer?.zoom = 1
         renderer?.panOffset = .zero
         shownAt = .now
-        let preparation = preparations[assetID] ?? Self.preparation(of: assetID, in: source, after: saves[assetID])
+        let isVideo = source.asset(id: assetID)?.isVideo == true
+        let preparation = isVideo ? nil : preparations[assetID] ?? Self.preparation(of: assetID, in: source, after: saves[assetID])
         preparations[assetID] = preparation
         let next = EditorModel(assetID: assetID, source: source, renderer: renderer, preparation: preparation)
         next.undoManager = undoManager
@@ -155,6 +160,7 @@ public final class EditorSession {
     /// current one are let go.
     private func prepareNeighbors(of model: EditorModel) async {
         let neighbors = [direction, -direction].compactMap { source.neighbor(of: model.assetID, offset: $0) }
+            .filter { source.asset(id: $0)?.isVideo != true }
         let wanted = Set(neighbors + [model.assetID])
         for id in Array(preparations.keys) where !wanted.contains(id) {
             release(id)

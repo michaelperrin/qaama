@@ -44,6 +44,26 @@ struct PhotosIndexerTests {
         #expect(entry.pixelWidth == 3024 && entry.pixelHeight == 4032)
     }
 
+    @Test func aCountThatDiffersHasTheWholeLibraryComparedOnce() async throws {
+        let store = try makeStore()
+        let library = library(count: 3)
+        let indexer = PhotosIndexer(store: store, library: library, batchSize: 2)
+        try await indexer.update(rawIDs: [])
+
+        // Listed from now on, with nothing in the history to tell: a video of an index of photos.
+        await library.reveal(FakePhotosLibrary.reading("video", "MVI_1.MOV", at: 10))
+        #expect(try await indexer.update(rawIDs: []) == .init(mode: .incremental, read: 0, deleted: 0, isComplete: true))
+        #expect(try await store.entry(id: "video") == nil)
+
+        #expect(try await indexer.update(rawIDs: [], verifyingCount: true) == .init(mode: .full, read: 1, deleted: 0, isComplete: true))
+        #expect(try await store.entry(id: "video")?.fileName == "MVI_1.MOV")
+
+        // The counts agree: nothing is compared again.
+        let requests = await library.readRequests.count
+        #expect(try await indexer.update(rawIDs: [], verifyingCount: true) == .init(mode: .incremental, read: 0, deleted: 0, isComplete: true))
+        #expect(await library.readRequests.count == requests)
+    }
+
     @Test func resumesAnInterruptedBuild() async throws {
         let store = try makeStore()
         let library = library(count: 5)

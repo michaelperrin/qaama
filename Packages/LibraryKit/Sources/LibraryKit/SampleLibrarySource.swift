@@ -10,9 +10,10 @@ public final class SampleLibrarySource: LibrarySource {
     public let displayName: String
     public private(set) var assets: AssetCollection = .empty
     public private(set) var timeline: DateTimeline?
+    public private(set) var videoCount = 0
     public var capabilities: Set<LibraryCapability> = [.favorite, .rating, .flag, .keywords, .captureDate, .location, .originalLocation, .deletion, .duplication, .editing]
     public var queryCapabilities: Set<QueryCapability> {
-        [.sortByRating, .sortByFileName, .rating, .flag, .edited, .favorite, .captureDates, .place, .pixelSize, .megapixels, .orientation, .search]
+        [.sortByRating, .sortByFileName, .rating, .flag, .edited, .favorite, .captureDates, .place, .pixelSize, .megapixels, .orientation, .mediaKind, .search]
     }
 
     public var query = LibraryQuery.default {
@@ -171,8 +172,19 @@ public final class SampleLibrarySource: LibrarySource {
         ))
     }
 
+    /// Turns a photo into a video of that many seconds, to try what lists and steps through both.
+    /// Like a library's, it has no player item here and can't be edited.
+    public func makeVideo(_ id: LibraryAsset.ID, duration: TimeInterval) {
+        update(id) {
+            $0.isVideo = true
+            $0.duration = duration
+            $0.hasEdit = false
+        }
+    }
+
     public func editingInput(for asset: LibraryAsset) async throws -> EditingInput {
-        EditingInput(image: images[asset.id], recipeData: recipes[asset.id])
+        guard !asset.isVideo else { throw LibrarySourceError.editingFailed("a video can't be edited") }
+        return EditingInput(image: images[asset.id], recipeData: recipes[asset.id])
     }
 
     public func saveEdit(_ output: EditingOutput, for asset: LibraryAsset) async throws {
@@ -281,6 +293,7 @@ public final class SampleLibrarySource: LibrarySource {
     private func refresh() {
         let matching = byID.values.filter { query.matches($0) }.sorted(by: query.areInIncreasingOrder)
         assets = AssetCollection(matching)
+        videoCount = matching.count(where: \.isVideo)
         timeline = query.sort == .captureDate ? DateTimeline(dates: matching.lazy.map(\.creationDate)) : nil
     }
 

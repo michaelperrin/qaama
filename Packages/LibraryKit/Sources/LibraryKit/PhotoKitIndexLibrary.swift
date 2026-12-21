@@ -10,7 +10,11 @@ public nonisolated struct PhotoKitIndexLibrary: PhotosIndexLibrary {
     public init() {}
 
     public func assetIDs() async -> [String] {
-        Self.identifiers(of: PHAsset.fetchAssets(with: Self.imageOptions()))
+        Self.identifiers(of: PHAsset.fetchAssets(with: Self.listedOptions()))
+    }
+
+    public func assetCount() async -> Int {
+        PHAsset.fetchAssets(with: Self.listedOptions()).count
     }
 
     /// Photos maintains a "RAW" smart album; measured against the resources of 2,000 assets and the file
@@ -24,7 +28,7 @@ public nonisolated struct PhotoKitIndexLibrary: PhotosIndexLibrary {
     /// One fetch for the whole batch, extended metadata included: 0.4 ms per asset, against 0.8 ms on
     /// demand and 2.7 ms through `PHAssetResource`.
     public func readings(for ids: [String]) async -> [PhotosAssetReading] {
-        let options = Self.imageOptions()
+        let options = Self.listedOptions()
         options.prefetchAssetExtendedMetadata = true
         let result = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: options)
         var readings: [PhotosAssetReading] = []
@@ -73,10 +77,17 @@ public nonisolated struct PhotoKitIndexLibrary: PhotosIndexLibrary {
 
     // MARK: - Private
 
-    private static func imageOptions() -> PHFetchOptions {
+    /// Everything the library's sources list: the photos and the videos.
+    private static func listedOptions() -> PHFetchOptions {
         let options = PHFetchOptions()
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
-        options.predicate = NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)
+        options.predicate = PhotosFetchPredicate.mediaPredicate(nil)
+        return options
+    }
+
+    private static func imageOptions() -> PHFetchOptions {
+        let options = listedOptions()
+        options.predicate = PhotosFetchPredicate.mediaPredicate(.photos)
         return options
     }
 

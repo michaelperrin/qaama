@@ -145,5 +145,7 @@ public nonisolated enum QueryCapability: Sendable, Hashable {
     case megapixels
     /// Photos taller than wide, wider than tall, or square.
     case orientation
+    /// Photos alone or videos alone, where the library lists both.
+    case mediaKind
     case search
 }

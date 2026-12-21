@@ -988,7 +988,7 @@ private struct GridSubtitle: View {
             return source.query.isUnfiltered ? "Updating…" : "Filtering…"
         }
         guard !source.assets.isEmpty else { return source.query.isUnfiltered ? "" : "No matches" }
-        var text = source.query.isUnfiltered ? "\(source.assets.count) photos" : "\(source.assets.count) matching photos"
+        var text = LibraryCounts.text(photos: source.assets.count - source.videoCount, videos: source.videoCount, matching: !source.query.isUnfiltered)
         if !selection.isEmpty {
             text += " · \(selection.count) selected"
         }

@@ -18,7 +18,7 @@ nonisolated enum PhotosFetchPredicate {
                      trash: Set<String> = [], listsTrash: Bool = false) -> NSPredicate?
     {
         let filters = query.filters
-        var predicates = [NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)]
+        var predicates = [mediaPredicate(filters.mediaKind)]
         if filters.favoritesOnly {
             predicates.append(NSPredicate(format: "isFavorite == YES"))
         }
@@ -67,6 +67,17 @@ nonisolated enum PhotosFetchPredicate {
             predicates.append(NSPredicate(format: "localIdentifier IN %@", Array(allowed)))
         }
         return NSCompoundPredicate(andPredicateWithSubpredicates: predicates)
+    }
+}
+
+nonisolated extension PhotosFetchPredicate {
+    /// The photos and the videos, or one kind alone. Sounds are never listed.
+    static func mediaPredicate(_ kind: MediaKind?) -> NSPredicate {
+        switch kind {
+        case .photos: NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)
+        case .videos: NSPredicate(format: "mediaType == %d", PHAssetMediaType.video.rawValue)
+        case nil: NSPredicate(format: "mediaType == %d OR mediaType == %d", PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue)
+        }
     }
 }
 

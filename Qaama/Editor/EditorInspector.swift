@@ -48,9 +48,11 @@ struct EditorInspector: View {
     static let width: CGFloat = 280
 
     var body: some View {
+        // A video has the Info tab alone: the others are tools on a photo.
+        let shown = model.isVideo ? InspectorTab.info : tab
         // A real container, not a Group: a Group would hand its modifiers to each panel in turn.
         VStack(spacing: 0) {
-            switch tab {
+            switch shown {
             case .info: InfoInspector(model: model)
             case .crop: CropInspector(model: model, ratios: cropRatios) { tab = restingTab }
             case .retouch: RetouchInspector(model: model) { tab = restingTab }
@@ -59,7 +61,7 @@ struct EditorInspector: View {
         }
         // Not the Info tab: it shows what is known of the photo while it opens, as the grid's Info
         // panel did a moment before, and dimmed its controls for that moment.
-        .disabled(!model.isOpen && tab != .info)
+        .disabled(!model.isOpen && shown != .info)
     }
 }
 

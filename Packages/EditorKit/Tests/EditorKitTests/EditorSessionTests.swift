@@ -43,6 +43,56 @@ struct EditorSessionTests {
         #expect(renderer.image !== shown)
     }
 
+    @Test func aVideoIsSteppedOntoLikeAPhotoAndNeverOpensForEditing() async throws {
+        let source = SampleLibrarySource(count: 3)
+        let ids = source.assets.map(\.id)
+        source.makeVideo(ids[1], duration: 12)
+        let renderer = try #require(CanvasRenderer())
+        let session = EditorSession(assetID: ids[0], source: source, renderer: renderer)
+        await session.model.open()
+        #expect(renderer.image != nil)
+
+        // The neighbor is the video: it isn't skipped.
+        #expect(session.neighbor(offset: 1) == ids[1])
+        session.show(ids[1])
+        let video = session.model
+        await video.open()
+        #expect(video.isVideo)
+        #expect(!video.isOpen)
+        #expect(!video.canExport)
+        #expect(video.errorMessage == nil, "nothing failed: there is nothing to edit")
+        #expect(video.keywordsAreKnown)
+        #expect(renderer.image == nil, "the canvas doesn't keep the photo left under the video")
+
+        // What the library stores about it is written as a photo's.
+        await video.setRating(4)
+        #expect(source.asset(id: ids[1])?.rating == 4)
+
+        // And on to the photo after it.
+        session.show(ids[2])
+        await session.model.open()
+        #expect(!session.model.isVideo)
+        #expect(session.model.isOpen)
+        #expect(renderer.image != nil)
+        session.close()
+    }
+
+    @Test func pastedAdjustmentsSkipTheVideosOfASelection() async throws {
+        let source = SampleLibrarySource(count: 3)
+        let ids = source.assets.map(\.id)
+        source.makeVideo(ids[1], duration: 12)
+        let clipboard = AdjustmentsClipboard()
+        var adjustments = AdjustmentSet()
+        adjustments.exposure = 0.5
+        clipboard.copy(adjustments)
+
+        let written = try await BatchEditing.pasteAdjustments(to: Array(source.assets), in: source, from: clipboard)
+        #expect(written == 2)
+        #expect(source.asset(id: ids[1])?.hasEdit == false)
+        #expect(source.asset(id: ids[0])?.hasEdit == true)
+        #expect(try !OutgoingPhotoFile.isRendered(#require(source.asset(id: ids[1]))), "a video leaves as its original")
+    }
+
     @Test func aPhotoClosedBeforeItFinishedOpeningNeverDraws() async throws {
         let source = SampleLibrarySource(count: 2)
         let ids = source.assets.map(\.id)

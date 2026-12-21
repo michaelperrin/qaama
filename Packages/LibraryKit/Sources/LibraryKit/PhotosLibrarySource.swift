@@ -1,3 +1,4 @@
+import AVFoundation
 import CoreGraphics
 import CoreLocation
 import Foundation
@@ -23,6 +24,8 @@ public final class PhotosLibrarySource: LibrarySource {
     public private(set) var timeline: DateTimeline?
     /// Bumped on every library change, so views reading a single asset refresh with the library.
     public private(set) var libraryVersion = 0
+    /// Counted off the main actor after each listing: a moment behind `assets`.
+    public private(set) var videoCount = 0
     public private(set) var access: PhotoLibraryAccess = .current
     // Duration of the last full listing, for performance tracking.
 
@@ -62,7 +65,7 @@ public final class PhotosLibrarySource: LibrarySource {
         return supported
     }
 
-    private var nativeCapabilities: Set<QueryCapability> = [.favorite, .captureDates]
+    private var nativeCapabilities: Set<QueryCapability> = [.favorite, .captureDates, .mediaKind]
 
     /// Positions come from the index, which reads them from Photos' database. The deleted photos
     /// are listed without a map: they are looked at to be restored or deleted, nothing else.
@@ -524,7 +527,7 @@ public final class PhotosLibrarySource: LibrarySource {
     /// Export Unmodified Original gives them.
     public func writeOriginalFiles(of asset: LibraryAsset, into directory: URL) async throws -> [URL] {
         guard let phAsset = phAsset(for: asset.id) else { throw LibrarySourceError.assetUnavailable }
-        let resources = PHAssetResource.assetResources(for: phAsset).filter { $0.type == .photo || $0.type == .alternatePhoto }
+        let resources = PHAssetResource.assetResources(for: phAsset).filter { $0.type == .photo || $0.type == .alternatePhoto || $0.type == .video }
         guard !resources.isEmpty else { throw LibrarySourceError.assetUnavailable }
         let options = PHAssetResourceRequestOptions()
         options.isNetworkAccessAllowed = true
@@ -551,7 +554,7 @@ public final class PhotosLibrarySource: LibrarySource {
     }
 
     private nonisolated static func original(among resources: [PHAssetResource]) -> PHAssetResource? {
-        resources.first { $0.type == .photo } ?? resources.first { $0.type == .alternatePhoto }
+        resources.first { $0.type == .photo } ?? resources.first { $0.type == .alternatePhoto } ?? resources.first { $0.type == .video }
     }
 
     private nonisolated static func fileName(of resource: PHAssetResource) -> String {
@@ -573,6 +576,8 @@ public final class PhotosLibrarySource: LibrarySource {
         } else {
             details.fileName = await Task.detached { phAsset.extendedMetadata.originalFilename }.value
         }
+        // A video has no header of a photo to read: what Photos' database says is all there is.
+        guard !asset.isVideo else { return details }
         let original = await Self.originalHeader(of: phAsset, allowingDownload: allowingDownload)
         if let header = original.header {
             details.metadata = header
@@ -668,6 +673,29 @@ public final class PhotosLibrarySource: LibrarySource {
     }
 
     /// Full-resolution image as Photos delivers it (Photos adjustments included).
+    /// The video as Photos shows it, its edits included, streamed from iCloud when the original
+    /// isn't on the disk: nothing is downloaded to look at it.
+    public func playerItem(for asset: LibraryAsset) async -> AVPlayerItem? {
+        guard asset.isVideo, let phAsset = phAsset(for: asset.id) else { return nil }
+        let options = PHVideoRequestOptions()
+        options.isNetworkAccessAllowed = true
+        options.deliveryMode = .automatic
+        let manager = imageManager
+        let logger = logger
+        let id = asset.id
+        // PhotoKit hands the item over once, on a queue of its own, and keeps nothing of it.
+        let item: UncheckedSendable<AVPlayerItem?> = await withCheckedContinuation { continuation in
+            manager.requestPlayerItem(forVideo: phAsset, options: options) { @Sendable item, info in
+                if item == nil {
+                    let reason = (info?[PHImageErrorKey] as? any Error)?.localizedDescription ?? "no reason given"
+                    logger.error("No player item for \(id, privacy: .public): \(reason, privacy: .public)")
+                }
+                continuation.resume(returning: UncheckedSendable(item))
+            }
+        }
+        return item.value
+    }
+
     public func fullSizeImage(for asset: LibraryAsset) async -> CGImage? {
         await requestImage(for: asset, targetSize: PHImageManagerMaximumSize, contentMode: .aspectFit)
     }
@@ -721,6 +749,7 @@ public final class PhotosLibrarySource: LibrarySource {
     /// Asks Photos for the original (RAW included) and for Qaama's own adjustment data, if the photo
     /// was last edited here. Edits made by other apps are baked into the image Photos hands back.
     public func editingInput(for asset: LibraryAsset) async throws -> EditingInput {
+        guard !asset.isVideo else { throw LibrarySourceError.editingFailed("a video can't be edited") }
         guard let phAsset = phAsset(for: asset.id) else { throw LibrarySourceError.assetUnavailable }
         let options = PHContentEditingInputRequestOptions()
         options.isNetworkAccessAllowed = true
@@ -1048,7 +1077,7 @@ public final class PhotosLibrarySource: LibrarySource {
             let exception = QAACatchException { count = PHAsset.fetchAssets(with: options).count }
             return exception == nil && count >= 0
         }
-        var supported: Set<QueryCapability> = [.favorite, .captureDates]
+        var supported: Set<QueryCapability> = [.favorite, .captureDates, .mediaKind]
         if accepts({ $0.predicate = NSPredicate(format: "rating >= %d", 1) }) {
             supported.insert(.rating)
         }
@@ -1354,6 +1383,26 @@ public final class PhotosLibrarySource: LibrarySource {
         return false
     }
 
+    /// Counts the videos of a listing, unless another listing replaced it meanwhile.
+    private func countVideos(in result: PHFetchResult<PHAsset>) {
+        guard query.filters.mediaKind != .photos, result.count > 0 else {
+            videoCount = 0
+            return
+        }
+        let version = libraryVersion
+        // PhotoKit documents fetch results as safe to read from any thread; this one is only read there.
+        let listed = UncheckedSendable(result)
+        Task.detached(priority: .utility) { [weak self] in
+            let count = listed.value.countOfAssets(with: .video)
+            await self?.publish(videoCount: count, ofVersion: version)
+        }
+    }
+
+    private func publish(videoCount count: Int, ofVersion version: Int) {
+        guard version == libraryVersion, count != videoCount else { return }
+        videoCount = count
+    }
+
     /// Exposes the fetch result as a lazy collection: a row is built only when the grid asks for it.
     private func apply(fetchResult result: PHFetchResult<PHAsset>) {
         fetchResult = result
@@ -1363,6 +1412,7 @@ public final class PhotosLibrarySource: LibrarySource {
         prefetched = 0 ..< 0
         // The row closure must stay free of side effects: SwiftUI may walk the whole collection.
         let snapshot = listedSnapshot
+        countVideos(in: result)
         assets = AssetCollection(count: result.count) { index in
             Self.makeAsset(result.object(at: index), snapshot)
         }
@@ -1423,6 +1473,15 @@ public final class PhotosLibrarySource: LibrarySource {
     }
 
     private static func makeAsset(_ asset: PHAsset, _ snapshot: PhotosIndexSnapshot) -> LibraryAsset {
+        var made = makePhoto(asset, snapshot)
+        if asset.mediaType == .video {
+            made.isVideo = true
+            made.duration = asset.duration
+        }
+        return made
+    }
+
+    private static func makePhoto(_ asset: PHAsset, _ snapshot: PhotosIndexSnapshot) -> LibraryAsset {
         LibraryAsset(
             id: asset.localIdentifier,
             pixelWidth: asset.pixelWidth,

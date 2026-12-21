@@ -1,3 +1,4 @@
+import AVFoundation
 import CoreGraphics
 import Foundation
 import ImageIOKit
@@ -281,6 +282,10 @@ public final class CombinedLibrarySource: LibrarySource {
         members.contains { $0.hasPlaces }
     }
 
+    public var videoCount: Int {
+        assets.isEmpty ? 0 : members.reduce(0) { $0 + $1.videoCount }
+    }
+
     public var placesVersion: Int {
         members.reduce(membersVersion) { $0 &+ $1.placesVersion }
     }
@@ -309,6 +314,10 @@ public final class CombinedLibrarySource: LibrarySource {
 
     public func fullSizeImage(for asset: LibraryAsset) async -> CGImage? {
         await owner(of: asset.id)?.source.fullSizeImage(for: asset)
+    }
+
+    public func playerItem(for asset: LibraryAsset) async -> AVPlayerItem? {
+        await owner(of: asset.id)?.source.playerItem(for: asset)
     }
 
     public func setFavorite(_ isFavorite: Bool, for asset: LibraryAsset) async throws {

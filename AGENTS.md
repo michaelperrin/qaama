@@ -130,6 +130,13 @@ site/             The website: a standalone Astro project (its own package.json)
   scale, then the crop): Core Image merges that scale with the one that fits the photo in the
   view, and the merged one reads beyond the image (a light band along the borders with texture,
   at some sizes of the view only). Check such a filter as the canvas draws it, on a grainy image.
+- A video (`LibraryAsset.isVideo`, of the Photos library for now) is listed among the photos and
+  looked at, never edited: there is no recipe for it. The editor's session steps onto it like a
+  photo, with a model that never opens (`EditorModel.isVideo`), and `VideoViewer` plays it over
+  the canvas, which stays in place, from `LibrarySource.playerItem(for:)`. Whatever writes a
+  recipe or renders (batch edits, the export, an outgoing file) leaves the videos of a selection
+  out; what the library stores about a photo (favorite, rating, keywords, date, place) is a
+  video's too. Its player never takes the keyboard: the arrow keys stay the editor's.
 - Retouches are strokes in the recipe, in the original's coordinates. What fills them is computed
   by `RetouchRenderer` once per stroke, off the main actor, and only composited by the pipeline;
   each fill depends on the retouches before it, and on the noise reduction of the original it

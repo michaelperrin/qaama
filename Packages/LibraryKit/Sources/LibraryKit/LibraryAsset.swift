@@ -32,9 +32,12 @@ public nonisolated struct LibraryAsset: Identifiable, Hashable, Sendable {
     /// True for a photo still on a card or a camera that was imported already: the import grid
     /// shows it dimmed. Never set for the photos of a library.
     public var isImported = false
-    /// True for a video on a card or a camera: listed with the photos there, to be imported with
-    /// them, under a badge. Never set for the photos of a library, which lists no video.
+    /// True for a video: listed among the photos, at its date, under a badge. It is looked at and
+    /// filed like a photo (favorite, rating, keywords, date, place), never edited: there is no
+    /// recipe for it.
     public var isVideo = false
+    /// How long a video plays, in seconds; 0 for a photo, and for a video whose source doesn't say.
+    public var duration: TimeInterval = 0
 
     public init(id: String, pixelWidth: Int, pixelHeight: Int, creationDate: Date?, isFavorite: Bool, rating: Int = 0,
                 flag: ItemFlag = .none, keywords: [String] = [], modificationDate: Date? = nil, hasEdit: Bool = false,

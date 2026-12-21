@@ -3,6 +3,7 @@ import RenderEngine
 import SwiftUI
 
 /// The Metal preview, with a loading indicator until the original is decoded, or why it couldn't be.
+/// A video plays in its place (`VideoViewer`).
 struct EditorCanvas: View {
     let model: EditorModel
     /// True once the current photo has been loading for long enough to say so. The canvas keeps
@@ -30,7 +31,10 @@ struct EditorCanvas: View {
             } else {
                 Text("Metal is not available on this Mac.").foregroundStyle(.white)
             }
-            if !model.isOpen, let errorMessage = model.errorMessage {
+            if model.isVideo, let asset = model.asset {
+                // Over the canvas, which stays in place for the photos on either side.
+                VideoViewer(source: model.source, asset: asset)
+            } else if !model.isOpen, let errorMessage = model.errorMessage {
                 // In place of the photo: there is nothing else to show, and nothing to dismiss.
                 ContentUnavailableView("Couldn't Open the Photo", systemImage: "exclamationmark.triangle", description: Text(errorMessage))
                     .environment(\.colorScheme, .dark)

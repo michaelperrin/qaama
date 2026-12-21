@@ -5148,6 +5148,54 @@ Interface
 
 - [ ] Extension d'édition pour Photos (`PHEditingExtension`) et extension de partage.
 - [ ] HDR (gain map, EDR sur écran compatible), vidéo courte peut‑être.
+- [ ] Vidéos dans le flux (demande de Michaël du 21/12/2026 : « que les vidéos apparaissent dans
+      le flux […] Il n'y aurait pas les outils d'édition, mais au moins qu'on puisse les consulter
+      et qu'elles soient présentes dans la mosaïque »).
+      - [x] POC : vidéos de la photothèque Photos (21/12/2026, branche `videos-poc`, worktree à
+            part). Arbitrages de Michaël :
+            - flèches dans l'éditeur : « le voisin doit pouvoir être une vidéo, on ne les saute
+              pas » (j'avais proposé de les sauter d'abord) ;
+            - Live Photos dans un dossier (`.HEIC` à côté d'un `.MOV`) : « je pense que c'est un
+              cas qui n'arrive jamais », puis, le même jour, après que j'ai cité l'export des
+              originaux non modifiés de Photos : « Pas d'importance […] on verra ça uniquement
+              en cas de besoin » ; l'appariement n'est donc pas prévu ;
+            - filtre Photos / Vidéos : « oui l'ajouter » ;
+            - compteurs : « N photos · M videos me paraît bien ».
+            Ce qui est fait :
+            - listage : le prédicat PhotoKit prend photos et vidéos (`PhotosFetchPredicate.
+              mediaPredicate`), `LibraryAsset.isVideo` et `duration` viennent de `PHAsset` ;
+              aucun changement de schéma du catalogue ;
+            - index Photos élargi aux vidéos (recherche, lieu, carte, Dates). L'historique des
+              changements ne dit rien de ce que l'index n'a jamais listé : la première passe de
+              chaque lancement compare le nombre d'éléments de la photothèque à celui de l'index
+              et, s'ils diffèrent, compare le tout (`PhotosIndexer.update(verifyingCount:)`) ;
+            - lecture : `LibrarySource.playerItem(for:)` (PhotoKit `requestPlayerItem`, accès
+              réseau permis : lecture en flux depuis iCloud) ; `VideoViewer` joue la vidéo
+              par-dessus le canevas de l'éditeur, qui reste en place ; la session d'édition se
+              pose sur une vidéo sans l'ouvrir (`EditorModel.isVideo`) : onglet Info seul,
+              barre d'outils réduite au favori et à la note ;
+            - pas de lecture automatique : la barre d'espace ou le bouton du lecteur, pour que
+              parcourir la photothèque aux flèches reste silencieux (choix par défaut, à
+              confirmer) ;
+            - `AVPlayerView` dans une vue à nous qui ne prend jamais le clavier, au lieu du
+              `VideoPlayer` de SwiftUI : une fois cliqué, celui-ci garderait les flèches ;
+            - garde-fous : coller des réglages, tourner et exporter en rendu ignorent les
+              vidéos d'une sélection ; une vidéo sort (glisser, partager, original) telle quelle ;
+            - filtre Media du panneau Filter (`LibraryFilters.mediaKind`, natif dans PhotoKit) ;
+              sous-titre « N photos · M videos » (`LibraryCounts`), les vidéos comptées hors du
+              fil principal (`countOfAssets(with:)`), un instant après le listage.
+            Pas vérifié dans l'appli : je ne l'ai pas lancée, le dépôt principal ayant une
+            migration `v14-photos-dimensions` non commitée que ce worktree n'a pas (le
+            catalogue partagé aurait été vidé). À essayer par Michaël une fois la branche
+            ramenée sur cette migration : lecture d'une vidéo locale et d'une vidéo restée dans
+            iCloud, affichage du lecteur par-dessus le canevas, vol de la vignette, note et
+            mots-clés sur une vidéo, duplication (ressource `.video`), durée de
+            `countOfAssets` sur 74 000 éléments.
+      - [ ] Dossiers : listage (`FolderLister`), lecteur de métadonnées AVFoundation, colonnes
+            du catalogue (changement de schéma), vignettes par Quick Look (déjà là).
+      - [ ] Finitions : durée, codec et cadence dans le panneau Info ; type de fichier exporté
+            au glisser (`OutgoingPhoto` annonce `.image`) ; vidéos modifiées dans Photos
+            dupliquées avec leur modification ; visionneuse dans Recently Deleted.
 - [ ] iCloud (si compte développeur), puis déclinaison iPad si le cœur reste portable.
 
 ### Phase 4 — v2 : bibliothèque Cloud (réflexion du 22/11/2026, rien de démarré)

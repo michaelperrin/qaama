@@ -79,9 +79,11 @@ struct AssetThumbnailView: View {
                 case .none: EmptyView()
                 }
                 if asset.isVideo {
-                    // A device's video among its photos: told apart at a glance.
-                    Label("Video", systemImage: "video.fill")
+                    // A video among the photos, told apart at a glance: by how long it plays, as
+                    // in Photos, or by its name where the source doesn't say (a card, a camera).
+                    Label(asset.duration > 0 ? VideoDuration.text(asset.duration) : "Video", systemImage: "video.fill")
                         .labelStyle(.titleAndIcon)
+                        .monospacedDigit()
                         .font(.system(size: 9, weight: .bold))
                         .padding(.horizontal, 5).padding(.vertical, 2)
                         .background(.black.opacity(0.55), in: .capsule)

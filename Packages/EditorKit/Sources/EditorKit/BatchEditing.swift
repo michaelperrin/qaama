@@ -12,6 +12,7 @@ public nonisolated enum BatchEditing {
     /// Copies the saved adjustments of a photo (nothing happens if it has none).
     @MainActor
     public static func copyAdjustments(of asset: LibraryAsset, from source: any LibrarySource, to clipboard: AdjustmentsClipboard = .shared) async throws {
+        guard !asset.isVideo else { throw BatchError.nothingToCopy }
         let input = try await source.editingInput(for: asset)
         defer { source.endEditing(asset) }
         guard let data = input.recipeData, let recipe = try? EditRecipe(jsonData: data) else {
@@ -69,13 +70,13 @@ public nonisolated enum BatchEditing {
     /// Changes and saves the recipe of each photo, reading each photo once, and records the recipes
     /// they had so the whole step can be undone; the undo registers the redo the same way. Returns
     /// the number of photos updated; a photo that fails is logged and skipped, and left out of the
-    /// undo.
+    /// undo. The videos of a selection are left as they are: there is no recipe for a video.
     @MainActor
     @discardableResult
     static func write(_ changes: [(LibraryAsset, RecipeChange)], in source: any LibrarySource, undoManager: UndoManager?, actionName: String) async -> Int {
         var previous: [(LibraryAsset, Data?)] = []
         var written: [(LibraryAsset, Data?)] = []
-        for (asset, change) in changes {
+        for (asset, change) in changes where !asset.isVideo {
             do {
                 let input = try await source.editingInput(for: asset)
                 defer { source.endEditing(asset) }
