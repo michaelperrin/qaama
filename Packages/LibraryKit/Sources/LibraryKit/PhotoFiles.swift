@@ -52,6 +52,15 @@ nonisolated struct IncomingPhoto: Sendable {
     var captureDate: Date?
     var location: GeoCoordinate?
     var recipeData: Data?
+    var snapshotData: Data?
+}
+
+/// The edit the copy of a photo gets in place of the photo's own.
+nonisolated struct CopiedEdit: Sendable {
+    /// The image whose sidecar holds the edit: the one shown, of a pair.
+    var image: URL
+    /// Nil for a copy without any edit.
+    var recipeData: Data?
 }
 
 /// A file moved, or to move, inside a library folder.
@@ -121,11 +130,11 @@ nonisolated enum PhotoFiles {
 
     /// Copies each photo next to itself. A photo is one image, or the images of a RAW + JPEG pair
     /// shown as one photo: they are copied under the same new name, so the copies pair up too.
-    static func duplicate(_ photos: [[URL]]) -> Outcome {
+    static func duplicate(_ photos: [[URL]], with edit: CopiedEdit? = nil) -> Outcome {
         var outcome = Outcome()
         for images in photos {
             do {
-                try outcome.images.append(contentsOf: duplicate(images))
+                try outcome.images.append(contentsOf: duplicate(images, with: edit))
             } catch {
                 outcome.firstError = outcome.firstError ?? error
             }
@@ -135,8 +144,9 @@ nonisolated enum PhotoFiles {
 
     /// Copies the images of one photo, each with its sidecar, under the name the Finder gives a copy:
     /// "IMG_1 copy.jpg", then "IMG_1 copy 2.jpg". The copy's sidecar gets an identifier of its own: with
-    /// the original's, the catalog would take one of the two files for the other.
-    static func duplicate(_ images: [URL]) throws -> [URL] {
+    /// the original's, the catalog would take one of the two files for the other. `edit` replaces the
+    /// edit of the image it names.
+    static func duplicate(_ images: [URL], with edit: CopiedEdit? = nil) throws -> [URL] {
         guard let first = images.first else { return [] }
         let stem = copyStem(for: images)
         var made: [URL] = []
@@ -145,7 +155,12 @@ nonisolated enum PhotoFiles {
                 let copy = first.deletingLastPathComponent().appendingPathComponent(stem).appendingPathExtension(image.pathExtension)
                 try FileManager.default.copyItem(at: image, to: copy)
                 made.append(copy)
-                if var sidecar = try Sidecar.read(forImageAt: image) {
+                var sidecar = try Sidecar.read(forImageAt: image)
+                if let edit, edit.image == image {
+                    sidecar = sidecar ?? Sidecar()
+                    sidecar?.recipeData = edit.recipeData
+                }
+                if var sidecar {
                     sidecar.id = UUID()
                     try sidecar.write(forImageAt: copy)
                 }
@@ -226,7 +241,7 @@ nonisolated enum PhotoFiles {
             let shown = made.first { (try? $0.resourceValues(forKeys: [.contentTypeKey]).contentType)?.conforms(to: .rawImage) == true } ?? made[0]
             let header = try? ImageMetadataReader.read(shown)
             var sidecar = Sidecar(id: UUID(), isFavorite: photo.isFavorite, rating: photo.rating, flag: photo.flag, keywords: photo.keywords,
-                                  recipeData: photo.recipeData)
+                                  recipeData: photo.recipeData, snapshotData: photo.snapshotData)
             if let date = photo.captureDate, header?.captureDate.map({ abs($0.timeIntervalSince(date)) >= 1 }) ?? true {
                 sidecar.captureDate = date
             }

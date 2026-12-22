@@ -29,8 +29,12 @@ public nonisolated struct Sidecar: Hashable, Sendable {
     /// The edit recipe as JSON (an object), or nil when the photo has no edit.
     public var recipeData: Data?
 
+    /// The snapshots of the edit (named versions of it) as JSON (an object), or nil when the photo
+    /// has none. Apart from the recipe: they stay when the photo is reverted to its original.
+    public var snapshotData: Data?
+
     public init(id: UUID = UUID(), isFavorite: Bool = false, rating: Int = 0, flag: ItemFlag = .none, keywords: [String] = [], captureDate: Date? = nil,
-                location: LocationCorrection? = nil, recipeData: Data? = nil)
+                location: LocationCorrection? = nil, recipeData: Data? = nil, snapshotData: Data? = nil)
     {
         self.id = id
         self.isFavorite = isFavorite
@@ -40,6 +44,7 @@ public nonisolated struct Sidecar: Hashable, Sendable {
         self.captureDate = captureDate.map(Self.wholeSeconds)
         self.location = location
         self.recipeData = recipeData
+        self.snapshotData = snapshotData
     }
 
     /// What tells this recipe from another (`recipeDigest(of:)`), nil without an edit.
@@ -58,6 +63,7 @@ public nonisolated struct Sidecar: Hashable, Sendable {
     /// True when nothing is worth keeping: the file should then be deleted, not written.
     public var isEmpty: Bool {
         !isFavorite && rating == 0 && flag == .none && keywords.isEmpty && captureDate == nil && location == nil && recipeData == nil
+            && snapshotData == nil
     }
 
     /// EXIF dates stop at the second, and so does the sidecar's spelling of them.
@@ -112,7 +118,7 @@ public nonisolated struct Sidecar: Hashable, Sendable {
             throw ReadError.malformed(url ?? URL(filePath: "/"))
         }
         let recipe = try (object["recipe"] as? [String: Any]).map(Self.canonical)
-        self.init(
+        try self.init(
             id: id,
             isFavorite: object["favorite"] as? Bool ?? false,
             rating: object["rating"] as? Int ?? 0,
@@ -120,7 +126,8 @@ public nonisolated struct Sidecar: Hashable, Sendable {
             keywords: object["keywords"] as? [String] ?? [],
             captureDate: (object["captureDate"] as? String).flatMap { ISO8601DateFormatter().date(from: $0) },
             location: Self.locationCorrection(object["location"]),
-            recipeData: recipe
+            recipeData: recipe,
+            snapshotData: (object["snapshots"] as? [String: Any]).map(Self.canonical)
         )
     }
 
@@ -159,6 +166,12 @@ public nonisolated struct Sidecar: Hashable, Sendable {
                 throw ReadError.malformed(URL(filePath: "/"))
             }
             object["recipe"] = recipe
+        }
+        if let snapshotData {
+            guard let snapshots = try? JSONSerialization.jsonObject(with: snapshotData) as? [String: Any] else {
+                throw ReadError.malformed(URL(filePath: "/"))
+            }
+            object["snapshots"] = snapshots
         }
         return try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys])
     }

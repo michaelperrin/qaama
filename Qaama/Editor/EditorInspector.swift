@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The panels of the editor's right column, one per icon of its tab picker.
 enum InspectorTab: String, CaseIterable, Identifiable {
-    case info, crop, retouch, adjustments
+    case info, crop, retouch, adjustments, history
 
     var id: Self {
         self
@@ -16,6 +16,7 @@ enum InspectorTab: String, CaseIterable, Identifiable {
         case .crop: String(localized: "Crop & Straighten")
         case .retouch: String(localized: "Retouch")
         case .adjustments: String(localized: "Adjustments")
+        case .history: String(localized: "History")
         }
     }
 
@@ -25,6 +26,7 @@ enum InspectorTab: String, CaseIterable, Identifiable {
         case .crop: "crop.rotate"
         case .retouch: "bandage"
         case .adjustments: "slider.horizontal.3"
+        case .history: "clock.arrow.circlepath"
         }
     }
 
@@ -57,6 +59,7 @@ struct EditorInspector: View {
             case .crop: CropInspector(model: model, ratios: cropRatios) { tab = restingTab }
             case .retouch: RetouchInspector(model: model) { tab = restingTab }
             case .adjustments: AdjustmentsInspector(model: model, presets: presets, luts: luts)
+            case .history: HistoryInspector(model: model)
             }
         }
         // Not the Info tab: it shows what is known of the photo while it opens, as the grid's Info

@@ -344,6 +344,14 @@ public final class CombinedLibrarySource: LibrarySource {
         await owner(of: asset.id)?.source.recipeData(for: asset)
     }
 
+    public func snapshotData(for asset: LibraryAsset) async throws -> Data? {
+        try await source(of: asset).snapshotData(for: asset)
+    }
+
+    public func saveSnapshotData(_ data: Data?, for asset: LibraryAsset) async throws {
+        try await source(of: asset).saveSnapshotData(data, for: asset)
+    }
+
     public func captureDate(for asset: LibraryAsset) -> Date? {
         owner(of: asset.id)?.source.captureDate(for: asset) ?? asset.creationDate
     }
@@ -410,6 +418,10 @@ public final class CombinedLibrarySource: LibrarySource {
         for share in try shares(of: assets) {
             try await share.source.duplicate(share.assets, undoManager: undoManager)
         }
+    }
+
+    public func duplicate(_ asset: LibraryAsset, with edit: EditingOutput, undoManager: UndoManager?) async throws {
+        try await source(of: asset).duplicate(asset, with: edit, undoManager: undoManager)
     }
 
     /// The photos sorted by the member holding them, in the members' order. Throws when a photo is

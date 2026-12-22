@@ -155,7 +155,7 @@ struct LibraryContentView: View {
             let assets = source.unorderedAssets(withIDs: selection)
             Task {
                 do {
-                    try await BatchEditing.apply(change, to: assets, in: source, undoManager: undoManager)
+                    try await BatchEditing.apply(change, to: assets, in: source, undoManager: undoManager, history: .shared)
                 } catch {
                     decisionError = error.localizedDescription
                 }
@@ -633,7 +633,7 @@ struct LibraryContentView: View {
         gridPlace.pending = place.grid
         if let id = place.editedAssetID, source.asset(id: id) != nil {
             photoOpening = nil
-            show(EditorSession(assetID: id, source: source))
+            show(EditorSession(assetID: id, source: source, history: .shared))
         }
     }
 
@@ -665,7 +665,7 @@ struct LibraryContentView: View {
         if let photoOpening {
             fly(photoOpening)
         }
-        let session = EditorSession(assetID: id, source: source)
+        let session = EditorSession(assetID: id, source: source, history: .shared)
         // The grid's Info panel already shows the photo: its histogram, which the editor shows
         // rather than computing it again while the photo opens, and its name, its header and its
         // keywords, which the Info tab shows from the start instead of opening empty.

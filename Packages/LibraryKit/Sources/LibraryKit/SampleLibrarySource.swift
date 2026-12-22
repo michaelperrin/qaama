@@ -50,6 +50,7 @@ public final class SampleLibrarySource: LibrarySource {
     private var byID: [String: LibraryAsset] = [:]
     private var images: [String: CGImage] = [:]
     private var recipes: [String: Data] = [:]
+    private var snapshots: [String: Data] = [:]
     /// The dates the photos were "shot" at, to go back to when a correction is removed.
     private var ownDates: [String: Date] = [:]
 
@@ -199,13 +200,14 @@ public final class SampleLibrarySource: LibrarySource {
         var asset: LibraryAsset
         var image: CGImage?
         var recipe: Data?
+        var snapshots: Data?
         var ownDate: Date?
     }
 
     private nonisolated enum Step: Sendable {
         case remove([String])
         case insert([Entry])
-        case duplicate([String])
+        case duplicate([String], with: EditingOutput?)
     }
 
     @ObservationIgnored private lazy var steps = UndoableSteps<Step>(category: "SampleLibrarySource") { [weak self] step in
@@ -226,8 +228,22 @@ public final class SampleLibrarySource: LibrarySource {
 
     public func duplicate(_ assets: [LibraryAsset], undoManager: UndoManager?) async throws {
         guard capabilities.contains(.duplication) else { throw LibrarySourceError.unsupported(.duplication) }
-        let inverse = try await steps.run(.duplicate(assets.map(\.id)))
+        let inverse = try await steps.run(.duplicate(assets.map(\.id), with: nil))
         steps.register(inverse, named: "Duplicate", with: undoManager)
+    }
+
+    public func duplicate(_ asset: LibraryAsset, with edit: EditingOutput, undoManager: UndoManager?) async throws {
+        guard capabilities.contains(.duplication) else { throw LibrarySourceError.unsupported(.duplication) }
+        let inverse = try await steps.run(.duplicate([asset.id], with: edit))
+        steps.register(inverse, named: "Duplicate", with: undoManager)
+    }
+
+    public func snapshotData(for asset: LibraryAsset) async throws -> Data? {
+        snapshots[asset.id]
+    }
+
+    public func saveSnapshotData(_ data: Data?, for asset: LibraryAsset) async throws {
+        snapshots[asset.id] = data
     }
 
     private func perform(_ step: Step) -> Step? {
@@ -238,7 +254,8 @@ public final class SampleLibrarySource: LibrarySource {
         switch step {
         case let .remove(ids):
             let entries = ids.compactMap { id in
-                byID.removeValue(forKey: id).map { Entry(asset: $0, image: images.removeValue(forKey: id), recipe: recipes.removeValue(forKey: id), ownDate: ownDates.removeValue(forKey: id)) }
+                byID.removeValue(forKey: id).map { Entry(asset: $0, image: images.removeValue(forKey: id), recipe: recipes.removeValue(forKey: id),
+                                                         snapshots: snapshots.removeValue(forKey: id), ownDate: ownDates.removeValue(forKey: id)) }
             }
             return entries.isEmpty ? nil : .insert(entries)
         case let .insert(entries):
@@ -246,7 +263,7 @@ public final class SampleLibrarySource: LibrarySource {
                 insert(entry)
             }
             return entries.isEmpty ? nil : .remove(entries.map(\.asset.id))
-        case let .duplicate(ids):
+        case let .duplicate(ids, edit):
             var copies: [String] = []
             for id in ids {
                 guard let original = byID[id] else { continue }
@@ -261,7 +278,12 @@ public final class SampleLibrarySource: LibrarySource {
                                         modificationDate: original.modificationDate, hasEdit: original.hasEdit, isRAW: original.isRAW,
                                         location: original.location)
                 copy.modificationDate = .now
-                insert(Entry(asset: copy, image: images[id], recipe: recipes[id], ownDate: ownDates[id]))
+                var recipe = recipes[id]
+                if let edit {
+                    recipe = edit.isReset ? nil : edit.recipeData
+                    copy.hasEdit = !edit.isReset
+                }
+                insert(Entry(asset: copy, image: images[id], recipe: recipe, snapshots: snapshots[id], ownDate: ownDates[id]))
                 copies.append(copyID)
             }
             return copies.isEmpty ? nil : .remove(copies)
@@ -273,6 +295,7 @@ public final class SampleLibrarySource: LibrarySource {
         byID[id] = entry.asset
         images[id] = entry.image
         recipes[id] = entry.recipe
+        snapshots[id] = entry.snapshots
         ownDates[id] = entry.ownDate
     }
 

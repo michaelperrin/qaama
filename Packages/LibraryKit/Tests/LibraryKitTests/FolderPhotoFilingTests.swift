@@ -472,4 +472,54 @@ struct FolderPhotoFilingTests {
         await source.waitUntilFilesAreIdle()
         #expect(fixture.names(in: fixture.root) == ["b.png"])
     }
+
+    /// Snapshots are the sidecar's: they outlive the edit, and follow the photo and its copies.
+    @Test func snapshotsStayWithThePhotoAndACopyCanTakeAnotherEdit() async throws {
+        let fixture = try await makeFixture(images: ["a.png"])
+        defer { try? FileManager.default.removeItem(at: fixture.base) }
+        let source = fixture.source
+        let photo = try #require(source.assets.first)
+        let url = fixture.root.appendingPathComponent("a.png")
+        let recipe = Data(#"{"exposure":1}"#.utf8), other = Data(#"{"exposure":2}"#.utf8), snapshots = Data(#"{"entries":[]}"#.utf8)
+        try await source.saveEdit(EditingOutput(recipeData: recipe, renderedJPEG: Data()), for: photo)
+        try await source.saveSnapshotData(snapshots, for: photo)
+        try await source.saveEdit(EditingOutput(recipeData: recipe, renderedJPEG: Data(), isReset: true), for: photo)
+        #expect(try await source.snapshotData(for: photo) == snapshots, "reverting the photo leaves them")
+        #expect(source.asset(id: photo.id)?.hasEdit == false)
+
+        let manager = UndoManager()
+        manager.groupsByEvent = false
+        manager.beginUndoGrouping()
+        try await source.duplicate(photo, with: EditingOutput(recipeData: other, renderedJPEG: Data()), undoManager: manager)
+        manager.endUndoGrouping()
+        let copy = try #require(try Sidecar.read(forImageAt: fixture.root.appendingPathComponent("a copy.png")))
+        #expect(copy.recipeData == other && copy.snapshotData == snapshots && copy.id.uuidString != photo.id)
+        #expect(try Sidecar.read(forImageAt: url)?.recipeData == nil, "the photo is left as it is")
+
+        manager.undo()
+        await source.waitUntilFilesAreIdle()
+        #expect(fixture.names(in: fixture.root) == ["a.png", "a.png.qaama"])
+        manager.redo()
+        await source.waitUntilFilesAreIdle()
+        #expect(try Sidecar.read(forImageAt: fixture.root.appendingPathComponent("a copy.png"))?.recipeData == other)
+
+        // Without its snapshots there is nothing left to keep.
+        try await source.saveSnapshotData(nil, for: photo)
+        #expect(try Sidecar.read(forImageAt: url) == nil)
+    }
+
+    @Test func thePhotosLibraryKeepsSnapshotsInFiles() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("PhotosSnapshots-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = PhotosSnapshots(directory: directory)
+        let data = Data("{}".utf8)
+        #expect(try await store.data(for: "A/L0/001") == nil)
+        try await store.write(data, for: "A/L0/001")
+        await store.copy(from: "A/L0/001", to: "B/L0/001")
+        await store.copy(from: "C/L0/001", to: "D/L0/001")
+        try await store.write(nil, for: "A/L0/001")
+        #expect(try await store.data(for: "A/L0/001") == nil)
+        #expect(try await store.data(for: "B/L0/001") == data)
+        #expect(try await store.data(for: "D/L0/001") == nil)
+    }
 }

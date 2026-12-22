@@ -102,6 +102,9 @@ public protocol LibrarySource: AnyObject, Observable {
     /// Makes a copy of each photo in the library, next to it, with its decisions and its saved
     /// edit. A pair shown as one photo is copied as a pair. Undoing deletes the copies.
     func duplicate(_ assets: [LibraryAsset], undoManager: UndoManager?) async throws
+    /// Same for one photo, the copy getting `edit` in place of the edit the photo has now: a
+    /// new photo made from a version of this one, which is left as it is.
+    func duplicate(_ asset: LibraryAsset, with edit: EditingOutput, undoManager: UndoManager?) async throws
     /// Moves photos into a folder of the library, given by its path from the library's root ("" for
     /// the root), as one step an undo reverts: each image with its sidecar, and a RAW + JPEG pair
     /// whichever half was chosen, so the pair stays together. Photos already there, or not of this
@@ -130,6 +133,13 @@ public protocol LibrarySource: AnyObject, Observable {
     /// Qaama's own edit of a photo, as `editingInput` gives it but without its pixels where the
     /// library can (a folder's sidecar); nil when it has none, or the edit is another app's.
     func recipeData(for asset: LibraryAsset) async -> Data?
+
+    /// The snapshots kept with a photo, as they were given to `saveSnapshotData`; nil when it has
+    /// none. Throws when there may be some that can't be read.
+    func snapshotData(for asset: LibraryAsset) async throws -> Data?
+    /// Replaces the snapshots of a photo (a JSON object the library doesn't look into, as for a
+    /// recipe); nil removes them. The photo's edit isn't touched.
+    func saveSnapshotData(_ data: Data?, for asset: LibraryAsset) async throws
 
     /// Original pixels and previously saved recipe, to open the photo in the editor.
     func editingInput(for asset: LibraryAsset) async throws -> EditingInput
@@ -378,6 +388,18 @@ public extension LibrarySource {
 
     func copy(_: [LibraryAsset], from _: any LibrarySource, toFolder _: String, undoManager _: UndoManager?) async throws -> Int {
         throw LibrarySourceError.unsupported(.adding)
+    }
+
+    func duplicate(_: LibraryAsset, with _: EditingOutput, undoManager _: UndoManager?) async throws {
+        throw LibrarySourceError.unsupported(.duplication)
+    }
+
+    func snapshotData(for _: LibraryAsset) async throws -> Data? {
+        nil
+    }
+
+    func saveSnapshotData(_: Data?, for _: LibraryAsset) async throws {
+        throw LibrarySourceError.unsupported(.editing)
     }
 
     /// Through the editing input, pixels included; sources that keep the recipe apart override it.

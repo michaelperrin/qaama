@@ -149,6 +149,10 @@ une `DatabaseQueue` en mémoire.
 ```
 
 - `favorite` (3/12/2026) : `true` pour un favori, absente sinon, comme le cœur de Photos.
+- `snapshots` (22/12/2026) : les versions nommées de la retouche, un objet que LibraryKit ne lit
+  pas (`{"entries": [{id, name, date, recipe}], "paths": [...]}`, écrit par EditorKit ; les chemins
+  de pinceau et de retouche y sont écrits une fois, `PathPool`). Absent sans snapshot. Survit au
+  retrait de la recette. Pour Photos, le même objet est dans `Application Support/Snapshots`.
 - `captureDate` (6/11/2026) : la date de prise de vue corrigée par l'utilisateur, à la seconde,
   en instant UTC. Absente tant que rien n'est corrigé. L'image n'est jamais réécrite : la
   correction est appliquée à l'EXIF des exports. Remettre la date de l'en-tête retire la clé.

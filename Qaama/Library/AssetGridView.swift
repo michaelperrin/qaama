@@ -580,7 +580,7 @@ struct AssetGridView: View {
         }
         actions.copyAdjustments = { asset in run { try await BatchEditing.copyAdjustments(of: asset, from: source) } }
         actions.pasteAdjustments = { asset in
-            run { try await BatchEditing.pasteAdjustments(to: targets(for: asset), in: source, undoManager: undoManager) }
+            run { try await BatchEditing.pasteAdjustments(to: targets(for: asset), in: source, undoManager: undoManager, history: .shared) }
         }
         actions.adjustDate = { asset in onAdjustDate?(targets(for: asset)) }
         // Copied from the photo clicked, as its adjustments are; given to every photo the menu acts on.

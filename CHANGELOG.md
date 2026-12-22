@@ -11,6 +11,19 @@ detail in `docs/FEATURES.md`.
   narrower, and the map of the Location row takes its whole width.
 - Show JPEG Twins of RAW Files, which isn't a filter, moved from the Filter panel to the View menu.
 
+### Editor
+- A History tab in the inspector lists what you did to the photo, day by day, with the time of
+  each step and, for a slider, where it went from and to. Point at a step to see the photo as
+  it was then, click it to go back to it: the steps made since stay in the list, and Undo
+  brings you back. The history is kept when you close the photo or quit, and includes what you
+  paste or rotate from the grid.
+- Snapshots: at the top of the History tab, + keeps the photo as it is now under a name of your
+  choice. Point at a snapshot to see it, click it to go back to it. They stay until you delete
+  them, even if you revert the photo to its original, and those of a photo in a folder follow it
+  to another disk or Mac.
+- From a snapshot or a step of the history, a secondary click duplicates the photo as it was at
+  that version, next to the one you are editing.
+
 ## 2026-12-21
 
 ### Library

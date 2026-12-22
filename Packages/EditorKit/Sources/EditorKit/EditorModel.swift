@@ -57,9 +57,38 @@ public final class EditorModel {
     @ObservationIgnored private var keywordsWereEdited = false
     public private(set) var undoStack: [EditRecipe] = []
     public private(set) var redoStack: [EditRecipe] = []
-    /// What the Edit menu calls each step of the two stacks.
-    private var undoNames: [String] = []
-    private var redoNames: [String] = []
+    /// The steps made since the photo was opened, oldest first, one per entry of `undoStack`:
+    /// what the History tab lists, and where the Edit menu takes the names of its steps. Undoing
+    /// a step takes it off the list.
+    public private(set) var history: [EditHistoryEntry] = []
+    /// The steps undone, one per entry of `redoStack`, for the redo to put back as they were.
+    private var undoneHistory: [EditHistoryEntry] = []
+    /// What was kept of the photo's history before it was opened, oldest first, down to the photo
+    /// as the editor found it (`EditHistoryLog.starting`). Empty until the store has been read.
+    public private(set) var keptHistory: [EditHistoryEntry] = []
+    /// Where the history is kept from one session to the next; nil keeps none (tests, previews).
+    @ObservationIgnored private let historyStore: EditHistoryStore?
+    /// The reading of what was kept: a save waits for it, so it never writes over steps it hasn't read.
+    @ObservationIgnored private var historyLoading: Task<Void, Never>?
+    /// The snapshots of the photo, which the library keeps with it.
+    public let snapshots: SnapshotList
+    /// True while a copy of the photo is made from one of its versions.
+    public private(set) var isDuplicating = false
+    /// The version (step of the history, snapshot) the canvas shows in place of the recipe, while the
+    /// pointer is on it. Like the LUT being tried, it stays out of what the views observe.
+    @ObservationIgnored private var versionPreview: EditRecipe?
+
+    /// The model masks and the retouch fills of a version that isn't the edit in place.
+    private struct VersionParts {
+        let recipe: EditRecipe
+        let masks: [UUID: CIImage]
+        let fills: [UUID: CIImage]
+    }
+
+    /// Those of the last versions shown: going over the list again doesn't compute them again.
+    @ObservationIgnored private var versionParts: [VersionParts] = []
+    private static let keptVersionParts = 4
+    @ObservationIgnored private var versionPartsResolution: Task<Void, Never>?
     /// Header of the original (EXIF), read when the editor opens; nil when the source gives no file.
     private var header: ImageMetadata?
     /// The read of that header, for the export, which may be asked for before it has finished.
@@ -292,6 +321,9 @@ public final class EditorModel {
 
     /// What the canvas shows: the recipe, plus the stroke being painted and the LUT being tried.
     private var previewRecipe: EditRecipe {
+        if let versionPreview {
+            return versionPreview
+        }
         var shown = currentStroke.map { recipe(adding: $0) } ?? recipe
         if let lutPreview, shown.layers.indices.contains(selectedLayerIndex ?? 0) {
             let index = selectedLayerIndex ?? 0
@@ -884,6 +916,8 @@ public final class EditorModel {
     /// ends so the undo history gets one entry per gesture, not one per pixel.
     public var recipe = EditRecipe.identity {
         didSet {
+            // Whatever changed the edit, the canvas goes back to showing it.
+            versionPreview = nil
             inspector.update(recipe: recipe, selectedLayerID: selectedLayerID)
             // Set only when it flips: what reads it (the toolbar's Compare, the menu) isn't
             // evaluated again at every position of a slider.
@@ -925,15 +959,18 @@ public final class EditorModel {
 
     public init(assetID: LibraryAsset.ID, source: any LibrarySource, renderer: CanvasRenderer? = CanvasRenderer(),
                 preparation: Task<PreparedPhoto, Error>? = nil, luts: LUTLibrary = .shared, autosaveDelay: Duration = .seconds(1),
-                saves: EditorSaves = .shared)
+                saves: EditorSaves = .shared, history: EditHistoryStore? = nil)
     {
         self.assetID = assetID
+        historyStore = history
+        snapshots = SnapshotList.list(for: assetID, in: source)
         self.autosaveDelay = autosaveDelay
         self.source = source
         self.renderer = renderer
         self.preparation = preparation
         self.luts = luts
         saves.register(self)
+        snapshots.onError = { [weak self] in self?.errorMessage = $0 }
     }
 
     // MARK: - Derived state
@@ -1025,6 +1062,8 @@ public final class EditorModel {
                 }
             }
             checkpoint = recipe
+            loadHistory(openedAt: recipe)
+            snapshots.load()
             sourceImage = photo.sourceImage
             // The canvas is the session's: from now on its zoom is about this photo.
             renderer?.viewportChanged = { [weak self] in self?.viewportChanged() }
@@ -1084,6 +1123,7 @@ public final class EditorModel {
         histogramTask?.cancel()
         hueHistogramTask?.cancel()
         viewportSettling?.cancel()
+        versionPartsResolution?.cancel()
         undoManager?.removeAllActions(withTarget: self)
         if preparation == nil, let asset, !asset.isVideo {
             let source = source
@@ -1181,16 +1221,20 @@ public final class EditorModel {
     /// named in the Edit menu after what changed (`EditActionName`).
     public func commitChange() {
         guard recipe != checkpoint else { return }
-        commitChange(named: EditActionName.describing(from: checkpoint, to: recipe))
+        commitChange(named: EditActionName.describing(from: checkpoint, to: recipe), values: EditActionName.amountChange(from: checkpoint, to: recipe))
     }
 
     /// Same, under the name the Edit menu shows after Undo and Redo.
     public func commitChange(named actionName: String) {
+        commitChange(named: actionName, values: nil)
+    }
+
+    private func commitChange(named actionName: String, values: EditHistoryEntry.ValueChange?) {
         guard recipe != checkpoint else { return }
         undoStack.append(checkpoint)
-        undoNames.append(actionName)
+        history.append(EditHistoryEntry(name: actionName, values: values, recipe: recipe))
         redoStack.removeAll()
-        redoNames.removeAll()
+        undoneHistory.removeAll()
         checkpoint = recipe
         registerUndo(named: actionName)
         scheduleSave()
@@ -1222,9 +1266,12 @@ public final class EditorModel {
     /// this through it; the inspector's button goes through the manager too so both stay in sync.
     public func undo() {
         guard let previous = undoStack.popLast() else { return }
-        let name = undoNames.popLast() ?? EditActionName.several
+        let entry = history.popLast()
+        let name = entry?.name ?? EditActionName.several
         redoStack.append(recipe)
-        redoNames.append(name)
+        if let entry {
+            undoneHistory.append(entry)
+        }
         recipe = previous
         checkpoint = previous
         // Registered while undoing, the manager files this as the matching redo.
@@ -1234,13 +1281,177 @@ public final class EditorModel {
 
     public func redo() {
         guard let next = redoStack.popLast() else { return }
-        let name = redoNames.popLast() ?? EditActionName.several
+        // Back as it was, its date included: the step was made then, not now.
+        let entry = undoneHistory.popLast() ?? EditHistoryEntry(name: EditActionName.several, recipe: next)
+        let name = entry.name
         undoStack.append(recipe)
-        undoNames.append(name)
+        history.append(entry)
         recipe = next
         checkpoint = next
         registerUndo(named: name)
         scheduleSave()
+    }
+
+    // MARK: - History
+
+    /// The photo as the editor found it: the last of the steps kept, and where this session's start.
+    public var openingEntry: EditHistoryEntry? {
+        keptHistory.last
+    }
+
+    /// The step the photo is at: the last one made, or the photo as it was opened.
+    public var currentHistoryEntry: EditHistoryEntry? {
+        history.last ?? openingEntry
+    }
+
+    /// What the History tab lists, oldest first: the steps kept and this session's, those that
+    /// moved the same setting in a row as one.
+    public var historyLog: [EditHistoryEntry] {
+        EditHistoryLog.merged(keptHistory + history)
+    }
+
+    private func historyEntry(_ id: EditHistoryEntry.ID) -> EditHistoryEntry? {
+        history.first { $0.id == id } ?? keptHistory.first { $0.id == id }
+    }
+
+    /// Reads what was kept of the photo's history, without holding the opening for it: the steps
+    /// of earlier sessions join the list when they arrive.
+    private func loadHistory(openedAt opened: EditRecipe) {
+        guard let historyStore else {
+            keptHistory = EditHistoryLog.starting([], at: opened)
+            return
+        }
+        let assetID = assetID
+        historyLoading = Task { [weak self] in
+            let kept = await historyStore.entries(for: assetID)
+            self?.keptHistory = EditHistoryLog.starting(kept, at: opened)
+        }
+    }
+
+    /// Writes the history as it stands. Called once an edit is saved: what is kept follows what
+    /// the photo holds, steps undone since the last save included.
+    private func saveHistory() async {
+        guard let historyStore else { return }
+        await historyLoading?.value
+        await historyStore.write(keptHistory + history, for: assetID)
+    }
+
+    // MARK: - Versions: steps of the history and snapshots
+
+    private func content(of version: EditVersion) -> (name: String, recipe: EditRecipe)? {
+        switch version {
+        case let .step(id): historyEntry(id).map { ($0.name, $0.recipe) }
+        case let .snapshot(id): snapshots.snapshots.first { $0.id == id }.map { ($0.name, $0.recipe) }
+        }
+    }
+
+    /// Brings the photo back to a version, as a new step: the ones made since stay in the history,
+    /// and undo takes the photo back to where it was.
+    public func revert(to version: EditVersion) {
+        guard let (name, target) = content(of: version) else { return }
+        // A change no gesture committed yet is a step of its own, not part of the way back.
+        commitChange()
+        recipe = target
+        commitChange(named: EditActionName.revert(to: name))
+    }
+
+    /// Shows a version on the canvas without going back to it; nil shows the edit again.
+    public func preview(_ version: EditVersion?) {
+        let shown = version.flatMap(content)?.recipe
+        // The step the photo is at is the edit itself.
+        let preview = shown == recipe ? nil : shown
+        guard preview != versionPreview else { return }
+        versionPreview = preview
+        renderPreview()
+        resolveVersionParts()
+    }
+
+    /// Keeps a version, the edit in place by default, as a snapshot, and returns its identifier for
+    /// the user to name it; nil when the photo's snapshots couldn't be read.
+    @discardableResult
+    public func createSnapshot(of version: EditVersion? = nil) -> EditSnapshot.ID? {
+        guard snapshots.isReady else { return nil }
+        commitChange()
+        guard let kept = version.map({ content(of: $0)?.recipe }) ?? recipe else { return nil }
+        let snapshot = EditSnapshot(name: EditSnapshot.nextName(after: snapshots.snapshots), recipe: kept)
+        snapshots.perform(.add(snapshot), named: "New Snapshot", undoManager: undoManager)
+        return snapshot.id
+    }
+
+    /// Names a snapshot; an empty name leaves the one it has.
+    public func renameSnapshot(_ id: EditSnapshot.ID, to name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        snapshots.perform(.rename(id, name), named: "Rename Snapshot", undoManager: undoManager)
+    }
+
+    public func deleteSnapshot(_ id: EditSnapshot.ID) {
+        // The pointer is on it, and won't say it left a row that is gone.
+        preview(nil)
+        snapshots.perform(.remove(id), named: "Delete Snapshot", undoManager: undoManager)
+    }
+
+    /// Makes a copy of the photo in the library with a version as its edit. This photo stays as it is.
+    public func duplicatePhoto(from version: EditVersion) async {
+        guard !isDuplicating, let asset, let edit = content(of: version)?.recipe else { return }
+        isDuplicating = true
+        defer { isDuplicating = false }
+        do {
+            // The copy takes the photo's snapshots along: the last one made must be written.
+            await snapshots.waitUntilIdle()
+            let rendered = edit.isIdentity ? Data() : try await renderJPEG(of: edit)
+            try await source.duplicate(asset, with: EditingOutput(recipeData: edit.jsonData(), renderedJPEG: rendered, isReset: edit.isIdentity),
+                                       undoManager: undoManager)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Computes, in the background, the model masks and the retouch fills of the version shown, then
+    /// renders it again: until then it shows with those of the edit in place, for what they share.
+    private func resolveVersionParts() {
+        versionPartsResolution?.cancel()
+        guard let shown = versionPreview, let sourceImage, !versionParts.contains(where: { $0.recipe == shown }) else { return }
+        let components = shown.layers.filter(\.isEnabled).flatMap { $0.mask?.components ?? [] }.filter(\.kind.needsModel)
+        guard !components.isEmpty || !shown.retouches.isEmpty else { return }
+
+        // What was computed for the edit in place serves for the same masks in the same frame, and
+        // for the retouches both start with, filled on the same decoding of the photo.
+        let current = recipe.layers.flatMap { $0.mask?.components ?? [] }
+        let hasSameFrame = Self.maskFrame(of: shown.geometry) == Self.maskFrame(of: recipe.geometry)
+        var masks = !hasSameFrame ? [:] : maskImages.filter { id, _ in
+            components.first { $0.id == id }?.kind == current.first { $0.id == id }?.kind
+        }
+        let sharedCount = shown.sourceDenoise == retouchDenoise ? zip(shown.retouches, filledRetouches).prefix { $0 == $1 }.count : 0
+        let sharedIDs = Set(shown.retouches.prefix(sharedCount).map(\.id))
+        let sharedFills = retouchFills.filter { sharedIDs.contains($0.key) }
+
+        let retouches = shown.retouches
+        let image = sourceImage.image(denoise: shown.sourceDenoise)
+        let reference = GeometryRenderer.straighten(sourceImage.proxy ?? sourceImage.image, with: shown.geometry ?? Geometry())
+        let resolveMask = resolveMask
+        versionPartsResolution = Task { [weak self] in
+            let fills = retouches.isEmpty ? [:] : await Task.detached(priority: .userInitiated) {
+                RetouchRenderer.resolveAll(retouches, image: image, existing: sharedFills)
+            }.value
+            for component in components where masks[component.id] == nil {
+                guard !Task.isCancelled else { return }
+                // A mask that can't be made is told when the version becomes the edit, not in passing.
+                if let mask = try? await resolveMask(component.kind, reference) {
+                    masks[component.id] = mask
+                }
+            }
+            guard !Task.isCancelled, let self else { return }
+            versionParts = (versionParts + [VersionParts(recipe: shown, masks: masks, fills: fills)]).suffix(Self.keptVersionParts)
+            if versionPreview == shown {
+                renderPreview()
+            }
+        }
+    }
+
+    /// What a model mask depends on besides the photo: the frame it was looked at in.
+    private static func maskFrame(of geometry: Geometry?) -> Geometry {
+        geometry?.withoutCrop ?? Geometry()
     }
 
     private func registerUndo(named actionName: String, isRedo: Bool = false) {
@@ -1280,14 +1491,17 @@ public final class EditorModel {
         // A source decoded with noise reduction changes at every position of its sliders: only the
         // decoded original and its proxy may have their retouched copy cached.
         let sourceIsStable = source === sourceImage.image || source === sourceImage.proxy
+        // A version has masks and fills of its own.
+        let parts = versionPreview.flatMap { version in versionParts.first { $0.recipe == version } }
+        let masks = parts?.masks ?? maskImages, fills = parts?.fills ?? retouchFills
         let shown: CIImage = if isShowingOriginal {
             original
         } else if isCropping {
             // The crop tool frames the straightened image: show it whole, the frame does the cropping.
-            RenderPipeline.apply(recipe, to: source, geometry: recipe.geometry?.withoutCrop, masks: maskImages, fills: retouchFills, luts: luts, scale: scale,
+            RenderPipeline.apply(recipe, to: source, geometry: recipe.geometry?.withoutCrop, masks: masks, fills: fills, luts: luts, scale: scale,
                                  imageIsStable: sourceIsStable)
         } else {
-            RenderPipeline.apply(recipe, to: source, geometry: recipe.geometry, masks: maskImages, fills: retouchFills, luts: luts, scale: scale,
+            RenderPipeline.apply(recipe, to: source, geometry: recipe.geometry, masks: masks, fills: fills, luts: luts, scale: scale,
                                  imageIsStable: sourceIsStable)
         }
         if usesProxy != showsProxy {
@@ -1296,8 +1510,12 @@ public final class EditorModel {
         }
         renderer?.imageScale = scale
         let marked = ClippingOverlay.apply(clippingHighlight.zones, to: shown)
-        renderer?.image = showsMaskOverlay || maskPreview != nil ? withMaskOverlay(marked, of: recipe, source: source) : marked
-        scheduleMaskThumbnails(of: recipe, sourceImage: sourceImage)
+        // The mask tint and the thumbnails are about the masks being edited, not those of a version.
+        let isVersion = versionPreview != nil
+        renderer?.image = !isVersion && (showsMaskOverlay || maskPreview != nil) ? withMaskOverlay(marked, of: recipe, source: source) : marked
+        if !isVersion {
+            scheduleMaskThumbnails(of: recipe, sourceImage: sourceImage)
+        }
         scheduleHistogram(of: shown)
         scheduleHueHistogram(of: recipe, source: source)
     }
@@ -1490,6 +1708,7 @@ public final class EditorModel {
             let output = try await EditingOutput(recipeData: edit.jsonData(), renderedJPEG: renderJPEG(of: edit), isReset: edit.isIdentity)
             try await source.saveEdit(output, for: asset)
             savedRecipe = edit
+            await saveHistory()
             logger.notice("Saved edit of \(self.assetID, privacy: .public) in \((ContinuousClock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
         } catch {
             errorMessage = error.localizedDescription

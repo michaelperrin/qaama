@@ -27,4 +27,26 @@ public struct Retouch: Codable, Hashable, Sendable, Identifiable {
         self.radius = radius
         self.algorithm = algorithm
     }
+
+    // Written by hand for the path alone, which a document of many recipes holds once (`PathPool`).
+
+    private enum CodingKeys: String, CodingKey {
+        case id, points, radius, algorithm
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        points = try container.decodePath(forKey: .points, of: decoder)
+        radius = try container.decode(Double.self, forKey: .radius)
+        algorithm = try container.decode(Int.self, forKey: .algorithm)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(path: points, forKey: .points, of: encoder)
+        try container.encode(radius, forKey: .radius)
+        try container.encode(algorithm, forKey: .algorithm)
+    }
 }

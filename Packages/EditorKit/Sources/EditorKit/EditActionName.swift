@@ -15,6 +15,17 @@ nonisolated enum EditActionName {
     static let several = "Adjustments"
     static let revertToOriginal = "Revert to Original"
     static let resetAdjustments = "Reset Adjustments"
+    /// Where a history starts: the photo without any edit, or with the edit it was found with.
+    static let original = "Original"
+    static let opened = "Opened Photo"
+
+    /// "Revert to Exposure": going back to a step of the history, named after it. Going back to a
+    /// step that was itself a way back keeps its name, which already says where the photo is.
+    static func revert(to stepName: String) -> String {
+        stepName.hasPrefix(revertPrefix) ? stepName : revertPrefix + stepName
+    }
+
+    private static let revertPrefix = "Revert to "
 
     /// "Reset Curves": the card's title after the verb.
     static func reset(_ part: AdjustmentPart) -> String {
@@ -162,15 +173,35 @@ nonisolated enum EditActionName {
 
     // MARK: - Adjustments
 
+    /// The sliders that hold one amount each, under the names the inspector gives them.
+    private static let amounts: [(WritableKeyPath<AdjustmentSet, Double?> & Sendable, String)] = [
+        (\.temperature, "Temperature"), (\.tint, "Tint"), (\.exposure, "Exposure"), (\.brightness, "Brightness"),
+        (\.highlights, "Highlights"), (\.shadows, "Shadows"), (\.whites, "Whites"), (\.blackPoint, "Black Point"), (\.contrast, "Contrast"), (\.vibrance, "Vibrance"),
+        (\.saturation, "Saturation"), (\.sharpness, "Sharpness"), (\.texture, "Texture"), (\.clarity, "Clarity"),
+        (\.dehaze, "Dehaze"), (\.grain, "Grain"),
+    ]
+
+    /// The amount before and after, when the only difference between the two recipes is one of
+    /// those sliders, on one layer: what the History tab writes next to the step's name. An amount
+    /// never set reads as 0, as its slider shows it.
+    static func amountChange(from old: EditRecipe, to new: EditRecipe) -> EditHistoryEntry.ValueChange? {
+        guard old.layers.count == new.layers.count else { return nil }
+        for index in old.layers.indices where old.layers[index] != new.layers[index] {
+            let before = old.layers[index].adjustments, after = new.layers[index].adjustments
+            for (keyPath, _) in amounts where before[keyPath: keyPath] != after[keyPath: keyPath] {
+                // Nothing else changed if the old recipe with that one amount is the new one.
+                var moved = old
+                moved.layers[index].adjustments[keyPath: keyPath] = after[keyPath: keyPath]
+                return moved == new ? .init(from: before[keyPath: keyPath] ?? 0, to: after[keyPath: keyPath] ?? 0) : nil
+            }
+            return nil
+        }
+        return nil
+    }
+
     private static func adjustmentNames(from old: AdjustmentSet, to new: AdjustmentSet) -> [String] {
         var names: [String] = []
-        let values: [(KeyPath<AdjustmentSet, Double?>, String)] = [
-            (\.temperature, "Temperature"), (\.tint, "Tint"), (\.exposure, "Exposure"), (\.brightness, "Brightness"),
-            (\.highlights, "Highlights"), (\.shadows, "Shadows"), (\.whites, "Whites"), (\.blackPoint, "Black Point"), (\.contrast, "Contrast"), (\.vibrance, "Vibrance"),
-            (\.saturation, "Saturation"), (\.sharpness, "Sharpness"), (\.texture, "Texture"), (\.clarity, "Clarity"),
-            (\.dehaze, "Dehaze"), (\.grain, "Grain"),
-        ]
-        for (keyPath, name) in values where old[keyPath: keyPath] != new[keyPath: keyPath] {
+        for (keyPath, name) in amounts where old[keyPath: keyPath] != new[keyPath: keyPath] {
             names.append(name)
         }
         for group in AdjustmentGroup.allCases where old.isEnabled(group) != new.isEnabled(group) {

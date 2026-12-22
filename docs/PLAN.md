@@ -3358,6 +3358,107 @@ Interface
         vérité ;
       - les gestes regroupés tels qu'aujourd'hui (une entrée par geste, pas par mouvement de
         curseur), et peut-être fusionner les retouches successives d'un même réglage.
+      - **Cadrage du 30/11 et du 17/12/2026.** Demande de Michaël : « Dans un panel, on pourrait
+        voir toutes les modifs faites sur la photo ("Exposure changed", "Temperature changed")
+        avec date et heure. Et on pourrait créer des snapshots (nommés). En passant la souris sur
+        chaque snapshot, on verrait la prévisualisation de la photo à cette étape et on pourrait
+        y revenir. Voire créer une photo dupliquée à partir de cette version. » Ses arbitrages :
+        journal local à la machine (« Stockage local : ok »), panneau en onglet de l'inspecteur
+        (« tentons l'onglet »). Proposé et non contredit : le journal (automatique, élagable) et
+        les snapshots (nommés, jamais élagués) sont deux objets ; rien dans la recette, que
+        « Reset » supprime ; des recettes entières par étape plutôt que des écarts (à mesurer
+        avec beaucoup de traits de pinceau) ; revenir à une étape ajoute une étape au lieu de
+        tronquer la suite ; l'historique ne couvre que la recette (ni note, ni drapeau, ni
+        mots-clés). Snapshots : dans le sidecar pour les dossiers, pour qu'ils suivent la photo
+        (« Oui ok pour le sidecar pour les dossiers », 17/12/2026) ; en local pour Photos.
+        Question de Michaël le même jour : mettre aussi tout le journal dans le sidecar
+        serait-il trop lourd ? Non mesuré ; à mesurer à l'étape 2 (taille d'une recette simple
+        et d'une recette chargée en traits de pinceau, fois quelques centaines d'étapes) avant
+        de fermer la porte. Ce qui pèse contre, au-delà des octets : le sidecar est réécrit en
+        entier à chaque enregistrement et relu par les scans.
+      - [x] **Étape 1, le 17/12/2026 : l'onglet History sur la session en cours.**
+        `EditHistoryEntry` (nom, date, recette d'après) ; `EditorModel.history` remplace
+        `undoNames` et suit la pile d'annulation (⌘Z retire la dernière entrée, le rétablissement
+        la remet avec sa date) ; `openingEntry` est la photo telle qu'ouverte, dernière ligne de
+        la liste. `revert(toHistoryEntry:)` pose la recette de l'étape comme une nouvelle étape
+        « Revert to … », annulable. Survol : `previewHistoryEntry` fait rendre la recette de
+        l'étape par le canevas à la place de la recette (comme la LUT essayée), après 120 ms sur
+        la ligne ; aucune vignette stockée. Après un clic, la liste glisse une autre ligne sous
+        un pointeur immobile : elle n'est pas prévisualisée tant que le pointeur n'a pas bougé
+        (`onContinuousHover` en coordonnées de la fenêtre), sinon elle masquerait le résultat du
+        clic. Limites connues : les masques calculés par modèle et les remplissages de retouche
+        que la recette courante n'a plus ne sont pas recalculés pour l'aperçu (l'étape s'affiche
+        sans eux) ; les noms restent des chaînes anglaises ; survol et clic non essayés à la
+        main, seulement compilés et testés par le modèle (`EditorHistoryTests`).
+      - [x] **Étape 2, le 17/12/2026 : le journal enregistré** (« ok pour l'étape 1, on passe à
+        l'étape 2 », après essai de Michaël).
+        - `EditHistoryStore` (acteur, EditorKit) : un fichier par photo, nommé d'après son
+          identifiant, dans `Application Support/History`. Lu à l'ouverture sans la retenir
+          (les étapes des sessions passées rejoignent la liste à leur arrivée), réécrit après
+          chaque enregistrement réussi de la recette ; un enregistrement attend la lecture. Sans
+          magasin (tests, aperçus) rien n'est gardé : l'appli passe `.shared` à `EditorSession`
+          et à `BatchEditing`.
+        - `EditHistoryLog.starting` : le journal gardé se termine toujours par la photo telle
+          qu'on la trouve. Si la recette n'est pas celle de la dernière étape gardée (modifiée
+          ailleurs, ou avant l'historique), une étape « Opened Photo » (« Original » sans
+          retouche) repart de là. Piège trouvé par les tests : une photo sans retouche est lue
+          avec un calque d'identifiant neuf à chaque fois, deux recettes vides ne sont donc pas
+          égales ; elles sont comparées à part (`isUntouched`).
+        - **Mesure, et format qui en découle.** Recettes simples, 200 étapes : 46 Ko de JSON,
+          6 Ko compressés (LZFSE), 1,6 ms. 200 traits de pinceau de 150 points, chaque étape
+          tenant la recette entière donc tous les traits d'avant : 136 Mo de JSON, 40 Mo
+          compressés, 11,6 s (Debug). Inacceptable (Michaël : « effectivement je n'avais pas
+          pensé aux brushes qui seraient lourds »). D'où `PathPool` (EditModel) : placé dans le
+          `userInfo` de l'encodeur, il fait écrire à chaque trait de pinceau et à chaque retouche
+          le numéro de son chemin au lieu de ses points, et le fichier écrit chaque chemin une
+          fois. Même cas : 415 Ko en 130 ms. Sans réserve de chemins une recette s'écrit entière,
+          le sidecar ne change pas. Les recettes restent entières par étape, sans écarts.
+        - Valeurs : `EditActionName.amountChange` rend l'avant et l'après quand la seule
+          différence entre deux recettes est un curseur à une valeur, sur un calque ; affiché
+          comme les curseurs (« +0.35 → +0.80 »). Les autres réglages (vignette, mélangeur,
+          courbes, géométrie) n'ont pas encore de valeurs.
+        - Fusion : `EditHistoryLog.merged` réunit les étapes consécutives du même curseur dont
+          les valeurs se suivent (même nom sur un autre calque : pas fusionné), en gardant la
+          dernière. Appliquée à l'affichage et à l'écriture ; la pile d'annulation reste à un
+          geste par étape. Élagage : les 200 dernières étapes après fusion.
+        - Grille : coller des réglages, tourner ou retourner écrivent une étape par photo ;
+          leur annulation la retire, leur rétablissement en écrit une nouvelle
+          (`BatchEditing.RecordedSteps`).
+        - Onglet : une section par jour (« Today », « Yesterday », puis la date).
+        - Écarté pour l'instant : les noms structurés et `Codable` annoncés. Les noms restent
+          les chaînes anglaises du menu Edit, écrites telles quelles dans le fichier ; à
+          reprendre quand l'appli sera traduite (pas de rétrocompatibilité d'ici là).
+        - Reste : le fichier d'une photo supprimée ou déplacée hors de la bibliothèque n'est
+          pas nettoyé ; une copie ne reprend pas l'historique de son modèle ; aperçu au survol
+          toujours sans les masques par modèle ni les remplissages que la recette n'a plus ;
+          persistance et étapes de la grille essayées par les tests seulement, pas à la main.
+      - [x] **Étape 3, le 22/12/2026 : les snapshots, et la copie à partir d'une version**
+        (« On peut poursuivre avec la création des snapshots ? »).
+        - `EditSnapshot` (nom, date à la seconde, recette entière) ; `SnapshotList` (EditorKit)
+          tient ceux d'une photo, une seule liste vivante par photo et source : les annulations
+          la gardent et passent par la source, donc annuler après avoir changé de photo, ou
+          après l'avoir rouverte, fonctionne. Chaque écriture relit ce qui est gardé et y
+          applique son changement. Des snapshots illisibles ne sont jamais écrasés : l'erreur
+          s'affiche et le bouton + est désactivé.
+        - Stockage opaque pour LibraryKit, comme la recette (`LibrarySource.snapshotData`,
+          `saveSnapshotData`) : clé `snapshots` du sidecar pour un dossier, un fichier par photo
+          dans `Application Support/Snapshots` pour Photos (`PhotosSnapshots`). Les chemins de
+          pinceau y sont écrits une fois, quel que soit le nombre de snapshots
+          (`PathPooledDocument`, partagé avec le journal). Le sidecar reste en version 2.
+        - Copie à partir d'une version : `LibrarySource.duplicate(_:with:undoManager:)`. Dossier :
+          la recette va dans le sidecar de la copie. Photos : la copie est créée depuis les seuls
+          originaux et reçoit la retouche dans la même transaction
+          (`PHContentEditingOutput(placeholderForCreatedAsset:)`). Une copie, celle-ci ou
+          l'ordinaire, emporte les snapshots ; pas le journal.
+        - Aperçu exact : les masques par modèle et les remplissages de retouche d'une version
+          sont calculés en fond pour elle (`resolveVersionParts`), en reprenant ceux de la
+          retouche en cours quand ils sont communs, et gardés pour les quatre dernières versions
+          montrées. Lève la limite notée aux étapes 1 et 2, pour le journal aussi.
+        - Reste : la création de la copie dans Photos n'est pas testable sans photothèque, à
+          essayer à la main ; une copie faite depuis l'éditeur n'est signalée par rien d'autre
+          que son arrivée dans la grille.
+      - [ ] Étape 4 : snapshots automatiques (export, avant un preset ou un collage), comparer
+        avec un snapshot plutôt qu'avec l'original.
 - [ ] Import de photos depuis une carte SD ou un appareil (demande de Michaël, 19/11/2026) :
       la carte apparaît dans la barre latérale, on voit ses vignettes, on choisit les photos, la
       destination (dossier ou album Photos) et les options, puis on importe. Rien n'est codé

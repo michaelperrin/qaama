@@ -53,17 +53,20 @@ public final class EditorSession {
     /// photo further that way is the one most likely to be asked for, so it is read ahead first.
     @ObservationIgnored private var direction = 1
     private let logger = Logger(subsystem: "fr.michaelperrin.qaama", category: "EditorSession")
+    /// Where each photo's edit history is kept; nil keeps none (tests).
+    @ObservationIgnored private let history: EditHistoryStore?
 
     public init(assetID: LibraryAsset.ID, source: any LibrarySource, renderer: CanvasRenderer? = CanvasRenderer(),
-                settleDelay: Duration = .milliseconds(200))
+                settleDelay: Duration = .milliseconds(200), history: EditHistoryStore? = nil)
     {
         self.source = source
+        self.history = history
         self.renderer = renderer
         self.settleDelay = settleDelay
         // A video isn't read for editing: its model shows it as it is.
         let preparation = source.asset(id: assetID)?.isVideo == true ? nil : Self.preparation(of: assetID, in: source, after: nil)
         preparations[assetID] = preparation
-        model = EditorModel(assetID: assetID, source: source, renderer: renderer, preparation: preparation)
+        model = EditorModel(assetID: assetID, source: source, renderer: renderer, preparation: preparation, history: history)
     }
 
     /// The photo `offset` places away in the library's current order; nil at either end.
@@ -88,7 +91,7 @@ public final class EditorSession {
         let isVideo = source.asset(id: assetID)?.isVideo == true
         let preparation = isVideo ? nil : preparations[assetID] ?? Self.preparation(of: assetID, in: source, after: saves[assetID])
         preparations[assetID] = preparation
-        let next = EditorModel(assetID: assetID, source: source, renderer: renderer, preparation: preparation)
+        let next = EditorModel(assetID: assetID, source: source, renderer: renderer, preparation: preparation, history: history)
         next.undoManager = undoManager
         // A way of looking at photos, not a state of this one: it stays on from photo to photo.
         next.clippingHighlight.pinned = model.clippingHighlight.pinned

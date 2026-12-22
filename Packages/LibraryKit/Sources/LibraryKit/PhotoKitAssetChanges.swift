@@ -33,12 +33,13 @@ nonisolated enum PhotoKitAssetChanges {
 
     /// Makes a new photo from the files of another, with its date, place, favorite, rating and
     /// keywords, and returns its identifier. `albumID` is an album to add the copy to: the one the
-    /// original is being looked at in. Files that are in iCloud are downloaded first.
-    static func duplicate(_ id: String, intoAlbum albumID: String?) async throws -> String {
+    /// original is being looked at in. Files that are in iCloud are downloaded first. The copy gets
+    /// `edit`, when given, in place of the photo's own.
+    static func duplicate(_ id: String, intoAlbum albumID: String?, with edit: EditingOutput? = nil) async throws -> String {
         guard let asset = assets([id]).first else { throw LibrarySourceError.assetUnavailable }
         let clock = ContinuousClock()
         let start = clock.now
-        let resources = resourcesToCopy(of: asset)
+        let resources = resourcesToCopy(of: asset, withEdit: edit == nil)
         guard !resources.isEmpty else { throw LibrarySourceError.duplicationFailed("the photo has no original") }
 
         // Photos reads the files of a new photo from disk: the resources go through a folder of the
@@ -84,6 +85,17 @@ nonisolated enum PhotoKitAssetChanges {
                 request.rating = asset.rating
                 keywords.forEach { request.addKeyword($0) }
                 guard let placeholder = request.placeholderForCreatedAsset else { return }
+                if let edit, !edit.isReset {
+                    // In the transaction that makes the photo, so there is never a copy without it.
+                    let output = PHContentEditingOutput(placeholderForCreatedAsset: placeholder)
+                    output.adjustmentData = PHAdjustmentData(formatIdentifier: EditingFormat.identifier, formatVersion: EditingFormat.version, data: edit.recipeData)
+                    do {
+                        try edit.renderedJPEG.write(to: output.renderedContentURL, options: .atomic)
+                        request.contentEditingOutput = output
+                    } catch {
+                        logger.error("The copy of \(id, privacy: .public) comes without its edit: \(error.localizedDescription, privacy: .public)")
+                    }
+                }
                 if let album {
                     PHAssetCollectionChangeRequest(for: album)?.addAssets([placeholder] as NSArray)
                 }
@@ -161,11 +173,12 @@ nonisolated enum PhotoKitAssetChanges {
     /// an edited photo, its current version and the adjustment data behind it, so the copy carries
     /// the same edit, which Photos can revert and Qaama reopen as it does the original's. Should
     /// Photos refuse to create a photo from that set, the originals alone are copied: the copy then
-    /// comes without the edit.
-    private static func resourcesToCopy(of asset: PHAsset) -> [PHAssetResource] {
+    /// comes without the edit. The originals alone too when `withEdit` is false: the copy gets another.
+    private static func resourcesToCopy(of asset: PHAsset, withEdit: Bool) -> [PHAssetResource] {
         let resources = PHAssetResource.assetResources(for: asset)
         // A video is copied as its original: the edit Photos may hold for it is left behind.
         let originals = resources.filter { $0.type == .photo || $0.type == .alternatePhoto || $0.type == .video }
+        guard withEdit else { return originals }
         let edit = resources.filter { $0.type == .fullSizePhoto || $0.type == .adjustmentData || $0.type == .adjustmentBasePhoto }
         let isEdited = edit.contains { $0.type == .fullSizePhoto } && edit.contains { $0.type == .adjustmentData }
         guard isEdited else { return originals }

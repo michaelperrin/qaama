@@ -519,6 +519,25 @@ can feed a website one day. Dates are when the feature landed.
 - The Edit menu names what Undo and Redo take back: the setting moved (Undo Exposure, Undo
   Vignette Amount, Undo Red Hue), the switch flipped (Undo Turn Off Light) or the action
   (Undo Rotate Right, Undo Add Sky Mask, Undo Brush Stroke, Undo Apply Preset) (2026-11-18).
+- History tab in the inspector: every step made on the photo, newest first and day by day, with
+  its name and time, down to the original. Pointing at a step shows it on the canvas; clicking
+  it brings the photo back to it as a new step ("Revert to Exposure"), so the steps made since
+  stay in the list, and Undo takes the photo back to where it was (2026-12-17).
+  - The history is kept from one session to the next, the newest 200 steps of each photo, on
+    this Mac (it doesn't travel with the photo). A step undone is not kept.
+  - A step that moved one slider says from where to where ("+0.35 → +0.80"), and the same slider
+    moved several times in a row is one line, from its first amount to its last.
+  - Adjustments pasted and photos turned or mirrored from the grid are steps of the history too;
+    undoing them in the grid takes them back out.
+- Snapshots, at the top of the History tab: + keeps the photo as it is now under a name, typed in
+  place. Pointing at a snapshot shows it, masks and retouches included, and clicking it brings
+  the photo back to it as a new step. Any step of the history can be made a snapshot from its
+  context menu. Creating, renaming and deleting are undoable (2026-12-22).
+  - Snapshots are kept until deleted, Revert to Original included. Those of a folder photo are
+    in its sidecar, so they follow the photo to another disk or Mac; those of a photo of the
+    Photos library stay on this Mac.
+  - Duplicate Photo from This Version, in the context menu of a snapshot or a step, makes a copy
+    of the photo in the library with that version as its edit. Undoable (2026-12-22).
 - Hold Compare, in the toolbar, to see the original (2026-10-30; in the toolbar since 2026-12-02).
   The button shows only once the photo has an edit (2026-12-02).
 - View › Show Original: hold M to see the original, as in Photos; chosen from the menu, the

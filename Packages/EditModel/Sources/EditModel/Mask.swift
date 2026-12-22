@@ -229,6 +229,30 @@ public struct BrushMask: Codable, Hashable, Sendable {
             self.opacity = opacity
             self.erases = erases
         }
+
+        // Written by hand for the path alone, which a document of many recipes holds once (`PathPool`).
+
+        private enum CodingKeys: String, CodingKey {
+            case points, radius, hardness, opacity, erases
+        }
+
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            points = try container.decodePath(forKey: .points, of: decoder)
+            radius = try container.decode(Double.self, forKey: .radius)
+            hardness = try container.decode(Double.self, forKey: .hardness)
+            opacity = try container.decode(Double.self, forKey: .opacity)
+            erases = try container.decode(Bool.self, forKey: .erases)
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(path: points, forKey: .points, of: encoder)
+            try container.encode(radius, forKey: .radius)
+            try container.encode(hardness, forKey: .hardness)
+            try container.encode(opacity, forKey: .opacity)
+            try container.encode(erases, forKey: .erases)
+        }
     }
 
     public var strokes: [Stroke]

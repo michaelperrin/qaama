@@ -856,9 +856,10 @@ public final class PhotosLibrarySource: LibrarySource {
     /// One change to the photos themselves that an undo can revert: copies made, and those copies
     /// deleted again.
     private nonisolated enum CopyStep: Sendable {
-        case duplicate([String])
-        /// `originals` are the photos the copies were made from: what making them again takes.
-        case deleteCopies([String], originals: [String])
+        /// `edits`, by photo, are those the copies get in place of the photo's own.
+        case duplicate([String], edits: [String: EditingOutput])
+        /// `originals` and `edits` are what the copies were made from: what making them again takes.
+        case deleteCopies([String], originals: [String], edits: [String: EditingOutput])
         /// Photos made by an import, to delete: the files they came from are gone, so nothing
         /// makes them again.
         case deleteImported([String])
@@ -909,20 +910,35 @@ public final class PhotosLibrarySource: LibrarySource {
     /// The copy is a new photo made from the original's files, edit included, added to the album
     /// on screen when there is one. Undoing deletes the copies, which Photos asks the user about.
     public func duplicate(_ assets: [LibraryAsset], undoManager: UndoManager?) async throws {
-        let inverse = try await copySteps.run(.duplicate(withHiddenTwins(assets.map(\.id))))
+        let inverse = try await copySteps.run(.duplicate(withHiddenTwins(assets.map(\.id)), edits: [:]))
         copySteps.register(inverse, named: "Duplicate", with: undoManager)
+    }
+
+    public func duplicate(_ asset: LibraryAsset, with edit: EditingOutput, undoManager: UndoManager?) async throws {
+        let inverse = try await copySteps.run(.duplicate(withHiddenTwins([asset.id]), edits: [asset.id: edit]))
+        copySteps.register(inverse, named: "Duplicate", with: undoManager)
+    }
+
+    public func snapshotData(for asset: LibraryAsset) async throws -> Data? {
+        try await PhotosSnapshots.shared.data(for: asset.id)
+    }
+
+    public func saveSnapshotData(_ data: Data?, for asset: LibraryAsset) async throws {
+        try await PhotosSnapshots.shared.write(data, for: asset.id)
     }
 
     private func perform(_ step: CopyStep) async throws -> CopyStep? {
         switch step {
-        case let .duplicate(ids):
+        case let .duplicate(ids, edits):
             // Photos can only be added to an album of the user's: Favorites is a smart album.
             let albumID = album?.kind == .user ? album?.id : nil
             var copies: [String] = []
             var firstError: (any Error)?
             for id in ids {
                 do {
-                    try await copies.append(PhotoKitAssetChanges.duplicate(id, intoAlbum: albumID))
+                    let copy = try await PhotoKitAssetChanges.duplicate(id, intoAlbum: albumID, with: edits[id])
+                    copies.append(copy)
+                    await PhotosSnapshots.shared.copy(from: id, to: copy)
                 } catch {
                     firstError = firstError ?? error
                 }
@@ -930,9 +946,13 @@ public final class PhotosLibrarySource: LibrarySource {
             if copies.isEmpty, let firstError {
                 throw firstError
             }
-            return copies.isEmpty ? nil : .deleteCopies(copies, originals: ids)
-        case let .deleteCopies(copies, originals):
-            return try await PhotoKitAssetChanges.delete(copies) ? .duplicate(originals) : nil
+            return copies.isEmpty ? nil : .deleteCopies(copies, originals: ids, edits: edits)
+        case let .deleteCopies(copies, originals, edits):
+            guard try await PhotoKitAssetChanges.delete(copies) else { return nil }
+            for copy in copies {
+                try? await PhotosSnapshots.shared.write(nil, for: copy)
+            }
+            return .duplicate(originals, edits: edits)
         case let .deleteImported(ids):
             _ = try await PhotoKitAssetChanges.delete(ids)
             return nil

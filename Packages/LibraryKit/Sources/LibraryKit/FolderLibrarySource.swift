@@ -563,6 +563,15 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
         }
     }
 
+    public func snapshotData(for asset: LibraryAsset) async throws -> Data? {
+        guard let url = fileURL(for: asset) else { throw LibrarySourceError.assetUnavailable }
+        return try await Task.detached { try Sidecar.read(forImageAt: url)?.snapshotData }.value
+    }
+
+    public func saveSnapshotData(_ data: Data?, for asset: LibraryAsset) async throws {
+        try await updateSidecar(for: asset) { sidecar, _ in sidecar.snapshotData = data }
+    }
+
     // MARK: - Deleting and duplicating (the files first, the catalog follows)
 
     /// One change to the files of the folder, described well enough to be made again after an undo.
@@ -571,8 +580,9 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
         case trash([URL])
         /// Files to move back from the Trash to where they were.
         case restore([TrashedFile])
-        /// Photos to copy: each is one image, or the images of a pair shown as one photo.
-        case duplicate([[URL]])
+        /// Photos to copy: each is one image, or the images of a pair shown as one photo. The edit,
+        /// if any, is the one the copy gets in place of the photo's.
+        case duplicate([[URL]], with: CopiedEdit?)
         /// Photos to move inside the folder, each one image or a pair, after making `creating` (New
         /// Folder with Selection) and before removing `removing` if the move left it empty (its undo).
         case move([[FileMove]], creating: URL?, removing: URL?)
@@ -617,7 +627,16 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
     public func duplicate(_ assets: [LibraryAsset], undoManager: UndoManager?) async throws {
         let photos = await imageFiles(of: assets)
         guard !photos.isEmpty else { throw LibrarySourceError.assetUnavailable }
-        let inverse = try await fileSteps.run(.duplicate(photos))
+        let inverse = try await fileSteps.run(.duplicate(photos, with: nil))
+        fileSteps.register(inverse, named: "Duplicate", with: undoManager)
+    }
+
+    /// The recipe alone goes into the copy's sidecar: the grid renders the preview it misses.
+    public func duplicate(_ asset: LibraryAsset, with edit: EditingOutput, undoManager: UndoManager?) async throws {
+        let photos = await imageFiles(of: [asset])
+        guard let shown = photos.first?.first else { throw LibrarySourceError.assetUnavailable }
+        let copied = CopiedEdit(image: shown, recipeData: edit.isReset ? nil : edit.recipeData)
+        let inverse = try await fileSteps.run(.duplicate(photos, with: copied))
         fileSteps.register(inverse, named: "Duplicate", with: undoManager)
     }
 
@@ -707,7 +726,8 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
                 let files = try await source.writeOriginalFiles(of: asset, into: directory)
                 let photo = await IncomingPhoto(files: files, isFavorite: asset.isFavorite, rating: asset.rating, flag: asset.flag,
                                                 keywords: source.keywords(for: asset), captureDate: source.captureDate(for: asset),
-                                                location: source.location(for: asset), recipeData: asset.hasEdit ? source.recipeData(for: asset) : nil)
+                                                location: source.location(for: asset), recipeData: asset.hasEdit ? source.recipeData(for: asset) : nil,
+                                                snapshotData: try? source.snapshotData(for: asset))
                 let made = try await Task.detached(priority: .userInitiated) { try PhotoFiles.copy(photo, into: destination) }.value
                 images += made
                 copied += made.isEmpty ? 0 : 1
@@ -795,8 +815,8 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
             rescan()
             logger.notice("Put \(outcome.images.count) photos back from the Trash")
             return outcome.images.isEmpty ? nil : .trash(outcome.images)
-        case let .duplicate(photos):
-            let outcome = await Task.detached(priority: .userInitiated) { PhotoFiles.duplicate(photos) }.value
+        case let .duplicate(photos, edit):
+            let outcome = await Task.detached(priority: .userInitiated) { PhotoFiles.duplicate(photos, with: edit) }.value
             try report(outcome, as: LibrarySourceError.duplicationFailed)
             rescan()
             logger.notice("Duplicated \(photos.count) photos in \((clock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
