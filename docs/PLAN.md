@@ -1345,6 +1345,18 @@ Bibliothèque
       `PhotosIndexStore.search` quand PhotoKit les refuse, les côtés restent natifs. Pendant la
       reconstruction, ces filtres ne couvrent que les photos déjà indexées (avis dans la fenêtre,
       comme pour les autres filtres de l'index).
+      Ordre du panneau revu le 22/12/2026, à la demande de Michaël (« revoir un peu l'ordre des
+      filtres […] Est-il nécessaire de les regrouper ? ») : quatre groupes séparés par un filet,
+      sans titre ni repli (un filtre actif y serait caché) : tri (note, drapeau, favoris,
+      retouches), date et lieu, fichier, prise de vue. Celle-ci en dernier : Photos ne l'a pas,
+      et le reste garde sa place d'une bibliothèque à l'autre. Sans filet entre les lignes, le
+      détail d'une ligne cochée s'aligne sous son titre. « Show JPEG Twins of RAW Files », qui
+      n'est pas un filtre, passe dans le menu View (`PairedJPEGsAction`), accord de Michaël.
+      Puis, à l'essai (« est-ce que la fenêtre ne te paraît pas un peu large ? », et la carte
+      « devrait peut-être prendre toute la largeur ») : panneau de 320 à 280 points, menus de la
+      note passés sous leur ligne, « ISO » retiré des valeurs, carte sur toute la largeur.
+      Le champ de recherche resté décalé au-dessus d'elle (« ne me semble pas bien placé ») : tout
+      le bloc du lieu prend la largeur, et l'indication « or click the map » passe dans le champ.
 - [ ] Inspecteur : métadonnées EXIF, histogramme, localisation (MapKit).
       Fait le 30/10/2026 : EXIF lu sur l'original (boîtier, objectif, exposition, dimensions,
       date) et histogramme RGB (`CIAreaHistogram` sur un échantillon 512 px, comptage en sRGB,

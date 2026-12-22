@@ -285,7 +285,7 @@ extension FocusedValues {
 
 /// File › New Album…, New Album Folder…, Add Folder…, Export…, Export Unmodified Original…, Share and Show in Finder, View › Show Inspector, Zoom In and Out (the
 /// canvas of the open photo, else the grid), Zoom to Fit and Actual Size, the thumbnail shape (square
-/// or whole photo), Go to Month, and the Image menu:
+/// or whole photo), Show JPEG Twins of RAW Files, Go to Month, and the Image menu:
 /// Adjust Date & Time, Location (assign, remove, revert, copy, paste), Rating and Flag (`DecisionMenuItems`), the albums (Add to Album, Add to the last album, Remove from
 /// Album), Duplicate, Delete and Adjustments (copy, paste, create and manage presets). Act on the key window:
 /// its inspector column, its export, its selection or open photo, its focused editor.
@@ -317,6 +317,7 @@ struct EditorCommands: Commands {
     @FocusedValue(\.addFolderAction) private var addFolderAction
     @FocusedValue(\.goToMonthAction) private var goToMonthAction
     @FocusedValue(\.libraryDisplayAction) private var libraryDisplayAction
+    @FocusedValue(\.pairedJPEGsAction) private var pairedJPEGsAction
     @FocusedValue(\.mapZoomAction) private var mapZoomAction
     @FocusedValue(\.backAction) private var backAction
     @FocusedValue(\.forwardAction) private var forwardAction
@@ -414,6 +415,10 @@ struct EditorCommands: Commands {
             }
             .pickerStyle(.inline)
             .disabled(hasAssetGrid != true)
+            // Not a filter: what a RAW + JPEG pair shows as, in the library on screen.
+            Toggle("Show JPEG Twins of RAW Files", isOn: Binding(get: { pairedJPEGsAction?.isShown == true },
+                                                                 set: { pairedJPEGsAction?.show($0) }))
+                .disabled(pairedJPEGsAction == nil)
             // The toolbar's filter button of a card or a camera, by its name.
             Toggle("Hide Already Imported", isOn: $hidesImported)
                 .disabled(hasImportedPhotosFilter != true)

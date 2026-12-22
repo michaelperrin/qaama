@@ -3,6 +3,14 @@
 What changed in Qaama for its users, day by day. Newest first. Each feature is described in more
 detail in `docs/FEATURES.md`.
 
+## 2026-12-22
+
+### Library
+- The rows of the Filter panel are in a new order, in groups: your own sorting (rating, flag,
+  favorites, edits), when and where, the file, then the camera and its settings. The panel is
+  narrower, and the map of the Location row takes its whole width.
+- Show JPEG Twins of RAW Files, which isn't a filter, moved from the Filter panel to the View menu.
+
 ## 2026-12-21
 
 ### Library

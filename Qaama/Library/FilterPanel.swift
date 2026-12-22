@@ -37,7 +37,8 @@ struct FilterButton: View {
 /// The filters of a library, one row each: a checkbox says whether the filter applies, and the row
 /// of a checked filter shows what it asks (stars, a flag, dates, a place and a radius). The switch
 /// at the top turns them all off without losing them; the arrow next to it unchecks everything.
-/// Rows the library can't answer are left out. The principle is Photomator's Filter panel.
+/// Rows the library can't answer are left out. The rows are in groups, told apart by a line and no
+/// title: the decisions, when and where, the file, the camera. The principle is Photomator's Filter panel.
 /// At the bottom, Save as Preset… keeps the filters that apply as an entry of the sidebar; in a
 /// preset, the button updates it instead, and its menu saves a new one.
 ///
@@ -62,7 +63,8 @@ struct FilterPanel: View {
     /// True while the library has been applying the filters for a moment.
     @State private var showsProgress = false
 
-    private static let width: CGFloat = 320
+    private static let width: CGFloat = 280
+    private static let headerPadding: CGFloat = 7
 
     private var settings: Binding<LibraryFilterSettings> {
         Binding(get: { insidePeriod(panels.settings(for: source)) }, set: { panels.set(insidePeriod($0), for: source) })
@@ -86,83 +88,97 @@ struct FilterPanel: View {
         VStack(alignment: .leading, spacing: 0) {
             header(settings)
             VStack(alignment: .leading, spacing: 0) {
-                if supports.contains(.favorite) {
-                    FilterRow("Favorites", symbol: "heart", isOn: settings.favoritesOnly)
-                }
-                if supports.contains(.edited) {
-                    FilterRow("Edits", symbol: "slider.horizontal.3", isOn: settings.editedOnly) {
-                        Picker("Edits", selection: Binding(get: { settings.wrappedValue.edits ?? .edited }, set: { settings.wrappedValue.edits = $0 })) {
-                            Text("Edited").tag(EditsFilter.edited)
-                            Text("Not Edited").tag(EditsFilter.notEdited)
+                // From what sorts the photos to how they were taken: the last group is the one
+                // the Photos library doesn't have, so the others stay in place from a library to another.
+                if !supports.isDisjoint(with: [.rating, .flag, .favorite, .edited]) {
+                    FilterGroup {
+                        if supports.contains(.rating) {
+                            FilterRow("Rating", symbol: "star", isOn: settings.filtersRating, accessory: { EmptyView() }) {
+                                ratingPickers(settings.rating)
+                            }
                         }
-                        .labelsHidden()
-                        .fixedSize()
-                    }
-                }
-                if supports.contains(.mediaKind) {
-                    FilterRow("Media", symbol: "video", isOn: settings.filtersMediaKind) {
-                        Picker("Media", selection: settings.mediaKind) {
-                            Text("Photos").tag(MediaKind.photos)
-                            Text("Videos").tag(MediaKind.videos)
+                        if supports.contains(.flag) {
+                            FilterRow("Flag", symbol: "flag", isOn: settings.filtersFlag) {
+                                flagPicker(settings.flag)
+                            }
                         }
-                        .labelsHidden()
-                        .fixedSize()
+                        if supports.contains(.favorite) {
+                            FilterRow("Favorites", symbol: "heart", isOn: settings.favoritesOnly)
+                        }
+                        if supports.contains(.edited) {
+                            FilterRow("Edits", symbol: "slider.horizontal.3", isOn: settings.editedOnly) {
+                                Picker("Edits", selection: Binding(get: { settings.wrappedValue.edits ?? .edited }, set: { settings.wrappedValue.edits = $0 })) {
+                                    Text("Edited").tag(EditsFilter.edited)
+                                    Text("Not Edited").tag(EditsFilter.notEdited)
+                                }
+                                .labelsHidden()
+                                .fixedSize()
+                            }
+                        }
                     }
                 }
-                if supports.contains(.fileType) {
-                    FilterRow("File Type", symbol: "doc", isOn: settings.filtersFileTypes) {
-                        fileTypeMenu(settings.fileTypes)
+                if !supports.isDisjoint(with: [.captureDates, .place]) {
+                    FilterGroup {
+                        if supports.contains(.captureDates) {
+                            FilterRow("Date", symbol: "calendar", isOn: settings.filtersDates) {
+                                datesKindPicker(settings.relativeDates)
+                            } detail: {
+                                dates(settings)
+                            }
+                        }
+                        if supports.contains(.place) {
+                            FilterRow("Location", symbol: "mappin.and.ellipse", isOn: settings.filtersPlace) {
+                                placeName(settings.wrappedValue)
+                            } detail: {
+                                // The whole width of the panel, for the map; the field and the radius
+                                // above it line up with it.
+                                VStack(alignment: .leading, spacing: 8) {
+                                    place(settings)
+                                }
+                                .padding(.leading, -FilterRowMetrics.titleInset)
+                            }
+                        }
                     }
                 }
-                if supports.contains(.rating) {
-                    FilterRow("Rating", symbol: "star", isOn: settings.filtersRating) {
-                        ratingPickers(settings.rating)
-                    }
-                }
-                if supports.contains(.flag) {
-                    FilterRow("Flag", symbol: "flag", isOn: settings.filtersFlag) {
-                        flagPicker(settings.flag)
-                    }
-                }
-                if supports.contains(.captureDates) {
-                    FilterRow("Date", symbol: "calendar", isOn: settings.filtersDates) {
-                        datesKindPicker(settings.relativeDates)
-                    } detail: {
-                        dates(settings)
-                    }
-                }
-                if supports.contains(.place) {
-                    FilterRow("Location", symbol: "mappin.and.ellipse", isOn: settings.filtersPlace) {
-                        placeName(settings.wrappedValue)
-                    } detail: {
-                        place(settings)
+                if !supports.isDisjoint(with: [.mediaKind, .fileType, .orientation, .pixelSize, .megapixels]) {
+                    FilterGroup {
+                        if supports.contains(.mediaKind) {
+                            FilterRow("Media", symbol: "video", isOn: settings.filtersMediaKind) {
+                                Picker("Media", selection: settings.mediaKind) {
+                                    Text("Photos").tag(MediaKind.photos)
+                                    Text("Videos").tag(MediaKind.videos)
+                                }
+                                .labelsHidden()
+                                .fixedSize()
+                            }
+                        }
+                        if supports.contains(.fileType) {
+                            FilterRow("File Type", symbol: "doc", isOn: settings.filtersFileTypes) {
+                                fileTypeMenu(settings.fileTypes)
+                            }
+                        }
+                        if supports.contains(.orientation) {
+                            FilterRow("Orientation", symbol: "rectangle.portrait.rotate", isOn: settings.filtersOrientation) {
+                                orientationPicker(settings.orientation)
+                            }
+                        }
+                        let measures = PixelSizeFilter.Measure.allCases.filter { supports.contains($0 == .megapixels ? .megapixels : .pixelSize) }
+                        if !measures.isEmpty {
+                            FilterRow("Size", symbol: "ruler", isOn: settings.filtersPixelSize) {
+                                sizeMeasurePicker(settings, offering: measures)
+                            } detail: {
+                                sizeValue(settings)
+                            }
+                        }
                     }
                 }
                 if supports.contains(.cameraSettings) {
-                    cameraSettingRows(settings)
-                }
-                let measures = PixelSizeFilter.Measure.allCases.filter { supports.contains($0 == .megapixels ? .megapixels : .pixelSize) }
-                if !measures.isEmpty {
-                    FilterRow("Size", symbol: "ruler", isOn: settings.filtersPixelSize) {
-                        sizeMeasurePicker(settings, offering: measures)
-                    } detail: {
-                        sizeValue(settings)
-                    }
-                }
-                if supports.contains(.orientation) {
-                    FilterRow("Orientation", symbol: "rectangle.portrait.rotate", isOn: settings.filtersOrientation) {
-                        orientationPicker(settings.orientation)
+                    FilterGroup {
+                        cameraSettingRows(settings)
                     }
                 }
             }
             .disabled(!settings.wrappedValue.isEnabled)
-            if supports.contains(.pairedJPEGs) {
-                Divider()
-                // Not a filter: what a RAW + JPEG pair shows as, whatever the switch above says.
-                Toggle("Show JPEG Twins of RAW Files", isOn: Binding(get: { source.query.includesPairedJPEGs },
-                                                                     set: { source.query.includesPairedJPEGs = $0 }))
-                    .padding(.vertical, FilterRow<EmptyView, EmptyView>.padding)
-            }
             if let presets {
                 Divider()
                 HStack {
@@ -221,7 +237,7 @@ struct FilterPanel: View {
                 .labelsHidden()
                 .help(settings.wrappedValue.isEnabled ? "Turn the filters off, keeping them as they are" : "Turn the filters back on")
         }
-        .padding(.vertical, FilterRow<EmptyView, EmptyView>.padding)
+        .padding(.vertical, Self.headerPadding)
         .settled(source.isApplyingQuery, into: $showsProgress)
     }
 
@@ -483,7 +499,7 @@ struct FilterPanel: View {
             }
             .labelsHidden()
         } else {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 DatePicker("From", selection: settings.firstDay, in: pickableDays, displayedComponents: .date)
                 Text("to")
                     .foregroundStyle(.secondary)
@@ -513,7 +529,7 @@ struct FilterPanel: View {
     private func place(_ settings: Binding<LibraryFilterSettings>) -> some View {
         let center = settings.wrappedValue.place
         // Typed in at once when there is no place yet: that is what checking the box calls for.
-        SearchField(text: $places.query, prompt: "Search for a place", controlSize: .small, takesKeyboard: center == nil,
+        SearchField(text: $places.query, prompt: center == nil ? "Search, or click the map" : "Search for a place", controlSize: .small, takesKeyboard: center == nil,
                     onMove: { offset in places.moveHighlight(by: offset) },
                     onSubmit: {
                         if let suggestion = places.highlighted {
@@ -525,11 +541,7 @@ struct FilterPanel: View {
         if let error = places.errorMessage {
             Text(error).font(.callout).foregroundStyle(.red)
         }
-        if center == nil {
-            Text("Search for a place, or click the map.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-        } else {
+        if center != nil {
             radius(settings)
         }
         PlaceFilterMap(center: center, radius: draftRadius ?? settings.wrappedValue.radius, framedRadius: settings.wrappedValue.radius) { coordinate in
@@ -596,12 +608,31 @@ private extension PhotoFileType {
     }
 }
 
+/// Rows of the panel that go together, under a line that parts them from those above.
+private struct FilterGroup<Rows: View>: View {
+    @ViewBuilder let rows: Rows
+
+    var body: some View {
+        Divider()
+        VStack(alignment: .leading, spacing: 0) {
+            rows
+        }
+        .padding(.vertical, 5)
+    }
+}
+
+private enum FilterRowMetrics {
+    /// Where the titles start, and what is below them: after the checkbox and the symbol.
+    static let titleInset: CGFloat = 44
+}
+
 /// One filter of the panel: its checkbox and, while it is checked, what it asks: a control at the
 /// end of the row, more below it. Every row is as tall checked as unchecked, so checking a box
-/// doesn't move the ones under it.
+/// doesn't move the ones under it. No line parts the rows of a group: what is below a checkbox is
+/// aligned with its title, which tells it from the next row.
 private struct FilterRow<Accessory: View, Detail: View>: View {
-    static var padding: CGFloat {
-        7
+    private static var padding: CGFloat {
+        5
     }
 
     private static var symbolWidth: CGFloat {
@@ -623,32 +654,33 @@ private struct FilterRow<Accessory: View, Detail: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Divider()
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    Toggle(isOn: $isOn) {
-                        Label {
-                            Text(title)
-                        } icon: {
-                            // Symbols are of different widths: the titles line up all the same.
-                            Image(systemName: symbol)
-                                .frame(width: Self.symbolWidth)
-                        }
-                    }
-                    .toggleStyle(.checkbox)
-                    Spacer(minLength: 0)
-                    if isOn {
-                        accessory
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Toggle(isOn: $isOn) {
+                    Label {
+                        Text(title)
+                    } icon: {
+                        // Symbols are of different widths: the titles line up all the same.
+                        Image(systemName: symbol)
+                            .frame(width: Self.symbolWidth)
                     }
                 }
-                .frame(minHeight: 20)
+                .toggleStyle(.checkbox)
+                Spacer(minLength: 0)
                 if isOn {
-                    detail
+                    accessory
                 }
             }
-            .padding(.vertical, Self.padding)
+            .frame(minHeight: 20)
+            // Without a detail, no stack either: empty, it would still make the checked row taller.
+            if isOn, Detail.self != EmptyView.self {
+                VStack(alignment: .leading, spacing: 8) {
+                    detail
+                }
+                .padding(.leading, FilterRowMetrics.titleInset)
+            }
         }
+        .padding(.vertical, Self.padding)
     }
 }
 

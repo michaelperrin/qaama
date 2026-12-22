@@ -153,9 +153,10 @@ can feed a website one day. Dates are when the feature landed.
   (2026-10-30).
 - Filters: rating, flag, edited only, RAW only, favorites only (2026-10-30).
 - Filter panel, from the toolbar's Filter button (2026-11-19):
-  - One row per filter with a checkbox: Favorites, Media, Edits, File Type, Rating, Flag, Date,
-    Location, Size, Orientation, and in folders Camera, Lens, Aperture, Shutter Speed and ISO. A checked row shows
-    what it asks; unchecking it keeps the value for the next time.
+  - One row per filter with a checkbox, in groups parted by a line (2026-12-22): Rating, Flag,
+    Favorites and Edits; Date and Location; Media, File Type, Orientation and Size; and in
+    folders Camera, Lens, Aperture, Shutter Speed and ISO. A checked row shows what it asks;
+    unchecking it keeps the value for the next time.
   - File Type: RAW, JPEG, HEIF, PNG, TIFF or other images, any number of them; the variants of a
     format count as one (JPG and JPEG, HEIC and HEIF), and a RAW + JPEG pair shown as one photo
     is both. Replaces the RAW row (2026-12-03).
@@ -224,7 +225,7 @@ can feed a website one day. Dates are when the feature landed.
   and combinable with the favorites and rating filters; stepping through photos in the editor
   follows it (2026-11-05). The other file types there come from the local index (2026-12-03).
 - RAW + JPEG pairs shot together show as one photo with a RAW+JPG badge; the JPEG twin can be
-  shown on demand (2026-10-30). In Photos this also covers pairs imported as two separate
+  shown on demand (2026-10-30), with View › Show JPEG Twins of RAW Files (2026-12-22). In Photos this also covers pairs imported as two separate
   photos (2026-11-05).
 - Local index of the Photos library for what Photos itself can't filter on, built in the
   background without slowing the grid, resumed where it stopped, and kept current with every

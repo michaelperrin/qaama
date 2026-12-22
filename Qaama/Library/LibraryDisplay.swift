@@ -28,6 +28,25 @@ extension FocusedValues {
     }
 }
 
+/// View › Show JPEG Twins of RAW Files in the key window: whether both halves of a RAW + JPEG pair are
+/// listed, and how to change it. Absent (the command is disabled) in the editor and for libraries
+/// without pairs to part.
+struct PairedJPEGsAction {
+    let isShown: Bool
+    let show: (Bool) -> Void
+}
+
+struct FocusedPairedJPEGsKey: FocusedValueKey {
+    typealias Value = PairedJPEGsAction
+}
+
+extension FocusedValues {
+    var pairedJPEGsAction: PairedJPEGsAction? {
+        get { self[FocusedPairedJPEGsKey.self] }
+        set { self[FocusedPairedJPEGsKey.self] = newValue }
+    }
+}
+
 /// View › Zoom In and Zoom Out in a window showing the map. The map stops by itself at the ends of
 /// its range, so the commands stay enabled.
 struct MapZoomAction {

@@ -54,7 +54,7 @@ struct PlaceFilterMap: View {
         .frame(height: 200)
         .clipShape(.rect(cornerRadius: 6))
         .accessibilityLabel("Map of the place to filter by")
-        .help("Click to filter around another place")
+        .help(center == nil ? "Click to filter around a place" : "Click to filter around another place")
         .onChange(of: center) { _, center in
             withAnimation { position = Self.position(center: center, radius: framedRadius) }
         }

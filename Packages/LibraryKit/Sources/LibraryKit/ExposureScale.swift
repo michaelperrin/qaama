@@ -54,12 +54,12 @@ public nonisolated struct ExposureScale: Sendable {
         values.min { abs(log($0 / value)) < abs(log($1 / value)) } ?? value
     }
 
-    /// The value as the panel shows it: "f/2.8", "1/250 s", "ISO 800".
+    /// The value as the panel shows it: "f/2.8", "1/250 s", "800" (the row is titled ISO).
     public func label(for value: Double) -> String {
         switch setting {
         case .aperture: "f/\(value.formatted(.number.precision(.fractionLength(0 ... 1))))"
         case .shutterSpeed: value >= 1 ? "\(value.formatted(.number.precision(.fractionLength(0)))) s" : "1/\(Int((1 / value).rounded())) s"
-        case .iso: "ISO \(Int(value))"
+        case .iso: "\(Int(value))"
         }
     }
 }

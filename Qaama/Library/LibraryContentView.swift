@@ -100,6 +100,7 @@ struct LibraryContentView: View {
             .deletionConfirmation($deletion, onConfirm: delete)
             .newFolderDialog($newFolder, name: $newFolderName, onCreate: makeFolder)
             .focusedSceneValue(\.libraryDisplayAction, displayAction)
+            .focusedSceneValue(\.pairedJPEGsAction, pairedJPEGsAction)
             .albumDialogs($albumDialog, editor: albums?.editor, error: $decisionError)
             .alert("Couldn't Update the Photos", isPresented: Binding(get: { decisionError != nil }, set: {
                 if !$0 {
@@ -375,6 +376,13 @@ struct LibraryContentView: View {
     private var displayAction: LibraryDisplayAction? {
         guard editorSession == nil, source.hasPlaces, !showsOnlyMap else { return nil }
         return LibraryDisplayAction(current: showsMap ? .map : .grid, show: show)
+    }
+
+    /// View › Show JPEG Twins of RAW Files; nil (the command is disabled) in the editor, whose photos
+    /// must not change under it, and where no pair can be parted.
+    private var pairedJPEGsAction: PairedJPEGsAction? {
+        guard editorSession == nil, source.queryCapabilities.contains(.pairedJPEGs) else { return nil }
+        return PairedJPEGsAction(isShown: source.query.includesPairedJPEGs) { source.query.includesPairedJPEGs = $0 }
     }
 
     /// View › Go to Month…: opens the month picker of the grid; nil (the command is disabled) in the
