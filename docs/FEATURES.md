@@ -384,7 +384,9 @@ can feed a website one day. Dates are when the feature landed.
     filtered, an album is moved by dropping it onto a folder, not between two rows.
   - Add photos to an album by dragging them from the grid onto the album in the sidebar, or with
     Add to Album in the thumbnails' context menu and in the Image menu, which lists the albums
-    in their folders and starts with New Album… to make one from the selection.
+    in their folders and starts with New Album… to make one from the selection. Photos held over
+    a closed folder open it after the same moment as an album does, to reach the albums inside it
+    (2026-12-23).
   - Add to Album › Search… (⌥⌘A in the Image menu) finds an album by typing part of its name, or
     of the name of a folder it is in: every folder is searched at once, without case or accents,
     and several words narrow the results ("2024 japan"). The best match comes first; Return adds

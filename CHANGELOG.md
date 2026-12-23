@@ -11,9 +11,13 @@ detail in `docs/FEATURES.md`.
   for Apple Photos), and Undo brings them back.
 - For photos shot as RAW + JPEG, Keep Only JPEG and Keep Only RAW, in the same menus, keep one of
   the two files. Undoable too.
+- A closed folder of albums opens when photos are held over it, so that they can be dropped on an
+  album inside it.
 
 ### Fixes
 - In the Apple Photos library, a JPEG whose RAW was deleted alone no longer disappears with it.
+- Dragging photos over a folder of albums or a keyword of the sidebar no longer freezes the app, with
+  the photos stuck over the whole screen.
 
 ## 2026-12-22
 

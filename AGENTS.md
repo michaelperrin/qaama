@@ -235,6 +235,11 @@ site/             The website: a standalone Astro project (its own package.json)
   about ten of its disclosure rows or more. Rows that only show for a while, such as the albums
   found by the sidebar's filter, take identifiers of their own (`SidebarItem.filteredID`): they
   are then removed and inserted, never closed.
+- Whatever photos can be dragged over must announce their type (`UTType.qaamaPhotos`) among those it
+  takes, even to refuse them (`SidebarItemDrop`, `PhotoDrop`): over a target without any type of the
+  drag, SwiftUI reads the URL of the dragged file, a promise written on the main actor, which is
+  waiting for it, and the app hangs. So no `dropDestination(for:)` on a row of the sidebar, and
+  `hasItemsConforming` is never asked for another type than the photos' first.
 - Every row of a `ForEach` in a lazy container is exactly one view. A row made of an `if` without
   `else` is zero or one view: the container can't tell where a row is without building every row
   above it, and does so at each update (measured with 74,000 photos: 3.6 s to toggle the sidebar,

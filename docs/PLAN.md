@@ -5109,6 +5109,32 @@ Interface
             - Laissé pour plus tard, comme convenu : l'image rendue des retouches faites dans
               Photos, et une barre de progression pour les téléchargements d'iCloud (journal
               seulement).
+            - Bug vu par Michaël le 23/12/2026 : « En déplaçant les photos d'Apple Photos vers la
+              barre latérale, j'ai fait planter l'appli on dirait. Le "déposé" ne se finit jamais et
+              reste en surcouche sur tout le système ». Pas un plantage, un interblocage
+              (`sample`), au simple survol : une ligne qui ne prend pas les photos (dossier
+              d'albums, Albums, mots-clés, en `dropDestination(for: AlbumDrag.self)`) n'annonce
+              aucun type du glisser, et SwiftUI regarde alors si le fichier glissé est du type
+              attendu (`DropInfo.hasItemsConforming`, `canReadObject` sur `NSURL`), donc lit son
+              adresse : une promesse écrite sur l'acteur principal, qui l'attend. Reproduit hors
+              écran (vrai élément `draggable` de SwiftUI, `NSDraggingInfo` factice). Correctif :
+              ces lignes passent par `SidebarItemDrop`, qui annonce aussi le type des photos pour
+              les refuser sans rien lire ; l'album ou le mot-clé glissé est retenu au départ
+              (`InAppSidebarDrag`), car `itemProviders(for:)` passe par une promesse de fichier et
+              levait une exception dans la sonde. Leçon, qui complète celle du premier blocage : ne pas lire
+              les éléments ne suffit pas, une cible qui n'annonce pas le type des photos les fait
+              lire par SwiftUI. À vérifier par Michaël dans l'appli, avec le déplacement d'un album
+              et d'un mot-clé.
+            - Ouverture d'un dossier d'albums fermé sous des photos, proposée après ce bug et acceptée
+              par Michaël le 23/12/2026 (« oui, ajoute l'ouverture des dossiers d'albums au
+              survol »). La ligne refuse toujours les photos : l'ouverture sert à atteindre un album
+              du dossier. Vu à la sonde : sur une ligne qui refuse (`.forbidden`), SwiftUI dit
+              « exited » juste après chaque « entered » (151 fois en 1,2 s de mouvement), puis plus
+              rien quand le pointeur s'arrête, donc l'attente, annulée à chaque sortie, n'aboutissait
+              jamais. L'attente (`SidebarDropState.wait`) ne croit plus cette sortie et regarde à la
+              fin si le pointeur est encore là où la ligne l'a vu entrer en dernier, bouton enfoncé.
+              Vérifié à la sonde (pointeur immobile, en mouvement, parti, bouton relâché, dépôt sur
+              un album du dossier ouvert) ; à vérifier par Michaël dans l'appli.
       - [ ] **Étudier des collections virtuelles pour les photos des dossiers** (piste 2,
             Michaël : « intéressante à étudier pour la suite (avantage / défauts, etc.) »), à la
             façon des collections de Lightroom. Questions à trancher : stockage (fichier JSON

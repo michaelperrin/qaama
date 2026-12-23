@@ -472,31 +472,30 @@ struct SidebarView: View {
                     addFiles(providers, to: album.map { catalog.photosSource(for: $0) } ?? catalog.photos)
                 }))
         case let .albumFolder(id):
+            let drop = SidebarItemDrop(type: .qaamaAlbum, isTargeted: { isTargeted in
+                targeted(item, isTargeted)
+                springLoad(item, isTargeted)
+            }, photosEntered: { springLoad(item, true, isRefused: true) },
+            perform: { InAppSidebarDrag.album.map { moveAlbum($0.id, into: id, at: nil) } ?? false })
             dropTarget(item)
-                .dropDestination(for: AlbumDrag.self) { drags, _ in
-                    drags.first.map { moveAlbum($0.id, into: id, at: nil) } ?? false
-                } isTargeted: { isTargeted in
-                    targeted(item, isTargeted)
-                    springLoad(item, isTargeted)
-                }
+                .onDrop(of: drop.types, delegate: drop)
         case .albumsRoot:
+            let drop = SidebarItemDrop(type: .qaamaAlbum, isTargeted: { targeted(item, $0) },
+                                       perform: { InAppSidebarDrag.album.map { moveAlbum($0.id, into: nil, at: nil) } ?? false })
             dropTarget(item)
-                .dropDestination(for: AlbumDrag.self) { drags, _ in
-                    drags.first.map { moveAlbum($0.id, into: nil, at: nil) } ?? false
-                } isTargeted: { targeted(item, $0) }
+                .onDrop(of: drop.types, delegate: drop)
         case let .keyword(name):
+            let drop = SidebarItemDrop(type: .qaamaKeyword, isTargeted: { isTargeted in
+                targeted(item, isTargeted)
+                springLoad(item, isTargeted)
+            }, perform: { InAppSidebarDrag.keyword.map { moveKeyword($0.name, under: name) } ?? false })
             dropTarget(item)
-                .dropDestination(for: KeywordDrag.self) { drags, _ in
-                    drags.first.map { moveKeyword($0.name, under: name) } ?? false
-                } isTargeted: { isTargeted in
-                    targeted(item, isTargeted)
-                    springLoad(item, isTargeted)
-                }
+                .onDrop(of: drop.types, delegate: drop)
         case .keywordsRoot:
+            let drop = SidebarItemDrop(type: .qaamaKeyword, isTargeted: { targeted(item, $0) },
+                                       perform: { InAppSidebarDrag.keyword.map { moveKeyword($0.name, under: nil) } ?? false })
             dropTarget(item)
-                .dropDestination(for: KeywordDrag.self) { drags, _ in
-                    drags.first.map { moveKeyword($0.name, under: nil) } ?? false
-                } isTargeted: { targeted(item, $0) }
+                .onDrop(of: drop.types, delegate: drop)
         case let .folder(folder, path):
             // Within the folder the photos move; from elsewhere (Photos, another folder) they are copied.
             let drop = PhotoDrop(target: "folder \(folder.displayName)/\(path)", operation: {
@@ -583,6 +582,7 @@ struct SidebarView: View {
     private func targeted(_ item: SidebarItem, _ isTargeted: Bool) {
         if isTargeted {
             drops.targetID = item.id
+            drops.stopWaiting(exceptFor: item.id)
         } else if drops.targetID == item.id {
             drops.targetID = nil
         }
@@ -621,19 +621,15 @@ struct SidebarView: View {
         }
     }
 
-    /// Opens a closed folder an album is held over, after the system's spring-loading delay, as the
-    /// Finder does: the folders inside it can then take the drop.
-    private func springLoad(_ item: SidebarItem, _ isTargeted: Bool) {
+    /// Opens a closed folder an album or photos are held over, after the system's spring-loading
+    /// delay, as the Finder does: the folders and albums inside it can then take the drop.
+    /// `isRefused` when the row itself doesn't take what is over it (see `SidebarDropState.wait`).
+    private func springLoad(_ item: SidebarItem, _ isTargeted: Bool, isRefused: Bool = false) {
         guard isTargeted else {
-            // Another row may have been entered before this one was left: only this row's wait ends.
-            if drops.springLoading?.id == item.id {
-                drops.springLoading?.task.cancel()
-                drops.springLoading = nil
-            }
+            drops.stopWaiting(for: item.id)
             return
         }
-        drops.springLoading?.task.cancel()
-        drops.springLoading = nil
+        drops.stopWaiting(exceptFor: item.id)
         // Filtered, the folders of albums found show open already, and their rows aren't the ones kept
         // open; the filter leaves keywords and folders on disk alone.
         let isFiltered = switch item.role {
@@ -642,13 +638,7 @@ struct SidebarView: View {
         default: false
         }
         guard !isFiltered, item.children != nil, !expanded.contains(item.id), let delay = SpringLoading.delay else { return }
-        let task = Task {
-            try? await Task.sleep(for: delay)
-            guard !Task.isCancelled else { return }
-            expanded.insert(item.id)
-            drops.springLoading = nil
-        }
-        drops.springLoading = (item.id, task)
+        drops.wait(for: item.id, delay: delay, isRefused: isRefused) { expanded.insert(item.id) }
     }
 
     /// Moves an album or a folder dropped in the albums: between two rows of a folder (nil: the top
@@ -908,19 +898,6 @@ private extension CameraDeviceKind {
     }
 }
 
-/// What a drag over the sidebar is doing: the row it is over, and the wait before a closed row
-/// opens (spring-loading).
-///
-/// An object rather than state of the sidebar, which never reads it in its body: set there as a
-/// drag entered a row, the row's identifier had every row built again, which made the drop's
-/// target under the pointer anew; SwiftUI then told it exited and entered again, every frame, and
-/// a drop released in between was lost (seen in the log: no drop for a quick release).
-@Observable
-final class SidebarDropState {
-    var targetID: String?
-    @ObservationIgnored var springLoading: (id: String, task: Task<Void, Never>)?
-}
-
 /// The tint of the row something is dragged over, the shape and the color of the outline's own
 /// drop highlight: the row's background spans the whole row, indentation included, and the
 /// highlight sits 10 points in from either side, filled with the accent color (measured against it
@@ -963,9 +940,9 @@ private struct SidebarDragSource: ViewModifier {
 
     func body(content: Content) -> some View {
         if let id = role.movableID {
-            content.draggable(AlbumDrag(id: id))
+            content.draggable(InAppSidebarDrag.start(AlbumDrag(id: id)))
         } else if case let .keyword(name) = role {
-            content.draggable(KeywordDrag(name: name))
+            content.draggable(InAppSidebarDrag.start(KeywordDrag(name: name)))
         } else {
             content
         }
