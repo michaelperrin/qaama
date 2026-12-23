@@ -42,7 +42,10 @@ struct OriginalExportFlow: ViewModifier {
                 }
             })) {
                 if let model {
-                    OriginalExportView(model: model) { self.model = nil }
+                    PhotoBatchView(title: model.assets.count == 1 ? "Exporting Original" : "Exporting \(model.assets.count) Originals",
+                                   summary: "\(model.writtenCount) of \(model.assets.count) photos exported.",
+                                   completedCount: model.completedCount, count: model.assets.count, isFinished: model.isFinished,
+                                   failures: model.failures, onStop: { model.cancel() }, onDone: { self.model = nil })
                 }
             }
     }
@@ -56,47 +59,5 @@ struct OriginalExportFlow: ViewModifier {
                 self.model = nil
             }
         }
-    }
-}
-
-/// Progress of the originals being written, with Stop; then the photos that couldn't be.
-struct OriginalExportView: View {
-    let model: OriginalExportModel
-    let onDone: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(model.assets.count == 1 ? "Exporting Original" : "Exporting \(model.assets.count) Originals")
-                .font(.headline)
-            if model.isFinished {
-                Text("\(model.writtenCount) of \(model.assets.count) photos exported.")
-                List(model.failures) { failure in
-                    Label {
-                        Text("\(Text(failure.name).bold()): \(failure.message)")
-                    } icon: {
-                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                    }
-                }
-                .frame(minHeight: 120)
-            } else {
-                ProgressView(value: Double(model.completedCount), total: Double(max(model.assets.count, 1)))
-                // Originals in iCloud are downloaded first: the count says it is still going.
-                Text("\(model.completedCount) of \(model.assets.count)")
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-            }
-            HStack {
-                Spacer()
-                if model.isFinished {
-                    Button("Done", action: onDone)
-                        .keyboardShortcut(.defaultAction)
-                } else {
-                    Button("Stop") { model.cancel() }
-                        .keyboardShortcut(.cancelAction)
-                }
-            }
-        }
-        .padding()
-        .frame(width: 420)
     }
 }

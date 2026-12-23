@@ -52,7 +52,7 @@ nonisolated enum PhotosFetchPredicate {
                 // `indexMatches`. The JPEG twins aren't RAW: nothing more to exclude.
                 allowed = allowed?.intersection(index.rawIDs) ?? index.rawIDs
             } else if !query.includesPairedJPEGs {
-                excluded.formUnion(listsTrash ? index.twins(hiddenAmong: trash) : index.twinIDs)
+                excluded.formUnion(listsTrash ? index.twins(hiddenAmong: trash) : index.parted(by: trash).twinIDs)
             }
         }
         if !excluded.isEmpty {

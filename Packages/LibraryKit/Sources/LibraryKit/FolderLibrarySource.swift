@@ -35,7 +35,7 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
     public private(set) var lastFolderRename: FolderRename?
 
     public var capabilities: Set<LibraryCapability> {
-        [.favorite, .rating, .flag, .keywords, .captureDate, .location, .originalLocation, .deletion, .duplication, .moving, .adding, .editing]
+        [.favorite, .rating, .flag, .keywords, .captureDate, .location, .originalLocation, .deletion, .duplication, .conversion, .moving, .adding, .editing]
     }
 
     public var queryCapabilities: Set<QueryCapability> {
@@ -588,6 +588,10 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
         case move([[FileMove]], creating: URL?, removing: URL?)
         /// A subfolder to rename, by its path from the root and the path it is to have.
         case renameFolder(from: String, to: String)
+        /// RAW files to replace by JPEGs; made again after an undo, it is an exchange.
+        case convert([RAWFileConversion], report: JPEGConversionReport)
+        /// For each photo, files that take the place of others: the undo and the redo of a conversion.
+        case exchange([FileExchange])
     }
 
     @discardableResult
@@ -629,6 +633,65 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
         guard !photos.isEmpty else { throw LibrarySourceError.assetUnavailable }
         let inverse = try await fileSteps.run(.duplicate(photos, with: nil))
         fileSteps.register(inverse, named: "Duplicate", with: undoManager)
+    }
+
+    public func conversionNotice(for assets: [LibraryAsset]) -> String {
+        assets.count == 1 ? "Its RAW file will be moved to the Trash." : "Their RAW files will be moved to the Trash."
+    }
+
+    public func hasCameraJPEG(for asset: LibraryAsset) async -> Bool {
+        guard let twin = await twin(of: asset) else { return false }
+        return UTType(twin.fileType)?.conforms(to: .jpeg) == true
+    }
+
+    /// The image shot with a RAW, whether the listing shows the two as one photo or not.
+    private func twin(of asset: LibraryAsset) async -> CatalogItem? {
+        guard let uuid = UUID(uuidString: asset.id), let item = itemsByID[uuid], item.isRAW, let twinID = item.pairedItemID,
+              let twin = try? await store.item(id: twinID), !twin.isMissing
+        else { return nil }
+        return twin
+    }
+
+    public func keepRAWNotice(for assets: [LibraryAsset]) -> String {
+        assets.count == 1 ? "Its JPEG file will be moved to the Trash." : "Their JPEG files will be moved to the Trash."
+    }
+
+    public func keepOnlyRAW(_ assets: [LibraryAsset], undoManager: UndoManager?) async throws -> [LibraryAsset.ID: any Error] {
+        var twins: [LibraryAsset.ID: URL] = [:]
+        var failures: [LibraryAsset.ID: any Error] = [:]
+        for asset in assets {
+            // The RAW must be there: its twin would otherwise be the photo's last file.
+            if let raw = fileURL(for: asset), FileManager.default.fileExists(atPath: raw.path(percentEncoded: false)), let twin = await twin(of: asset) {
+                twins[asset.id] = folderURL.appendingPathComponent(twin.relativePath)
+            } else {
+                failures[asset.id] = LibrarySourceError.assetUnavailable
+            }
+        }
+        guard !twins.isEmpty else { return failures }
+        let inverse = try await fileSteps.run(.trash(Array(twins.values)))
+        fileSteps.register(inverse, named: "Keep Only RAW", with: undoManager)
+        for (id, twin) in twins where FileManager.default.fileExists(atPath: twin.path(percentEncoded: false)) {
+            failures[id] = LibrarySourceError.deletionFailed("“\(twin.lastPathComponent)” is still in the folder.")
+        }
+        return failures
+    }
+
+    public func convertToJPEG(_ conversions: [JPEGConversion], named actionName: String, undoManager: UndoManager?) async throws -> [LibraryAsset.ID: any Error] {
+        let report = JPEGConversionReport()
+        var photos: [RAWFileConversion] = []
+        for conversion in conversions {
+            let asset = conversion.asset
+            guard asset.isRAW, let raw = fileURL(for: asset) else {
+                report.failures[asset.id] = LibrarySourceError.assetUnavailable
+                continue
+            }
+            let twin = await twin(of: asset)
+            photos.append(RAWFileConversion(assetID: asset.id, raw: raw, twin: twin.map { folderURL.appendingPathComponent($0.relativePath) },
+                                            twinID: twin?.id, rendered: conversion.rendered))
+        }
+        let inverse = try await fileSteps.run(.convert(photos, report: report))
+        fileSteps.register(inverse, named: actionName, with: undoManager)
+        return report.failures
     }
 
     /// The recipe alone goes into the copy's sidecar: the grid renders the preview it misses.
@@ -869,7 +932,59 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
             rescan()
             logger.notice("Renamed a subfolder of \(self.displayName, privacy: .public) in \((clock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
             return .renameFolder(from: to, to: from)
+        case let .convert(photos, report):
+            // A decision being saved would otherwise be read half way, or written next to a RAW that left.
+            await sidecarWrites.acquire()
+            defer { sidecarWrites.release() }
+            let results = await Task.detached(priority: .userInitiated) {
+                photos.map { photo in (photo.assetID, Result { try PhotoFiles.convert(photo, into: trash) }) }
+            }.value
+            var done: [FileExchange] = []
+            for (assetID, result) in results {
+                switch result {
+                case let .success(exchange):
+                    done.append(exchange)
+                case let .failure(error):
+                    logger.error("Converting \(assetID, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+                    report.failures[assetID] = error
+                }
+            }
+            await filesWereExchanged(done.map { ($0.restoring.map(\.original), $0.removing) })
+            logger.notice("Converted \(done.count) of \(photos.count) RAW photos in \((clock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
+            return done.isEmpty ? nil : .exchange(done)
+        case let .exchange(exchanges):
+            await sidecarWrites.acquire()
+            defer { sidecarWrites.release() }
+            let results = await Task.detached(priority: .userInitiated) {
+                exchanges.map { exchange in Result { try PhotoFiles.exchange(exchange, into: trash) } }
+            }.value
+            var done: [FileExchange] = []
+            var firstError: (any Error)?
+            for result in results {
+                switch result {
+                case let .success(exchange):
+                    done.append(exchange)
+                case let .failure(error):
+                    logger.error("Exchanging files with the Trash failed: \(error.localizedDescription, privacy: .public)")
+                    firstError = firstError ?? error
+                }
+            }
+            if done.isEmpty, let firstError {
+                throw LibrarySourceError.editingFailed(firstError.localizedDescription)
+            }
+            await filesWereExchanged(done.map { ($0.restoring.map(\.original), $0.removing) })
+            logger.notice("Exchanged the files of \(done.count) photos with the Trash")
+            return done.isEmpty ? nil : .exchange(done)
         }
+    }
+
+    /// Images left the folder for others: the listing drops them at once, but those whose name was
+    /// taken by the image that came, and the scan finds the rest.
+    private func filesWereExchanged(_ exchanges: [(left: [URL], came: [URL])]) async {
+        let came = Set(exchanges.flatMap(\.came))
+        let gone = exchanges.flatMap(\.left).filter { !PhotoFiles.isSidecar($0) && !came.contains($0) }
+        _ = try? await store.markMissing(inFolder: id, relativePaths: gone.compactMap(relativePath))
+        rescan()
     }
 
     /// Logs what a change to the files couldn't do, and throws it when it could do nothing at all.

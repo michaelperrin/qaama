@@ -717,6 +717,29 @@ Bibliothèque
           du prédicat `NOT IN`).
       - Paire RAW + JPEG affichée comme une seule photo : supprimée et copiée d'un bloc, sinon
         le JPEG resterait et apparaîtrait comme une photo à part.
+      - Convertir un RAW en JPEG, fait le 23/12/2026 à la demande de Michaël : « Le but serait de
+        ne pas garder le RAW quand il n'était finalement pas très utile ». Image › Convert to
+        JPEG et menu contextuel, dans la grille seulement (pas dans l'éditeur).
+        - Arbitrages de Michaël, sur options proposées : pour une paire RAW + JPEG, « selon les
+          retouches » (sans retouche, le JPEG du boîtier reste tel quel ; retouchée, le JPEG
+          rendu le remplace) ; pour Photos, le RAW va dans le Recently Deleted de Qaama plutôt
+          que d'être supprimé dans Photos, ce qui garde ⌘Z sans question du système.
+        - JPEG pleine taille à la qualité par défaut de l'export (0,92), sans les crédits de
+          l'export. Instantanés et historique ne suivent pas : ils décrivent le RAW.
+        - Tout est rendu avant de toucher à la bibliothèque : Stop ne change rien. Dans un
+          dossier, l'échange avec la corbeille se fait en entier ou pas du tout, par photo ;
+          corbeille vidée entre-temps, l'annulation échoue et le JPEG reste.
+        - Leçon : l'index de Photos apparie par nom et seconde de prise de vue, si bien que le
+          JPEG converti passait pour le jumeau du RAW et aurait été masqué. Un jumeau n'est plus
+          masqué que si son RAW est listé, ce qui corrige aussi le RAW supprimé seul.
+        - « Keep Only JPEG » et « Keep Only RAW » pour les paires, le 23/12/2026, sur une idée de
+          Michaël (« Faudrait-il appeler l'entrée de menu "Keep only JPEG" et "Keep only RAW" si
+          c'est une paire JPEG + RAW ? »), dans le menu contextuel et le menu Image. Le menu
+          contextuel ne montre que ce qui convient ; le menu Image garde les trois commandes,
+          grisées sinon. Sélection mixte : Convert to JPEG. Une paire tenue par Photos en une
+          seule photo et retouchée ne garde pas son seul RAW : la retouche porte sur le JPEG.
+        - Non vérifié en conditions réelles : la conversion dans Photos (rien n'a été écrit dans
+          la photothèque de Michaël) et un vrai RAW (les tests en utilisent un factice).
       - `UndoableSteps` : la file de changements annulables d'`PhotosAlbumEditor`, extraite pour
         servir aussi aux fichiers des dossiers et aux copies de Photos. Leçon : la fermeture
         qu'elle garde doit être typée `@MainActor`, sinon une fermeture synchrone isolée

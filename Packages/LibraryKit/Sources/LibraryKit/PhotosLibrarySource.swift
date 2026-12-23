@@ -43,7 +43,9 @@ public final class PhotosLibrarySource: LibrarySource {
         if folder != nil {
             return [.editing]
         }
-        return [.favorite, .rating, .keywords, .captureDate, .location, .deletion, .duplication, .adding, .editing]
+        let capabilities: Set<LibraryCapability> = [.favorite, .rating, .keywords, .captureDate, .location, .deletion, .duplication, .adding, .editing]
+        // The RAW a JPEG replaces goes to the app's Recently Deleted.
+        return trash == nil ? capabilities : capabilities.union([.conversion])
     }
 
     /// Dates and favorite are native; rating filter and sort are too on macOS 27, and so are the edges
@@ -135,7 +137,8 @@ public final class PhotosLibrarySource: LibrarySource {
             let located = try await index.locatedAssets()
             let shown: [LocatedAsset]
             if album == nil, folder == nil, found == nil, query.isUnfiltered {
-                let hidden = (query.includesPairedJPEGs ? [] : listedSnapshot.twinIDs).union(trash?.ids ?? [])
+                let trashed = trash?.ids ?? []
+                let hidden = (query.includesPairedJPEGs ? [] : shownSnapshot.twinIDs).union(trashed)
                 shown = hidden.isEmpty ? located : await Task.detached(priority: .userInitiated) { located.filter { !hidden.contains($0.id) } }.value
             } else {
                 // PhotoKit documents fetch results as safe to read from any thread; this one is only read there.
@@ -231,6 +234,8 @@ public final class PhotosLibrarySource: LibrarySource {
     private let index: PhotosIndex?
     /// The index answers the current listing was built with; a newer snapshot triggers a refetch.
     @ObservationIgnored private var listedSnapshot = PhotosIndexSnapshot()
+    /// The same without the pairs one half of which was deleted: what the photos listed are told from.
+    @ObservationIgnored private var shownSnapshot = PhotosIndexSnapshot()
     /// What the index was last asked and the assets it found; nil when the listing asks it nothing.
     @ObservationIgnored private var found: (lookup: IndexLookup, matches: [String])?
     @ObservationIgnored private var searchTask: Task<Void, Never>?
@@ -919,6 +924,126 @@ public final class PhotosLibrarySource: LibrarySource {
         copySteps.register(inverse, named: "Duplicate", with: undoManager)
     }
 
+    public func conversionNotice(for assets: [LibraryAsset]) -> String {
+        let subject = assets.count == 1 ? "The RAW photo goes" : "The RAW photos go"
+        return "\(subject) to Recently Deleted, and \(assets.count == 1 ? "stays" : "stay") in the Photos library until deleted from there."
+    }
+
+    /// The camera's JPEG of a pair, in the same photo or in one of its own.
+    public func hasCameraJPEG(for asset: LibraryAsset) async -> Bool {
+        await cameraJPEG(of: asset) != nil
+    }
+
+    private func cameraJPEG(of asset: LibraryAsset) async -> PHAssetResource? {
+        await original(of: photos(of: asset), as: .jpeg)
+    }
+
+    /// The photo and, when the JPEG shot with it is a photo of its own, that one.
+    private func photos(of asset: LibraryAsset) -> [String] {
+        [asset.id] + (shownSnapshot.pairedIDs[asset.id].map { [$0] } ?? [])
+    }
+
+    /// The first original file of that type among these photos.
+    private func original(of ids: [String], as type: UTType) async -> PHAssetResource? {
+        let assets = ids.compactMap { phAsset(for: $0) }
+        // PHAssetResource isn't Sendable: it is handed over once, by the task that read it.
+        return await Task.detached {
+            let resource = assets.lazy.flatMap { PHAssetResource.assetResources(for: $0) }.first {
+                ($0.type == .photo || $0.type == .alternatePhoto) && UTType($0.uniformTypeIdentifier)?.conforms(to: type) == true
+            }
+            return UncheckedSendable(resource)
+        }.value.value
+    }
+
+    /// Photos can't change the original of a photo: the JPEG becomes a new photo, in the albums of
+    /// the RAW, which goes to Recently Deleted. Undoing swaps the two there, so Photos asks nothing.
+    public func convertToJPEG(_ conversions: [JPEGConversion], named actionName: String, undoManager: UndoManager?) async throws -> [LibraryAsset.ID: any Error] {
+        let rendered = Dictionary(conversions.map { ($0.asset.id, $0.rendered) }) { first, _ in first }
+        return try await replace(conversions.map(\.asset), named: actionName, undoManager: undoManager) { asset, staging in
+            let file: ImportedPhoto.File = if let url = rendered[asset.id] ?? nil {
+                ImportedPhoto.File(url: url, name: url.lastPathComponent, isRAW: false)
+            } else {
+                try await self.write(self.cameraJPEG(of: asset), into: staging, isRAW: false)
+            }
+            return try await (self.photos(of: asset), self.makeCopy(of: asset, from: file))
+        }
+    }
+
+    public func isRAWPair(_ asset: LibraryAsset) -> Bool {
+        asset.isRAW && (asset.pairedAssetID != nil || resourceInfos[asset.id]?.hasJPEGTwin == true)
+    }
+
+    public func keepRAWNotice(for assets: [LibraryAsset]) -> String {
+        let isOne = assets.count == 1
+        if assets.allSatisfy({ $0.pairedAssetID != nil }) {
+            return "\(isOne ? "The JPEG goes" : "The JPEGs go") to Recently Deleted, and \(isOne ? "stays" : "stay") in the Photos library until deleted from there."
+        }
+        return isOne
+            ? "A new photo is made from the RAW. The original pair goes to Recently Deleted, and stays in the Photos library until deleted from there."
+            : "New photos are made from the RAW files where needed. What they replace goes to Recently Deleted, and stays in the Photos library until deleted from there."
+    }
+
+    /// A JPEG that is a photo of its own goes to Recently Deleted. One held in the same photo as the
+    /// RAW can't be taken out of it: the RAW becomes a new photo and the pair goes there. Not when
+    /// the pair is edited: the edit was made on the JPEG, and would not look the same on the RAW.
+    public func keepOnlyRAW(_ assets: [LibraryAsset], undoManager: UndoManager?) async throws -> [LibraryAsset.ID: any Error] {
+        try await replace(assets, named: "Keep Only RAW", undoManager: undoManager) { asset, staging in
+            if let twin = self.shownSnapshot.pairedIDs[asset.id] {
+                return ([twin], nil)
+            }
+            guard !asset.hasEdit else { throw LibrarySourceError.editingFailed("the edit of this pair was made on its JPEG") }
+            let file = try await self.write(self.original(of: [asset.id], as: .rawImage), into: staging, isRAW: true)
+            return try await ([asset.id], self.makeCopy(of: asset, from: file))
+        }
+    }
+
+    /// Replaces photos one after the other, then puts what they replace in Recently Deleted as one
+    /// step: `make` gives the photos that go there and the new one, if any, that takes their place.
+    private func replace(_ assets: [LibraryAsset], named actionName: String, undoManager: UndoManager?,
+                         _ make: @MainActor (LibraryAsset, URL) async throws -> (originals: [String], copy: String?)) async throws -> [LibraryAsset.ID: any Error]
+    {
+        guard let trash, capabilities.contains(.conversion) else { throw LibrarySourceError.unsupported(.conversion) }
+        let staging = FileManager.default.temporaryDirectory.appendingPathComponent("Convert-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: staging) }
+        var failures: [LibraryAsset.ID: any Error] = [:]
+        var replacements: [(originals: [String], copy: String?)] = []
+        for asset in assets {
+            do {
+                try await replacements.append(make(asset, staging))
+            } catch {
+                logger.error("\(actionName, privacy: .public) failed for \(asset.id, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                failures[asset.id] = error
+            }
+        }
+        trash.replace(replacements, named: actionName, undoManager: undoManager)
+        logger.notice("\(actionName, privacy: .public): \(replacements.count) of \(assets.count) photos")
+        await trashChangedAndListed()
+        return failures
+    }
+
+    /// Writes an original, downloaded from iCloud when needed, for a new photo to be made of it.
+    private func write(_ resource: PHAssetResource?, into staging: URL, isRAW: Bool) async throws -> ImportedPhoto.File {
+        guard let resource else { throw LibrarySourceError.assetUnavailable }
+        let name = Self.fileName(of: resource)
+        let url = staging.appendingPathComponent(UUID().uuidString).appendingPathExtension((name as NSString).pathExtension)
+        let options = PHAssetResourceRequestOptions()
+        options.isNetworkAccessAllowed = true
+        try await PHAssetResourceManager.default().writeData(for: resource, toFile: url, options: options)
+        return ImportedPhoto.File(url: url, name: name, isRAW: isRAW)
+    }
+
+    /// A new photo of this file, with what the library holds of `asset`, in its albums.
+    private func makeCopy(of asset: LibraryAsset, from file: ImportedPhoto.File) async throws -> String {
+        guard let phAsset = phAsset(for: asset.id) else { throw LibrarySourceError.assetUnavailable }
+        let assets = phAssets(for: photos(of: asset))
+        let albums = await Task.detached { PhotoKitAssetChanges.userAlbums(containing: assets) }.value
+        let keywords = await Task.detached { phAsset.extendedMetadata.keywords }.value
+        return try await PhotoKitAssetChanges.create(from: ImportedPhoto(files: [file]), intoAlbums: albums, keywords: keywords,
+                                                     isFavorite: phAsset.isFavorite, rating: asset.rating,
+                                                     date: phAsset.creationDate, location: phAsset.geoCoordinate)
+    }
+
     public func snapshotData(for asset: LibraryAsset) async throws -> Data? {
         try await PhotosSnapshots.shared.data(for: asset.id)
     }
@@ -964,7 +1089,7 @@ public final class PhotosLibrarySource: LibrarySource {
     /// What an import hands the files of each photo to, to make a photo of the library of them,
     /// added to an album of the user's when one is named (`ImportDestination.library`).
     public nonisolated func importer(intoAlbum albumID: String?, keywords: [String] = []) -> @Sendable (ImportedPhoto) async throws -> String {
-        { photo in try await PhotoKitAssetChanges.create(from: photo, intoAlbum: albumID, keywords: keywords) }
+        { photo in try await PhotoKitAssetChanges.create(from: photo, intoAlbums: albumID.map { [$0] } ?? [], keywords: keywords) }
     }
 
     /// Makes photos of image files from elsewhere (a drop from the Finder or another app), in the
@@ -991,7 +1116,7 @@ public final class PhotosLibrarySource: LibrarySource {
         var firstError: (any Error)?
         for photo in photos {
             do {
-                try await ids.append(PhotoKitAssetChanges.create(from: photo, intoAlbum: albumID, isFavorite: isFavorite))
+                try await ids.append(PhotoKitAssetChanges.create(from: photo, intoAlbums: albumID.map { [$0] } ?? [], isFavorite: isFavorite))
             } catch {
                 firstError = firstError ?? error
             }
@@ -1031,7 +1156,7 @@ public final class PhotosLibrarySource: LibrarySource {
                 let keywords = await source.keywords(for: asset)
                 let date = source.captureDate(for: asset), location = source.location(for: asset)
                 for photo in photos {
-                    try await ids.append(PhotoKitAssetChanges.create(from: photo, intoAlbum: albumID, keywords: keywords,
+                    try await ids.append(PhotoKitAssetChanges.create(from: photo, intoAlbums: albumID.map { [$0] } ?? [], keywords: keywords,
                                                                      isFavorite: asset.isFavorite || intoFavorites, rating: asset.rating,
                                                                      date: date, location: location))
                 }
@@ -1075,11 +1200,9 @@ public final class PhotosLibrarySource: LibrarySource {
     /// that the listing hides: a pair shown as one photo is deleted or copied as one.
     private func withHiddenTwins(_ ids: [String]) -> [String] {
         guard !query.includesPairedJPEGs else { return ids }
-        // Among the deleted photos, a twin is hidden only when it was deleted with its RAW.
-        let trashed = listsTrash ? trash?.ids : nil
         var seen = Set(ids)
         return ids.flatMap { id in
-            guard let twin = listedSnapshot.pairedIDs[id], listedSnapshot.twinIDs.contains(twin), trashed?.contains(twin) != false,
+            guard let twin = shownSnapshot.pairedIDs[id], shownSnapshot.twinIDs.contains(twin),
                   seen.insert(twin).inserted else { return [id] }
             return [id, twin]
         }
@@ -1369,6 +1492,7 @@ public final class PhotosLibrarySource: LibrarySource {
             listedQuery = listing.query
         }
         listedSnapshot = listing.index ?? PhotosIndexSnapshot()
+        shownSnapshot = listedSnapshot.parted(by: listing.trash)
         listedTrashVersion = listing.trashVersion
         listingDatesCache = nil
         membershipVersion += 1
@@ -1468,7 +1592,7 @@ public final class PhotosLibrarySource: LibrarySource {
         imageManager.stopCachingImagesForAllAssets()
         prefetched = 0 ..< 0
         // The row closure must stay free of side effects: SwiftUI may walk the whole collection.
-        let snapshot = listedSnapshot
+        let snapshot = shownSnapshot
         countVideos(in: result)
         assets = AssetCollection(count: result.count) { index in
             Self.makeAsset(result.object(at: index), snapshot)
@@ -1478,7 +1602,7 @@ public final class PhotosLibrarySource: LibrarySource {
     public func asset(id: LibraryAsset.ID) -> LibraryAsset? {
         // Register the caller's dependency on the library: the cache below is not observed.
         _ = libraryVersion
-        return phAsset(for: id).map { Self.makeAsset($0, listedSnapshot) }
+        return phAsset(for: id).map { Self.makeAsset($0, shownSnapshot) }
     }
 
     /// Asks the fetch result itself: no need to materialize every row of a large library.
@@ -1494,7 +1618,7 @@ public final class PhotosLibrarySource: LibrarySource {
         // Register the caller's dependency on the library: the cache below is not observed.
         _ = libraryVersion
         let found = phAssets(for: ids)
-        let snapshot = listedSnapshot
+        let snapshot = shownSnapshot
         return found.map { Self.makeAsset($0, snapshot) }
     }
 

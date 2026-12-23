@@ -1,3 +1,4 @@
+import EditorKit
 import LibraryKit
 import SwiftUI
 
@@ -18,6 +19,11 @@ struct PhotoFilingAction {
     var restore: (() -> Void)?
     /// Asks a name, then moves the photos into a new folder. Nil but in a folder's grid.
     var newFolder: (() -> Void)?
+
+    /// The commands on RAW files the photos allow. Nil without a RAW, and but in a grid.
+    var rawFiles: RAWFileChoice?
+    /// Runs one of them, after confirmation.
+    var runOnRAWFiles: (RAWFileCommand) -> Void = { _ in }
 
     /// The Finder's own name for the command.
     static let newFolderTitle = "New Folder with Selection…"

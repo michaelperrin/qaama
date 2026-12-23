@@ -53,6 +53,8 @@ struct LibraryContentView: View {
     @State private var albumSearch: AlbumSearchRequest?
     /// The photos to delete once the user has confirmed, in libraries that need it asked.
     @State private var deletion: DeletionRequest?
+    /// The command on RAW files to run once the user has confirmed.
+    @State private var rawFileRequest: RAWFileRequest?
     /// The photos to move into a new folder once it is named, and the name typed.
     @State private var newFolder: NewFolderRequest?
     @State private var newFolderName = ""
@@ -98,6 +100,8 @@ struct LibraryContentView: View {
             .focusedSceneValue(\.hasInspector, true)
             .modifier(SelectionCommands(selection: $selection, commands: commands))
             .deletionConfirmation($deletion, onConfirm: delete)
+            .modifier(RAWFileFlow(request: $rawFileRequest, source: source, undoManager: undoManager,
+                                  onDone: { selection.subtract($0) }, onError: { decisionError = $0 }))
             .newFolderDialog($newFolder, name: $newFolderName, onCreate: makeFolder)
             .focusedSceneValue(\.libraryDisplayAction, displayAction)
             .focusedSceneValue(\.pairedJPEGsAction, pairedJPEGsAction)
@@ -198,7 +202,7 @@ struct LibraryContentView: View {
                     SettledWidth(trailingColumnWidth: EditorInspector.width, isHeld: isEditing) {
                         AssetGridView(source: source, selection: $selection, onOpen: openEditor,
                                       onAdjustDate: adjustDate, onLocation: runLocation, albums: albumsAction, onDuplicate: duplicate,
-                                      onNewFolder: askNewFolder, onDropFiles: dropFilesAction, onDelete: askToDelete, onRestore: restore,
+                                      onRAWFiles: askAboutRAWFiles, onNewFolder: askNewFolder, onDropFiles: dropFilesAction, onDelete: askToDelete, onRestore: restore,
                                       navigator: navigator, place: gridPlace, openings: gridOpenings, landing: photoLanding,
                                       isCovered: isEditing)
                             .safeAreaInset(edge: .top, spacing: 0) {
@@ -727,7 +731,19 @@ struct LibraryContentView: View {
                                  delete: capabilities.contains(.deletion) ? { askToDelete(targets()) } : nil,
                                  restore: capabilities.contains(.restoration) ? { restore(targets()) } : nil,
                                  // The grid's alone: the photo open in the editor stays in its folder.
-                                 newFolder: capabilities.contains(.moving) && editorSession == nil ? { askNewFolder(targets()) } : nil)
+                                 newFolder: capabilities.contains(.moving) && editorSession == nil ? { askNewFolder(targets()) } : nil,
+                                 rawFiles: rawFiles(selected), runOnRAWFiles: { askAboutRAWFiles($0, targets()) })
+    }
+
+    /// The commands on RAW files, for the grid's photos.
+    private func rawFiles(_ selected: Set<LibraryAsset.ID>) -> RAWFileChoice? {
+        guard editorSession == nil, source.capabilities.contains(.conversion), !selected.isEmpty else { return nil }
+        return RAWFileChoice.of(selected, in: source)
+    }
+
+    private func askAboutRAWFiles(_ command: RAWFileCommand, _ assetIDs: [LibraryAsset.ID]) {
+        let assets = source.assets(withIDs: assetIDs)
+        Task { rawFileRequest = await RAWFileRequest.make(command, for: assets, in: source) }
     }
 
     /// Images dropped from another app on the grid of a folder: copied into the folder it shows, as

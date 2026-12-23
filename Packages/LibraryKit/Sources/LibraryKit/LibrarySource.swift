@@ -105,6 +105,23 @@ public protocol LibrarySource: AnyObject, Observable {
     /// Same for one photo, the copy getting `edit` in place of the edit the photo has now: a
     /// new photo made from a version of this one, which is left as it is.
     func duplicate(_ asset: LibraryAsset, with edit: EditingOutput, undoManager: UndoManager?) async throws
+    /// True when the camera shot a JPEG with this RAW, which can stay in its place.
+    func hasCameraJPEG(for asset: LibraryAsset) async -> Bool
+    /// Replaces RAW photos by JPEGs, as one undoable step (`.conversion`): the JPEG takes the photo's
+    /// decisions, date, place and albums, the RAW goes where deleted photos go, and with it the
+    /// JPEG the camera shot with it when a rendered one takes its place. A photo that can't be
+    /// converted is left as it was; returns the error of each of those. `actionName` names the undo.
+    func convertToJPEG(_ conversions: [JPEGConversion], named actionName: String, undoManager: UndoManager?) async throws -> [LibraryAsset.ID: any Error]
+    /// True when a RAW is known to come with the JPEG shot with it: told at once, for a menu, from
+    /// what the listing or an earlier `resourceInfo(for:)` said; false until then.
+    func isRAWPair(_ asset: LibraryAsset) -> Bool
+    /// Deletes the JPEG shot with each of these RAW photos and keeps the RAW with its edit and
+    /// decisions, as one undoable step (`.conversion`). Returns the error of each photo left as it was.
+    func keepOnlyRAW(_ assets: [LibraryAsset], undoManager: UndoManager?) async throws -> [LibraryAsset.ID: any Error]
+    /// Where the JPEGs go then, to say when asking for confirmation.
+    func keepRAWNotice(for assets: [LibraryAsset]) -> String
+    /// Where the RAW files go, to say when asking for confirmation.
+    func conversionNotice(for assets: [LibraryAsset]) -> String
     /// Moves photos into a folder of the library, given by its path from the library's root ("" for
     /// the root), as one step an undo reverts: each image with its sidecar, and a RAW + JPEG pair
     /// whichever half was chosen, so the pair stays together. Photos already there, or not of this
@@ -374,6 +391,30 @@ public extension LibrarySource {
         throw LibrarySourceError.unsupported(.duplication)
     }
 
+    func hasCameraJPEG(for _: LibraryAsset) async -> Bool {
+        false
+    }
+
+    func isRAWPair(_ asset: LibraryAsset) -> Bool {
+        asset.isRAW && asset.pairedAssetID != nil
+    }
+
+    func keepOnlyRAW(_: [LibraryAsset], undoManager _: UndoManager?) async throws -> [LibraryAsset.ID: any Error] {
+        throw LibrarySourceError.unsupported(.conversion)
+    }
+
+    func keepRAWNotice(for _: [LibraryAsset]) -> String {
+        ""
+    }
+
+    func convertToJPEG(_: [JPEGConversion], named _: String, undoManager _: UndoManager?) async throws -> [LibraryAsset.ID: any Error] {
+        throw LibrarySourceError.unsupported(.conversion)
+    }
+
+    func conversionNotice(for _: [LibraryAsset]) -> String {
+        ""
+    }
+
     func move(_: [LibraryAsset.ID], toFolder _: String, undoManager _: UndoManager?) async throws -> Int {
         throw LibrarySourceError.unsupported(.moving)
     }
@@ -524,6 +565,8 @@ public nonisolated enum LibraryCapability: Sendable, Hashable {
     case deletion
     /// Making a copy of a photo in the library.
     case duplication
+    /// Replacing a RAW by a JPEG, or keeping one file of a RAW + JPEG pair.
+    case conversion
     /// Putting deleted photos back in the library: the source that lists them.
     case restoration
     /// Moving photos from one folder of the library to another, a new one included.
@@ -563,6 +606,7 @@ public nonisolated enum LibrarySourceError: Error, LocalizedError, Sendable {
             case .originalLocation: "This library doesn't keep the original location apart."
             case .deletion: "Photos can't be deleted from this library."
             case .duplication: "Photos can't be duplicated in this library."
+            case .conversion: "Photos can't be converted in this library."
             case .restoration: "There is nothing to restore here."
             case .moving: "Photos can't be moved to another folder in this library."
             case .adding: "Files can't be added to this library."

@@ -440,6 +440,21 @@ can feed a website one day. Dates are when the feature landed.
   - Delete All, above the photos, deletes every photo listed there the same way.
   - Nothing is deleted after a delay: the photos stay until they are restored or deleted.
   - A RAW + JPEG pair deleted as one photo shows, and is restored or deleted, as one.
+- Convert RAW photos to JPEG (2026-12-23): Image › Convert to JPEG, and in the thumbnails' context
+  menu, replaces a RAW not worth keeping by a full-size JPEG of what it shows, edits included,
+  after confirmation. The JPEG keeps the favorite, rating, flag, keywords, date and place; the
+  edits are part of it and can't be changed afterwards. Undo brings the RAW back with its edit.
+  - Works on a selection: its RAW photos are converted, the others left as they are, with
+    progress. Stop changes nothing.
+  - For RAW + JPEG pairs the command is Keep Only JPEG: without edits, the camera's own JPEG stays,
+    untouched; an edited pair gets a JPEG of the edit, which replaces the camera's. In a selection
+    of pairs and RAW files alone, Convert to JPEG does the same for its pairs.
+  - Keep Only RAW, for pairs too, deletes the JPEG and keeps the RAW with its edit and decisions.
+    Undoable. In the Apple Photos library, a pair held as one photo becomes a new photo of the
+    RAW, in the same albums; not when it is edited, as the edit was made on the JPEG.
+  - In a folder, the RAW goes to the Trash with its sidecar.
+  - In the Apple Photos library, the JPEG is a new photo, in the same albums, and the RAW goes to
+    Qaama's Recently Deleted: it takes up space until it is deleted from there.
 - Duplicate photos (2026-11-17): Image › Duplicate Photo (⌘D), in the thumbnails' context menu
   and in the one of the photo open in the editor. The copy keeps the rating, flag, keywords,
   corrected date and saved edit, which stays editable and revertible on the copy. Undoable.

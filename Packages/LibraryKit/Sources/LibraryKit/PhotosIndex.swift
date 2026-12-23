@@ -11,16 +11,26 @@ public nonisolated struct PhotosIndexSnapshot: Hashable, Sendable {
     public var pairedIDs: [String: String] = [:]
     /// The JPEG halves of those pairs, hidden from listings unless asked for.
     public var twinIDs: Set<String> = []
+    private var pairs: [PhotosAssetPair] = []
 
     public init() {}
 
     init(rawIDs: Set<String>, pairs: [PhotosAssetPair]) {
         self.rawIDs = rawIDs
+        self.pairs = pairs
         for pair in pairs {
             pairedIDs[pair.rawID] = pair.twinID
             pairedIDs[pair.twinID] = pair.rawID
             twinIDs.insert(pair.twinID)
         }
+    }
+
+    /// The index without the pairs one half of which is among these deleted photos: the half left is
+    /// a photo of its own. The JPEG a RAW was converted to is such a half: it has the RAW's name and
+    /// date, hence passes for its twin while the RAW is in Recently Deleted.
+    func parted(by trash: Set<String>) -> PhotosIndexSnapshot {
+        let whole = pairs.filter { trash.contains($0.rawID) == trash.contains($0.twinID) }
+        return whole.count == pairs.count ? self : PhotosIndexSnapshot(rawIDs: rawIDs, pairs: whole)
     }
 }
 

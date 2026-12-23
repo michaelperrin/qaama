@@ -114,11 +114,11 @@ nonisolated enum PhotoKitAssetChanges {
     /// Makes a photo from files copied from a card or a camera, and returns its identifier. A RAW
     /// that comes with its JPEG becomes one photo, the JPEG being the one shown and the RAW its
     /// alternate, as a camera's pair is in Photos. Photos reads the date and the place from the
-    /// files, and takes the files away (`shouldMoveFile`). `albumID` is an album to add the photo to;
+    /// files, and takes the files away (`shouldMoveFile`). `albumIDs` are albums to add the photo to;
     /// `isFavorite` makes it a favorite, which is how a photo joins Favorites; `rating`, `date` and
     /// `location`, when given, say what the files don't (a photo copied from a folder, corrected
     /// there).
-    static func create(from photo: ImportedPhoto, intoAlbum albumID: String?, keywords: [String] = [], isFavorite: Bool = false,
+    static func create(from photo: ImportedPhoto, intoAlbums albumIDs: [String], keywords: [String] = [], isFavorite: Bool = false,
                        rating: Int = 0, date: Date? = nil, location: GeoCoordinate? = nil) async throws -> String
     {
         let place = location.map { CLLocation(latitude: $0.latitude, longitude: $0.longitude) }
@@ -128,8 +128,15 @@ nonisolated enum PhotoKitAssetChanges {
         }
         guard !resources.isEmpty else { throw LibrarySourceError.assetUnavailable }
         // A change request for an album that refuses additions is nil, and would do nothing in silence.
-        let album = albumID.flatMap { PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [$0], options: nil).firstObject }
-            .flatMap { $0.canPerform(.addContent) ? $0 : nil }
+        var albums: [PHAssetCollection] = []
+        if !albumIDs.isEmpty {
+            PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: albumIDs, options: nil).enumerateObjects { album, _, _ in
+                if album.canPerform(.addContent) {
+                    albums.append(album)
+                }
+            }
+        }
+        let destinations = albums
         // The identifier is only known inside the change block, which PhotoKit runs on its own queue.
         let created = OSAllocatedUnfairLock<String?>(initialState: nil)
         do {
@@ -155,7 +162,7 @@ nonisolated enum PhotoKitAssetChanges {
                     request.location = place
                 }
                 guard let placeholder = request.placeholderForCreatedAsset else { return }
-                if let album {
+                for album in destinations {
                     PHAssetCollectionChangeRequest(for: album)?.addAssets([placeholder] as NSArray)
                 }
                 created.withLock { $0 = placeholder.localIdentifier }
@@ -167,6 +174,20 @@ nonisolated enum PhotoKitAssetChanges {
         }
         guard let id = created.withLock({ $0 }) else { throw LibrarySourceError.editingFailed("no photo was created") }
         return id
+    }
+
+    /// The user's own albums holding any of these photos, by identifier. Not the shared ones: adding
+    /// a photo there would publish it.
+    static func userAlbums(containing assets: [PHAsset]) -> [String] {
+        var ids: [String] = []
+        for asset in assets {
+            PHAssetCollection.fetchAssetCollectionsContaining(asset, with: .album, options: nil).enumerateObjects { album, _, _ in
+                if album.assetCollectionSubtype != .albumCloudShared, !ids.contains(album.localIdentifier) {
+                    ids.append(album.localIdentifier)
+                }
+            }
+        }
+        return ids
     }
 
     /// The files a copy is made from: the original and the other half of a RAW + JPEG pair and, for

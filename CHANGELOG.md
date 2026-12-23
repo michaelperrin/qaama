@@ -3,6 +3,18 @@
 What changed in Qaama for its users, day by day. Newest first. Each feature is described in more
 detail in `docs/FEATURES.md`.
 
+## 2026-12-23
+
+### Library
+- Image › Convert to JPEG, also in the context menu of the thumbnails, replaces the RAW photos you
+  don't need to keep by JPEGs, edits, rating, keywords, date and place included. The RAW files go to the Trash (to Recently Deleted
+  for Apple Photos), and Undo brings them back.
+- For photos shot as RAW + JPEG, Keep Only JPEG and Keep Only RAW, in the same menus, keep one of
+  the two files. Undoable too.
+
+### Fixes
+- In the Apple Photos library, a JPEG whose RAW was deleted alone no longer disappears with it.
+
 ## 2026-12-22
 
 ### Library

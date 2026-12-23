@@ -15,6 +15,8 @@ struct AssetThumbnailView: View {
     var leavesFavoriteToCell = false
     /// Told each time the cell shows pixels of its photo, which a photo opened from it starts from.
     var onShow: ((CGImage) -> Void)?
+    /// Told which files stand behind the photo, once known.
+    var onResources: ((AssetResourceInfo) -> Void)?
 
     @Environment(\.displayScale) private var displayScale
     @State private var image: CGImage?
@@ -34,6 +36,8 @@ struct AssetThumbnailView: View {
     private struct ThumbnailKey: Hashable {
         let id: LibraryAsset.ID
         let modificationDate: Date?
+        /// The JPEG shot with a RAW may go: the badge says so.
+        let pairedAssetID: LibraryAsset.ID?
         let pixels: CGFloat
         let fit: ThumbnailFit
     }
@@ -114,7 +118,7 @@ struct AssetThumbnailView: View {
         .frame(width: side + 4, height: side + 4)
         // Switching between square and whole: the photo's frame grows or shrinks to its new shape.
         .animation(.snappy(duration: 0.3), value: fit)
-        .task(id: ThumbnailKey(id: asset.id, modificationDate: asset.modificationDate, pixels: requestPixels.width, fit: fit)) {
+        .task(id: ThumbnailKey(id: asset.id, modificationDate: asset.modificationDate, pairedAssetID: asset.pairedAssetID, pixels: requestPixels.width, fit: fit)) {
             source.prioritize(asset)
             // The cell shows another photo: the listing changed under it. Its pixels may stay a
             // moment, so that a fast source goes from one photo to the other without a blink, but
@@ -143,7 +147,10 @@ struct AssetThumbnailView: View {
                 imageAssetID = asset.id
                 onShow?(loaded)
             }
-            resources = await source.resourceInfo(for: asset)
+            let files = await source.resourceInfo(for: asset)
+            guard !Task.isCancelled else { return }
+            resources = files
+            onResources?(files)
         }
     }
 

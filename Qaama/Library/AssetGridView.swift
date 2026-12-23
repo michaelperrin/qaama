@@ -37,6 +37,8 @@ struct AssetGridView: View {
     var albums: AlbumsAction?
     /// Copies these photos in the library; nil leaves the command out.
     var onDuplicate: (([LibraryAsset.ID]) -> Void)?
+    /// Runs a command on the files of the RAW photos among these, after confirmation; nil leaves them out.
+    var onRAWFiles: ((RAWFileCommand, [LibraryAsset.ID]) -> Void)?
     /// Asks a name, then moves these photos into a new folder; nil leaves the command out.
     var onNewFolder: (([LibraryAsset.ID]) -> Void)?
     /// Takes the items of images dropped from another app on the grid (the folder shown copies
@@ -107,6 +109,8 @@ struct AssetGridView: View {
                                           canPaste: LocationClipboard.shared.canPaste)
         let canShowInFinder = source.hasFileURLs
         let canDuplicate = onDuplicate != nil && source.capabilities.contains(.duplication)
+        let canChangeRAWFiles = onRAWFiles != nil && source.capabilities.contains(.conversion)
+        let selectionRAWFiles = canChangeRAWFiles && selection.count > 1 ? RAWFileChoice.of(selection, in: source) : nil
         let canMoveToNewFolder = onNewFolder != nil && source.capabilities.contains(.moving)
         let canDelete = onDelete != nil && source.capabilities.contains(.deletion)
         let canRestore = onRestore != nil && source.capabilities.contains(.restoration)
@@ -144,6 +148,8 @@ struct AssetGridView: View {
                                                                                 noun: actsOnSelection(asset) ? selectionNoun : MediaNoun([asset]), canEdit: canEdit,
                                                                                 canPaste: canPaste, canAdjustDate: canAdjustDate, location: location,
                                                                                 canShowInFinder: canShowInFinder, canDuplicate: canDuplicate,
+                                                                                canChangeRAWFiles: canChangeRAWFiles,
+                                                                                selectionRAWFiles: actsOnSelection(asset) ? selectionRAWFiles : nil,
                                                                                 canMoveToNewFolder: canMoveToNewFolder,
                                                                                 canDelete: canDelete, canRestore: canRestore, albums: albumState,
                                                                                 decisions: selectionDecisions.map { decisionState(of: asset, sharing: $0) },
@@ -589,6 +595,7 @@ struct AssetGridView: View {
         actions.exportOriginals = { asset in originalsRequest = targets(for: asset) }
         actions.showInFinder = { asset in showInFinder(Set(targetIDs(for: asset))) }
         actions.duplicate = { asset in onDuplicate?(targetIDs(for: asset)) }
+        actions.rawFiles = { command, asset in onRAWFiles?(command, targetIDs(for: asset)) }
         actions.newFolder = { asset in onNewFolder?(targetIDs(for: asset)) }
         actions.delete = { asset in onDelete?(targetIDs(for: asset)) }
         actions.restore = { asset in onRestore?(targetIDs(for: asset)) }
@@ -1191,6 +1198,7 @@ final class AssetGridActions {
     var exportOriginals: (LibraryAsset) -> Void = { _ in }
     var showInFinder: (LibraryAsset) -> Void = { _ in }
     var duplicate: (LibraryAsset) -> Void = { _ in }
+    var rawFiles: (RAWFileCommand, LibraryAsset) -> Void = { _, _ in }
     var newFolder: (LibraryAsset) -> Void = { _ in }
     var delete: (LibraryAsset) -> Void = { _ in }
     var restore: (LibraryAsset) -> Void = { _ in }
@@ -1262,6 +1270,9 @@ struct AssetGridCell: View, Equatable {
         /// The photo is a file of a folder, which the Finder can show.
         var canShowInFinder: Bool
         var canDuplicate: Bool
+        var canChangeRAWFiles: Bool
+        /// The commands on RAW files the selection allows, when the menu acts on it.
+        var selectionRAWFiles: RAWFileChoice?
         /// The photos are files of a folder, which can go into a new folder made inside it.
         var canMoveToNewFolder: Bool
         var canDelete: Bool
@@ -1322,6 +1333,8 @@ struct AssetGridCell: View, Equatable {
     private nonisolated let identities: [ObjectIdentifier]
     /// Not read by `body`: where the cell is, to tell it again when it comes back on screen.
     @State private var place = GridCellPlace()
+    /// The photo last found to hold a RAW and its JPEG: Photos only tells once the thumbnail asked.
+    @State private var pairID: LibraryAsset.ID?
     /// The pointer is over the photo: its heart shows, to make it a favorite.
     @State private var isHovered = false
 
@@ -1341,43 +1354,55 @@ struct AssetGridCell: View, Equatable {
 
     var body: some View {
         AssetThumbnailView(asset: asset, source: source, side: side, fit: fit, isSelected: isSelected, leavesFavoriteToCell: showsHeart,
-                           onShow: { [actions, index, id = asset.id] image in actions.show(index, id, image) })
-            .gesture(TapGesture(count: 2).onEnded { actions.open(asset.id) })
-            // One tap gesture, dispatched on the modifiers held at the time: a plain TapGesture
-            // also fires on modified clicks, so stacking modified variants would double up.
-            .simultaneousGesture(TapGesture().onEnded { actions.click(asset.id, index) })
-            .contextMenu { contextMenu }
-            // To an album of the sidebar, or out of Qaama as a file; with the selection when the photo is
-            // part of it (the grid's `dragContainer`).
-            .modifier(GridDragItem(id: asset.id, isEnabled: menu.canEdit || menu.albums != nil))
-            // Over the gestures, not under them: a click on the heart is the button's alone, and
-            // neither selects the photo nor opens it.
-            .overlay { heart }
-            // Observed by every cell on screen, but it changes only as the editor closes, and back.
-            .opacity(actions.landing?.hiddenAssetID == asset.id ? 0 : 1)
-            .onAppear {
-                actions.appear(index)
-                // Back on screen where it was: its frame didn't change, so nothing else tells it.
-                tellContentFrame()
-            }
-            .onDisappear { actions.disappear(index, place.id) }
-            // Where the cell is on screen, for the grid to know which photo is under the pointer.
-            // And where its photo is in the window, which a photo opened from the cell grows from:
-            // read with the other frame, so it adds no call while scrolling.
-            .onGeometryChange(for: CellFrames.self) { CellFrames(inScrollView: $0.frame(in: .scrollView), inWindow: $0.frame(in: .global)) } action: { frames in
-                actions.layout(index, frames.inScrollView, CenteredRectangle.rect(of: photoSize, in: frames.inWindow), place.id)
-            }
-            // Where the photo is in the grid's content, for the rectangle of selection.
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(GridMarquee.space)) } action: { square in
-                place.square = square
-                tellContentFrame()
-            }
-            // Another photo in the same square (the listing changed under the cell).
-            .onChange(of: photoSize) { tellContentFrame() }
-            // Only the photo answers the pointer, not the square around it: measured with a probe, a
-            // cell otherwise took presses well beyond its photo, unevenly from row to row.
-            .contentShape(CenteredRectangle(size: photoSize))
-            .onHover { isHovered = $0 }
+                           onShow: { [actions, index, id = asset.id] image in actions.show(index, id, image) },
+                           onResources: { [id = asset.id] resources in
+                               let pair = resources.isRAW && resources.hasJPEGTwin ? id : nil
+                               if pair != pairID {
+                                   pairID = pair
+                               }
+                           })
+                           .gesture(TapGesture(count: 2).onEnded { actions.open(asset.id) })
+                           // One tap gesture, dispatched on the modifiers held at the time: a plain TapGesture
+                           // also fires on modified clicks, so stacking modified variants would double up.
+                           .simultaneousGesture(TapGesture().onEnded { actions.click(asset.id, index) })
+                           .contextMenu { contextMenu }
+                           // To an album of the sidebar, or out of Qaama as a file; with the selection when the photo is
+                           // part of it (the grid's `dragContainer`).
+                           .modifier(GridDragItem(id: asset.id, isEnabled: menu.canEdit || menu.albums != nil))
+                           // Over the gestures, not under them: a click on the heart is the button's alone, and
+                           // neither selects the photo nor opens it.
+                           .overlay { heart }
+                           // Observed by every cell on screen, but it changes only as the editor closes, and back.
+                           .opacity(actions.landing?.hiddenAssetID == asset.id ? 0 : 1)
+                           .onAppear {
+                               actions.appear(index)
+                               // Back on screen where it was: its frame didn't change, so nothing else tells it.
+                               tellContentFrame()
+                           }
+                           .onDisappear { actions.disappear(index, place.id) }
+                           // Where the cell is on screen, for the grid to know which photo is under the pointer.
+                           // And where its photo is in the window, which a photo opened from the cell grows from:
+                           // read with the other frame, so it adds no call while scrolling.
+                           .onGeometryChange(for: CellFrames.self) { CellFrames(inScrollView: $0.frame(in: .scrollView), inWindow: $0.frame(in: .global)) } action: { frames in
+                               actions.layout(index, frames.inScrollView, CenteredRectangle.rect(of: photoSize, in: frames.inWindow), place.id)
+                           }
+                           // Where the photo is in the grid's content, for the rectangle of selection.
+                           .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(GridMarquee.space)) } action: { square in
+                               place.square = square
+                               tellContentFrame()
+                           }
+                           // Another photo in the same square (the listing changed under the cell).
+                           .onChange(of: photoSize) { tellContentFrame() }
+                           // Only the photo answers the pointer, not the square around it: measured with a probe, a
+                           // cell otherwise took presses well beyond its photo, unevenly from row to row.
+                           .contentShape(CenteredRectangle(size: photoSize))
+                           .onHover { isHovered = $0 }
+    }
+
+    /// The commands on RAW files for this photo alone. The source isn't asked: a cell that read it
+    /// would be refreshed apart from the grid.
+    private var ownRAWFiles: RAWFileChoice? {
+        RAWFileChoice([asset]) { $0.pairedAssetID != nil || pairID == $0.id }
     }
 
     /// A favorite's heart, and the empty one of the photo under the pointer, where the thumbnail draws
@@ -1468,6 +1493,10 @@ struct AssetGridCell: View, Equatable {
         }
         if menu.canDuplicate {
             Button(PhotoFilingAction.duplicateTitle(count: menu.count, noun: menu.noun)) { actions.duplicate(asset) }
+        }
+        // For the RAW photos of a selection, whose other photos are left as they are.
+        if menu.canChangeRAWFiles {
+            RAWFileMenuItems(choice: menu.count > 1 ? menu.selectionRAWFiles : ownRAWFiles, isMenuBar: false) { actions.rawFiles($0, asset) }
         }
         if menu.canMoveToNewFolder {
             Button(PhotoFilingAction.newFolderTitle) { actions.newFolder(asset) }

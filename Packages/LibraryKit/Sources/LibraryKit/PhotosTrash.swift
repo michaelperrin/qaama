@@ -72,6 +72,17 @@ public final class PhotosTrash {
         apply(.remove(ids), named: ids.count == 1 ? "Restore Photo" : "Restore Photos", undoManager: undoManager)
     }
 
+    /// Notes photos as deleted because each was replaced by a new one, `copy` (a RAW converted to
+    /// JPEG), or by none (the JPEG of a pair kept as its RAW), as one step of the Edit menu: undoing it brings the originals back and puts the
+    /// copies here in their place, without Photos asking anything; redoing does the reverse.
+    public func replace(_ replacements: [(originals: [String], copy: String?)], named name: String, undoManager: UndoManager?) {
+        guard !replacements.isEmpty else { return }
+        let new = replacements.flatMap(\.originals).filter { !ids.contains($0) }
+        set(photos + new.map { TrashedPhoto(id: $0, deletedAt: .now) })
+        write()
+        register(.swap(replacements.map { Swap(trashing: [$0.copy].compactMap(\.self), restoring: $0.originals) }), named: name, undoManager: undoManager)
+    }
+
     /// Drops photos that are no longer in the Photos library: deleted from there for good, here or
     /// in Photos. Not a step of the Edit menu: there is nothing left to bring back.
     public func forget(_ ids: some Sequence<String>) {
@@ -87,6 +98,13 @@ public final class PhotosTrash {
     private nonisolated enum Change: Sendable {
         case add([TrashedPhoto])
         case remove([String])
+        case swap([Swap])
+    }
+
+    /// Photos that take the place of others here.
+    private nonisolated struct Swap: Sendable {
+        var trashing: [String]
+        var restoring: [String]
     }
 
     /// Every change goes through here. Its undo is the opposite change of what really changed (a
@@ -107,8 +125,20 @@ public final class PhotosTrash {
             guard !gone.isEmpty else { return }
             set(photos.filter { !removed.contains($0.id) })
             inverse = .add(gone)
+        case let .swap(swaps):
+            // Photos deleted for good since can't come back: what replaced them stays in the library.
+            let possible = swaps.filter { ids.isSuperset(of: $0.restoring) }
+            guard !possible.isEmpty else { return }
+            let restored = Set(possible.flatMap(\.restoring))
+            let trashed = possible.flatMap(\.trashing).filter { !ids.contains($0) }
+            set(photos.filter { !restored.contains($0.id) } + trashed.map { TrashedPhoto(id: $0, deletedAt: .now) })
+            inverse = .swap(possible.map { Swap(trashing: $0.restoring, restoring: $0.trashing) })
         }
         write()
+        register(inverse, named: name, undoManager: undoManager)
+    }
+
+    private func register(_ inverse: Change, named name: String, undoManager: UndoManager?) {
         guard let undoManager else { return }
         undoManager.registerUndo(withTarget: self) { trash in
             MainActor.assumeIsolated {

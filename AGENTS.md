@@ -100,6 +100,13 @@ site/             The website: a standalone Astro project (its own package.json)
   copies them under the Finder's name for a copy, the sidecar under a new identifier; Photos
   copies the original's resources into a new photo.
   A RAW + JPEG pair shown as one photo is deleted or copied as one.
+- Convert to JPEG and, for RAW + JPEG pairs, Keep Only JPEG (`JPEGConversionModel`, `LibrarySource.convertToJPEG`) renders every photo first,
+  then has the source replace them in one undoable step. A folder exchanges files with the Trash,
+  all of a photo's or none (`FileExchange`); Photos gets a new photo, and its undo swaps the RAW and
+  the JPEG in `PhotosTrash`. That JPEG has the RAW's name and date, hence passes for its twin in the
+  Photos index: a pair one half of which was deleted is no pair (`PhotosIndexSnapshot.parted(by:)`).
+  Which of the commands a menu offers is `RAWFileChoice`: Photos tells a pair held as one photo only
+  once asked for its files, so the menu says Convert to JPEG until the thumbnail has.
 - A photo of the Photos library deleted in Qaama stays in the Photos library: PhotoKit can neither
   list Photos' Recently Deleted nor take a photo back out of it. Its identifier goes into
   `PhotosTrash` (a JSON file of Application Support: user data), every `PhotosLibrarySource`

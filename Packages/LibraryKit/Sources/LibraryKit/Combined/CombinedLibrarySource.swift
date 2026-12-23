@@ -424,6 +424,51 @@ public final class CombinedLibrarySource: LibrarySource {
         try await source(of: asset).duplicate(asset, with: edit, undoManager: undoManager)
     }
 
+    public func hasCameraJPEG(for asset: LibraryAsset) async -> Bool {
+        await owner(of: asset.id)?.source.hasCameraJPEG(for: asset) ?? false
+    }
+
+    public func conversionNotice(for assets: [LibraryAsset]) -> String {
+        ((try? shares(of: assets)) ?? []).map { $0.source.conversionNotice(for: $0.assets) }.joined(separator: " ")
+    }
+
+    public func isRAWPair(_ asset: LibraryAsset) -> Bool {
+        owner(of: asset.id)?.source.isRAWPair(asset) ?? false
+    }
+
+    public func keepRAWNotice(for assets: [LibraryAsset]) -> String {
+        ((try? shares(of: assets)) ?? []).map { $0.source.keepRAWNotice(for: $0.assets) }.joined(separator: " ")
+    }
+
+    public func keepOnlyRAW(_ assets: [LibraryAsset], undoManager: UndoManager?) async throws -> [LibraryAsset.ID: any Error] {
+        try await gatherFailures(of: assets) { source, share in try await source.keepOnlyRAW(share, undoManager: undoManager) }
+    }
+
+    /// Each member converts its own photos, and registers its own undo.
+    public func convertToJPEG(_ conversions: [JPEGConversion], named actionName: String, undoManager: UndoManager?) async throws -> [LibraryAsset.ID: any Error] {
+        let byID = Dictionary(conversions.map { ($0.asset.id, $0) }) { first, _ in first }
+        return try await gatherFailures(of: conversions.map(\.asset)) { source, share in
+            try await source.convertToJPEG(share.compactMap { byID[$0.id] }, named: actionName, undoManager: undoManager)
+        }
+    }
+
+    /// Has each member change its own photos; a member that fails leaves the others to theirs.
+    private func gatherFailures(of assets: [LibraryAsset],
+                                _ change: @MainActor (any LibrarySource, [LibraryAsset]) async throws -> [LibraryAsset.ID: any Error]) async throws -> [LibraryAsset.ID: any Error]
+    {
+        var failures: [LibraryAsset.ID: any Error] = [:]
+        for share in try shares(of: assets) {
+            do {
+                try await failures.merge(change(share.source, share.assets)) { first, _ in first }
+            } catch {
+                for asset in share.assets {
+                    failures[asset.id] = error
+                }
+            }
+        }
+        return failures
+    }
+
     /// The photos sorted by the member holding them, in the members' order. Throws when a photo is
     /// no member's.
     private func shares(of assets: [LibraryAsset]) throws -> [(source: any LibrarySource, assets: [LibraryAsset])] {

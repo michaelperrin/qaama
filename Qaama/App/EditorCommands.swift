@@ -480,6 +480,7 @@ struct EditorCommands: Commands {
             Button(PhotoFilingAction.duplicateTitle(count: filing?.count ?? 1, noun: filing?.noun ?? .photo)) { filing?.duplicate?() }
                 .keyboardShortcut("d")
                 .disabled(filing?.duplicate == nil)
+            RAWFileMenuItems(choice: filing?.rawFiles, isMenuBar: true) { filing?.runOnRAWFiles($0) }
             // ⌃⌘N, as in the Finder.
             Button(PhotoFilingAction.newFolderTitle) { filing?.newFolder?() }
                 .keyboardShortcut("n", modifiers: [.command, .control])
