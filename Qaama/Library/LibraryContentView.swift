@@ -665,10 +665,7 @@ struct LibraryContentView: View {
         guard source.capabilities.contains(.editing) else { return }
         photoLanding.end()
         photoLanding.canvasLeft()
-        photoOpening = gridOpenings.opening(for: id)
-        if let photoOpening {
-            fly(photoOpening)
-        }
+        photoOpening = gridOpenings.opening(for: id).map(fly)
         let session = EditorSession(assetID: id, source: source, history: .shared)
         // The grid's Info panel already shows the photo: its histogram, which the editor shows
         // rather than computing it again while the photo opens, and its name, its header and its
@@ -692,19 +689,20 @@ struct LibraryContentView: View {
     }
 
     /// Starts the photo's flight from its cell to where the editor's canvas was last laid out; the
-    /// editor redirects it once laid out (`PhotoOpeningHandoff`).
-    private func fly(_ opening: PhotoOpening) {
-        guard let window = NSApp.keyWindow else { return }
+    /// editor redirects it once laid out (`PhotoOpeningHandoff`). Returns the opening with its flight.
+    private func fly(_ opening: PhotoOpening) -> PhotoOpening {
+        guard let window = NSApp.keyWindow else { return opening }
         let canvas = photoLanding.canvasFrame
-        let softness = Double(max(opening.image.width, opening.image.height)) / 150
-        photoLanding.flight.begin(in: window, image: opening.image, from: opening.frame, backdrop: canvas.isEmpty ? nil : canvas,
-                                  ends: PhotoFlightOverlay.Ends(cornerRadius: (PhotoLanding.cellCornerRadius, 0),
-                                                                endImage: PhotoFlightOverlay.softened(opening.image, radius: softness),
-                                                                backdropFadesIn: true))
+        var opening = opening
+        opening.flight = photoLanding.flight.begin(in: window, image: opening.image, from: opening.frame, backdrop: canvas.isEmpty ? nil : canvas,
+                                                   ends: PhotoFlightOverlay.Ends(cornerRadius: (PhotoLanding.cellCornerRadius, 0),
+                                                                                 endImage: opening.softened,
+                                                                                 backdropFadesIn: true))
         if !canvas.isEmpty {
             photoLanding.flight.fly(to: opening.landing(inCanvas: canvas))
             photoLanding.flight.commitNow()
         }
+        return opening
     }
 
     // MARK: - Duplicating and deleting
@@ -902,7 +900,9 @@ struct LibraryContentView: View {
         let row = source.index(of: id)
         // The grid is under the editor, where it was: the photo flies to its cell if it shows there.
         let cell = gridOpenings.opening(for: id)?.frame
-        let flies = photoLanding.begin(assetID: id, row: row, renderer: session.model.renderer, displayScale: displayScale,
+        // Left before the canvas drew it: what stands in for the photo is still the thumbnail.
+        let awaited = photoOpening.flatMap { $0.assetID == id && $0.flight != nil && session.drawnAssetID != id ? $0 : nil }
+        let flies = photoLanding.begin(assetID: id, row: row, renderer: session.model.renderer, opening: awaited, displayScale: displayScale,
                                        cell: cell, in: NSApp.keyWindow)
         // The editor stepped to a photo the grid doesn't show: the grid goes to it.
         if cell == nil, let row {

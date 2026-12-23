@@ -15,6 +15,8 @@ import SwiftUI
 /// the grid doesn't show, the grid goes to it and tells where the cell is once it is laid out
 /// (`cellDidLayout`) and has its thumbnail (`cellDidShow`). The editor itself is taken away in a
 /// later turn of the main thread, while the photo flies (`LibraryContentView.closeEditor`).
+/// Left before the canvas drew the photo (an original slow to come from iCloud), the thumbnail
+/// that stands in for it flies back instead.
 /// Only `hiddenAssetID` and `hidesCanvas` are observed: cells report here on every layout, and
 /// only the photo's own cell counts.
 @MainActor
@@ -52,20 +54,24 @@ final class PhotoLanding {
     /// Takes a picture of the canvas, hides the canvas and starts the photo's way back to its
     /// cell, at `row` of the listing: towards `cell`, where the grid shows it now, or once the cell
     /// tells where it is. All of it shows at the end of this turn of the main thread, together.
-    /// False, and nothing done, when the canvas shows nothing, the photo is no longer listed, or
-    /// there is no window to fly over.
+    /// `opening` is what the photo was opened from while the canvas hasn't drawn it.
+    /// False, with nothing left flying, when there is nothing to show of the photo, it is no longer
+    /// listed, or there is no window to fly over.
     @discardableResult
-    func begin(assetID: LibraryAsset.ID, row: Int?, renderer: CanvasRenderer?, displayScale: CGFloat, cell: CGRect?, in window: NSWindow?) -> Bool {
+    func begin(assetID: LibraryAsset.ID, row: Int?, renderer: CanvasRenderer?, opening: PhotoOpening?, displayScale: CGFloat,
+               cell: CGRect?, in window: NSWindow?) -> Bool
+    {
         end()
-        guard let window, let row, let renderer, canvasFrame.width > 0, canvasFrame.height > 0,
-              let drawn = Self.photoRect(of: renderer, inViewOfSize: canvasFrame.size) else { return false }
-        let start = ContinuousClock.now
-        let pixels = min(Self.maximumPixels, max(drawn.width, drawn.height) * displayScale)
-        guard let image = renderer.snapshot(maxPixelSize: pixels) else { return false }
-        Self.logger.notice("Took the canvas of \(assetID, privacy: .public) at \(image.width)x\(image.height) in \((ContinuousClock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
+        guard let window, let row, canvasFrame.width > 0, canvasFrame.height > 0,
+              let picture = opening.map(standIn) ?? canvasPicture(of: assetID, renderer: renderer, displayScale: displayScale)
+        else {
+            // The photo flown in from the grid may still be there, waiting for the canvas.
+            flight.finish(fade: Self.handOver)
+            return false
+        }
         // No black behind the photo: the canvas goes at once, and what is behind is the grid.
-        flight.begin(in: window, image: image, from: drawn.offsetBy(dx: canvasFrame.minX, dy: canvasFrame.minY), backdrop: nil,
-                     ends: PhotoFlightOverlay.Ends(cornerRadius: (0, Self.cellCornerRadius), endImage: nil, backdropFadesIn: false))
+        flight.begin(in: window, image: picture.image, from: picture.frame, backdrop: nil,
+                     ends: PhotoFlightOverlay.Ends(cornerRadius: (0, Self.cellCornerRadius), endImage: picture.endImage, backdropFadesIn: false))
         hiddenAssetID = assetID
         hidesCanvas = true
         self.row = row
@@ -78,6 +84,28 @@ final class PhotoLanding {
         let closedAt = ContinuousClock.now
         watching = Task { [weak self] in await self?.land(closedAt: closedAt) }
         return true
+    }
+
+    /// What flies back: a picture, where it is in the window, and the one it turns into on its way.
+    private struct Picture {
+        let image: CGImage
+        let frame: CGRect
+        var endImage: CGImage?
+    }
+
+    /// What the canvas shows; nil when it shows nothing.
+    private func canvasPicture(of assetID: LibraryAsset.ID, renderer: CanvasRenderer?, displayScale: CGFloat) -> Picture? {
+        guard let renderer, let drawn = Self.photoRect(of: renderer, inViewOfSize: canvasFrame.size) else { return nil }
+        let start = ContinuousClock.now
+        let pixels = min(Self.maximumPixels, max(drawn.width, drawn.height) * displayScale)
+        guard let image = renderer.snapshot(maxPixelSize: pixels) else { return nil }
+        Self.logger.notice("Took the canvas of \(assetID, privacy: .public) at \(image.width)x\(image.height) in \((ContinuousClock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
+        return Picture(image: image, frame: drawn.offsetBy(dx: canvasFrame.minX, dy: canvasFrame.minY))
+    }
+
+    /// The softened thumbnail shown until the canvas draws, which turns sharp again on its way.
+    private func standIn(for opening: PhotoOpening) -> Picture {
+        Picture(image: opening.softened ?? opening.image, frame: opening.landing(inCanvas: canvasFrame), endImage: opening.image)
     }
 
     /// The editor is gone, or another one opens: its canvas hides nothing any more.

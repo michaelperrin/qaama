@@ -11,6 +11,13 @@ struct PhotoOpening {
     let frame: CGRect
     /// When the photo was asked for, to log how long the editor took to show up.
     let askedAt: ContinuousClock.Instant
+    /// The flight that takes the thumbnail to the canvas; nil until it takes off.
+    var flight: PhotoFlightOverlay.FlightID?
+
+    /// The thumbnail as the editor shows it while the original decodes.
+    var softened: CGImage? {
+        PhotoFlightOverlay.softened(image, radius: Double(max(image.width, image.height)) / 150)
+    }
 
     /// Where a canvas laid out at `canvas` draws the photo at Fit, which a photo opens at: the
     /// thumbnail's shape (the edited photo's), centered.

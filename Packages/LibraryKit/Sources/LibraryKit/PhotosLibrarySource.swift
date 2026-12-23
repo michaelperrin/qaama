@@ -790,6 +790,8 @@ public final class PhotosLibrarySource: LibrarySource {
 
     /// Asks Photos for the original (RAW included) and for Qaama's own adjustment data, if the photo
     /// was last edited here. Edits made by other apps are baked into the image Photos hands back.
+    /// Cancelling the task cancels the request and drops what it hands over. Photos still ends the
+    /// download of an original in iCloud, and answers only then (seen in its log on macOS 27.3).
     public func editingInput(for asset: LibraryAsset) async throws -> EditingInput {
         guard !asset.isVideo else { throw LibrarySourceError.editingFailed("a video can't be edited") }
         guard let phAsset = phAsset(for: asset.id) else { throw LibrarySourceError.assetUnavailable }
@@ -798,16 +800,33 @@ public final class PhotosLibrarySource: LibrarySource {
         options.canHandleAdjustmentData = { @Sendable data in data.formatIdentifier == EditingFormat.identifier }
 
         // PHContentEditingInput isn't Sendable; PhotoKit hands it over once and we only touch it on the main actor afterwards.
-        let input = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<UncheckedSendable<PHContentEditingInput>, Error>) in
-            phAsset.requestContentEditingInput(with: options) { @Sendable input, info in
-                if let input {
-                    continuation.resume(returning: UncheckedSendable(input))
-                } else {
-                    let reason = (info[PHContentEditingInputErrorKey] as? NSError)?.localizedDescription ?? "no original available"
-                    continuation.resume(throwing: LibrarySourceError.editingFailed(reason))
+        let requestID = OSAllocatedUnfairLock<PHContentEditingInputRequestID?>(initialState: nil)
+        let input = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<UncheckedSendable<PHContentEditingInput>, Error>) in
+                let id = phAsset.requestContentEditingInput(with: options) { @Sendable input, info in
+                    if let input {
+                        continuation.resume(returning: UncheckedSendable(input))
+                    } else if (info[PHContentEditingInputCancelledKey] as? Bool) ?? false {
+                        continuation.resume(throwing: CancellationError())
+                    } else {
+                        let reason = (info[PHContentEditingInputErrorKey] as? NSError)?.localizedDescription ?? "no original available"
+                        continuation.resume(throwing: LibrarySourceError.editingFailed(reason))
+                    }
+                }
+                requestID.withLock { $0 = id }
+                // Cancelled before the request had an identifier to cancel.
+                if Task.isCancelled {
+                    phAsset.cancelContentEditingInputRequest(id)
                 }
             }
+        } onCancel: {
+            if let id = requestID.withLock({ $0 }) {
+                phAsset.cancelContentEditingInputRequest(id)
+            }
         }.value
+        // Handed over as it was being cancelled: the photo may have been asked for again since, and
+        // what this one would release is what that one holds.
+        try Task.checkCancellation()
         editingInputs[asset.id] = input
         let recipeData = input.adjustmentData?.formatIdentifier == EditingFormat.identifier ? input.adjustmentData?.data : nil
         logger.notice("Editing input for \(asset.id, privacy: .public): file \(input.fullSizeImageURL?.pathExtension ?? "none", privacy: .public), recipe \(recipeData != nil)")

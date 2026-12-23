@@ -3,7 +3,7 @@ import BenchKit
 
 // The app's views, measured off screen. Never activated, no Dock icon: the windows never show and
 // never take the focus while the maintainer works (see BenchWindow).
-NSApplication.shared.setActivationPolicy(.accessory)
+BenchApplication.shared.setActivationPolicy(.accessory)
 TurnMonitor.shared.install()
 Task {
     let status = await Runner.main(executable: "qaama-view-bench", scenarios: [
@@ -12,6 +12,7 @@ Task {
         GridScenarios.scenario,
         EditorOpenScenarios.scenario,
         EditorReturnScenarios.scenario,
+        EditorLeaveEarlyCheck.scenario,
         ArrivalScenarios.scenario,
         GridOnlyScenarios.scenario,
         SelectionScenarios.scenario,

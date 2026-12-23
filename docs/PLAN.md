@@ -4749,6 +4749,25 @@ Interface
           dans la vue défilante), et se remontre dans le premier tour de la fermeture, avec le
           départ du vol. Sonde : plus de vignettes sous la barre avec une photo ouverte, grille
           montrée 23 ms après la fermeture, au même décalage.
+        - [x] **Retour pendant « Opening original… »** (23/12/2026), à essayer. Vu par Michaël :
+          « si pendant le "Opening photo", je décide de finalement revenir en arrière […] la photo
+          reste en "Opening photo" pour toujours ». La vignette adoucie est dans la fenêtre du vol,
+          au-dessus de la fenêtre. Le canevas n'ayant rien à montrer, `PhotoLanding.begin`
+          renonçait, et la tâche qui devait retirer le vol (`PhotoOpeningHandoff.run`) était annulée
+          avec l'éditeur : plus personne ne le retirait. Désormais la vignette repart vers sa
+          cellule, et la tâche annulée retire le vol s'il est encore le sien (`FlightID`). Scénario
+          `editor-leave-early` du benchmark des vues, qui échoue sans la correction.
+          La lenteur, elle, venait d'iCloud : original absent du disque, reçu 21 s après la
+          première demande. Cette demande n'était jamais annulée ; photo rouverte entre-temps, la
+          première pouvait libérer ce que la seconde tenait pour enregistrer. Quitter une photo
+          annule maintenant sa lecture (`EditorSession.release`), et ce qui arrive ensuite est ignoré.
+          Le téléchargement, lui, continue : question de Michaël (« Tu es sûr en tout cas que ça ne
+          continue pas de télécharger la photo en fond […] ? »), et le journal de Photos après
+          son essai le montre. `cancelContentEditingInputRequest` n'arrête rien : deux photos
+          quittées en cours de route ont fini d'arriver 6 à 7 s plus tard. Elles s'ouvrent alors
+          tout de suite. Piste non essayée pour l'arrêter vraiment : demander l'original par
+          `PHAssetResourceManager`, dont la requête a son annulation (`cancelDataRequest`).
+          Laissé ainsi par Michaël le 23/12/2026 (« On laisse comme ça »).
         - Essai de Michaël (10/12/2026) : « C'est ultra fluide, au niveau de la sensation pour
           l'utilisateur c'est top », et « quand on quitte et revient sur l'app, il y a un décalage
           par rapport à là où on était sur la mosaïque ». Journal de ses cinq lancements de

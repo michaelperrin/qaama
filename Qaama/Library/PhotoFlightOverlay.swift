@@ -51,14 +51,24 @@ final class PhotoFlightOverlay {
     /// Bumped by every flight, so that what is left of the previous one leaves this one be.
     private var generation = 0
 
+    /// One flight among those the overlay makes in turn (see `generation`).
+    typealias FlightID = Int
+
+    /// The flight under way; nil between two.
+    var current: FlightID? {
+        isFlying ? generation : nil
+    }
+
     /// True between `begin` and `finish`.
     var isFlying: Bool {
         window != nil
     }
 
     /// Shows `image` at `from`, with the canvas's black over `backdrop`, over `parent`, and commits
-    /// it now: the main thread may be held up right after.
-    func begin(in parent: NSWindow, image: CGImage, from: CGRect, backdrop backdropRect: CGRect?, ends: Ends) {
+    /// it now: the main thread may be held up right after. Whoever begins a flight sees to its end:
+    /// the photo stays over the window until `finish`.
+    @discardableResult
+    func begin(in parent: NSWindow, image: CGImage, from: CGRect, backdrop backdropRect: CGRect?, ends: Ends) -> FlightID {
         finishNow()
         generation += 1
         self.parent = parent
@@ -87,6 +97,7 @@ final class PhotoFlightOverlay {
         photo.removeAllAnimations()
         CATransaction.commit()
         CATransaction.flush()
+        return generation
     }
 
     /// Sends the photo to `destination`, or redirects it there. The first call starts the flight.

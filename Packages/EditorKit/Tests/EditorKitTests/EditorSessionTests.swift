@@ -105,6 +105,35 @@ struct EditorSessionTests {
         #expect(renderer.image == nil)
     }
 
+    @Test func leavingAPhotoStillBeingReadGivesUpOnItAndLetsItOpenAgain() async throws {
+        let sample = SampleLibrarySource(count: 1)
+        let image = try #require(await sample.fullSizeImage(for: sample.assets[0]))
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("session-\(UUID().uuidString).png")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, image, nil)
+        #expect(CGImageDestinationFinalize(destination))
+
+        let source = StubSource(imageURL: url)
+        source.awaitedIDs = ["stub"]
+        let left = EditorSession(assetID: "stub", source: source, renderer: nil)
+        let following = Task { await left.followCurrentPhoto() }
+        await eventually { source.inputRequests == ["stub"] }
+        left.close()
+        await following.value
+        #expect(source.cancelledIDs == ["stub"], "the reading is given up with the stay in the editor")
+        #expect(!left.model.isOpen)
+
+        source.awaitedIDs = []
+        let again = EditorSession(assetID: "stub", source: source, renderer: nil)
+        await again.model.open()
+        #expect(again.model.isOpen)
+        #expect(source.endedIDs.isEmpty, "the stay given up on releases nothing the new one holds")
+        again.close()
+        await eventually { source.endedIDs == ["stub"] }
+        #expect(source.endedIDs == ["stub"])
+    }
+
     @Test func neighborsFollowTheLibraryOrderAndShowingTheSamePhotoIsANoOp() {
         let source = SampleLibrarySource(count: 3)
         let ids = source.assets.map(\.id)

@@ -34,6 +34,9 @@ final class StubSource: LibrarySource {
     var saveDuration: Duration = .zero
     /// Photos whose editing input can't be read.
     var unreadableIDs: Set<String> = []
+    /// Photos whose original never comes (iCloud on a poor connection), and those given up on.
+    var awaitedIDs: Set<String> = []
+    var cancelledIDs: [String] = []
 
     /// `count` photos sharing the one file: "stub", then "stub-1", "stub-2"…
     init(imageURL: URL, recipeData: Data? = nil, count: Int = 1) {
@@ -72,6 +75,14 @@ final class StubSource: LibrarySource {
         inputRequests.append(asset.id)
         if unreadableIDs.contains(asset.id) {
             throw LibrarySourceError.assetUnavailable
+        }
+        if awaitedIDs.contains(asset.id) {
+            do {
+                try await Task.sleep(for: .seconds(60))
+            } catch {
+                cancelledIDs.append(asset.id)
+                throw error
+            }
         }
         return EditingInput(imageURL: imageURL, recipeData: savedRecipes[asset.id] ?? recipeData)
     }

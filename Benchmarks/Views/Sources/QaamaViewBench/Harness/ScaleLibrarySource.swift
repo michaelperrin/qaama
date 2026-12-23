@@ -194,8 +194,14 @@ final class ScaleLibrarySource: LibrarySource {
 
     func setRating(_: Int, for _: LibraryAsset) async throws {}
 
+    /// True: originals never come, as from iCloud on a poor connection.
+    @ObservationIgnored var withholdsOriginals = false
+
     func editingInput(for _: LibraryAsset) async throws -> EditingInput {
-        EditingInput(image: image)
+        if withholdsOriginals {
+            try await Task.sleep(for: .seconds(600))
+        }
+        return EditingInput(image: image)
     }
 
     func saveEdit(_: EditingOutput, for _: LibraryAsset) async throws {}

@@ -15,6 +15,9 @@ detail in `docs/FEATURES.md`.
   album inside it.
 
 ### Fixes
+- Going back to the grid while a photo is still opening (a RAW coming from iCloud on a slow
+  connection) no longer leaves "Opening original…" over the window until the app is quit: the photo
+  returns to its place.
 - With a photo open, the thumbnails of the grid no longer show through the window's toolbar.
 - In the Apple Photos library, a JPEG whose RAW was deleted alone no longer disappears with it.
 - Dragging photos over a folder of albums or a keyword of the sidebar no longer freezes the app, with

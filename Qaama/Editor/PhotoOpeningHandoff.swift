@@ -22,27 +22,33 @@ struct PhotoOpeningHandoff {
 
     /// Sends the photo to its place in the canvas, laid out at `canvas` (the window's points).
     func canvasDidLayout(_ canvas: CGRect) {
-        guard flight.isFlying, canvas.width > 0, canvas.height > 0 else { return }
+        guard isUnderWay, canvas.width > 0, canvas.height > 0 else { return }
         flight.fly(to: opening.landing(inCanvas: canvas))
         flight.moveBackdrop(to: canvas)
     }
 
     /// Waits for the photo to land and the canvas to draw it, then lets the canvas show. Call from
-    /// a task of the editor's view: leaving the editor cancels it.
+    /// a task of the editor's view: leaving the editor cancels it, which takes the flying copy away
+    /// too, unless it is on its way back to the grid by then (another flight, `PhotoLanding`'s).
     func run() async {
         session.holdsSettling = true
         defer { session.holdsSettling = false }
         await flight.waitUntilLanded()
         let landed = ContinuousClock.now
         Self.logger.notice("Landed \(opening.assetID, privacy: .public) \((landed - opening.askedAt).formatted(.units(allowed: [.milliseconds])), privacy: .public) after it was asked for")
-        while !isOver, !Task.isCancelled {
+        while !isOver, !Task.isCancelled, isUnderWay {
             if ContinuousClock.now - landed > Self.progressDelay {
                 flight.showProgress("Opening original…")
             }
             try? await Task.sleep(for: .milliseconds(10))
         }
-        guard !Task.isCancelled else { return }
+        guard isUnderWay else { return }
         flight.finish(fade: Self.fade)
+    }
+
+    /// True while the overlay shows this opening, not a flight begun since.
+    private var isUnderWay: Bool {
+        opening.flight != nil && flight.current == opening.flight
     }
 
     /// True once the canvas has drawn the photo (or failed to open it), or shows another photo.

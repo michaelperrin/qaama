@@ -193,10 +193,13 @@ public final class EditorSession {
     }
 
     /// Forgets what was read for a photo and, once that reading has ended, has the source release
-    /// what it holds for it, unless the photo was asked for again in the meantime.
+    /// what it holds for it, unless the photo was asked for again in the meantime. A reading still
+    /// under way is cancelled: an original in iCloud can take a minute to come, and what it brings
+    /// must not be held, nor released under a later stay on the same photo.
     private func release(_ id: LibraryAsset.ID) {
         decoded.remove(id)
         guard let preparation = preparations.removeValue(forKey: id) else { return }
+        preparation.cancel()
         let source = source
         let save = saves[id]
         Task { [weak self] in

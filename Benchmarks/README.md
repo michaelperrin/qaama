@@ -15,7 +15,8 @@ optimizations are decided on numbers and regressions show. Never linked into the
   the order turned to the newest last and back while the Photos library would relist it, the window
   zoomed to the screen and back, the editor closed near the end of a library listed oldest first,
   with months of very different sizes: the turn that brings the grid back, and how many cells it
-  makes for it; the window opened on a place kept while the months are still being read, and the
+  makes for it; a photo left while its original is still awaited, which must leave nothing over the
+  grid; the window opened on a place kept while the months are still being read, and the
   library listed again under a grid near its end: the grid must stay on its photos).
 
 ```sh
