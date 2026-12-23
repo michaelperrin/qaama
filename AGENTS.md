@@ -187,7 +187,8 @@ site/             The website: a standalone Astro project (its own package.json)
   `docs/PLAN.md`). What belongs to the grid alone goes where it leaves with the grid's turn: its
   toolbar items in the `else` of the toolbar, its search field on a view of its own, and what the
   grid itself must not do while covered behind `AssetGridView.isCovered` (keys, focus, menu bar
-  commands, updates for menus) and `SettledWidth.isHeld` (its size). Never give the content a
+  commands, updates for menus) and `SettledWidth.isHeld` (its size). It is transparent while
+  covered (`HiddenUnderEditor`), as the toolbar would show it blurred, until the photo flies back. Never give the content a
   modifier that changes with the editor, nor the grid a parameter that turns one of its modifiers
   on or off (an optional action feeding an `if let` in a `ViewModifier`): the grid would be made
   anew, and SwiftUI builds a new grid whole looking for the row it was scrolled to.

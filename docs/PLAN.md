@@ -4740,6 +4740,15 @@ Interface
           rendu fait voler la photo. Sonde, avec une fenêtre prêtée le temps de l'essai : grille
           montrée 26 à 45 ms après la fermeture, éditeur parti à 330-370 ms.
           `PhotoFlightOverlay.uncover()` n'a plus de raison d'être et est retiré.
+        - [x] **Grille invisible sous l'éditeur** (23/12/2026), à essayer. Vu par Michaël : « quand
+          une photo est ouverte, on voit la grille dans la partie floutée de la toolbar. La grille
+          devrait être gardée en mémoire mais pas affichée du tout je pense (et réaffichée le plus
+          rapidement possible lorsqu'on ferme la photo, juste avant que l'animation commence) ».
+          Le canevas s'arrête sous la barre d'outils, la grille passait dessous. Son contenu est
+          désormais transparent tant qu'elle est couverte (`HiddenUnderEditor`, toujours posé,
+          dans la vue défilante), et se remontre dans le premier tour de la fermeture, avec le
+          départ du vol. Sonde : plus de vignettes sous la barre avec une photo ouverte, grille
+          montrée 23 ms après la fermeture, au même décalage.
         - Essai de Michaël (10/12/2026) : « C'est ultra fluide, au niveau de la sensation pour
           l'utilisateur c'est top », et « quand on quitte et revient sur l'app, il y a un décalage
           par rapport à là où on était sur la mosaïque ». Journal de ses cinq lancements de

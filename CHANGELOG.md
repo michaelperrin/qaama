@@ -15,6 +15,7 @@ detail in `docs/FEATURES.md`.
   album inside it.
 
 ### Fixes
+- With a photo open, the thumbnails of the grid no longer show through the window's toolbar.
 - In the Apple Photos library, a JPEG whose RAW was deleted alone no longer disappears with it.
 - Dragging photos over a folder of albums or a keyword of the sidebar no longer freezes the app, with
   the photos stuck over the whole screen.

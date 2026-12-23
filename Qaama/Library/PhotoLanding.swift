@@ -40,8 +40,9 @@ final class PhotoLanding {
     /// The photo the grid leaves out while it flies to its cell.
     private(set) var hiddenAssetID: LibraryAsset.ID?
     /// True from the moment the editor is asked to close until it is gone: its canvas shows
-    /// nothing, and the grid under it shows. Read by the one view that hides the canvas, so that
-    /// hiding it costs the main thread a few milliseconds, not the turn that removes the editor.
+    /// nothing, and the grid under it, transparent until then, shows. Read only by the two modifiers
+    /// that do so (`LeavingCanvas`, `HiddenUnderEditor`), so that it costs the main thread a few
+    /// milliseconds, not the turn that removes the editor.
     private(set) var hidesCanvas = false
     @ObservationIgnored private var row: Int?
     @ObservationIgnored private var cellHasImage = false

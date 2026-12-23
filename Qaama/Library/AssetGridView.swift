@@ -61,7 +61,8 @@ struct AssetGridView: View {
     var landing: PhotoLanding?
     /// True while the editor is shown over the grid, which stays in place under it, as it is, for
     /// the editor to close on: it then takes no key, no click and no focus, publishes nothing to the
-    /// menu bar, and doesn't update for the menus that open in the editor.
+    /// menu bar, doesn't update for the menus that open in the editor, and draws nothing
+    /// (`HiddenUnderEditor`).
     var isCovered = false
 
     /// Thumbnail size and shape, from the toolbar's slider and the View menu; kept across launches.
@@ -188,6 +189,7 @@ struct AssetGridView: View {
             // SwiftUI then builds whole looking for the row it was scrolled to (seen 2026-12-10:
             // 38,000 cells and 10 to 20 s for each photo opened or closed).
             .modifier(GridFileDrop(drops: drops, takeFiles: onDropFiles.map { take in { [isCovered] providers in !isCovered && take(providers) } }))
+            .modifier(HiddenUnderEditor(isCovered: isCovered, landing: landing))
             .coordinateSpace(.named(GridMarquee.space))
         }
         .scrollPosition($scrollPosition)
@@ -799,6 +801,24 @@ private extension AssetGridView {
                 batchError = error.localizedDescription
             }
         }
+    }
+}
+
+/// Draws nothing of the grid while the editor covers it: the window's toolbar blurs whatever runs
+/// under it, and the canvas stops below the toolbar, so the thumbnails showed through it with a photo
+/// open. The grid is only made transparent: its cells and where it is scrolled stay as they are.
+///
+/// It shows again in the turn that hides the canvas, as the photo starts flying back
+/// (`PhotoLanding.hidesCanvas`), not in the later one that takes the editor away. That is read here,
+/// in a modifier of its own, so it updates nothing else of the grid. Always applied, whatever it is
+/// given, for the grid to stay the same view; and inside the scroll view, which would lose the
+/// toolbar's soft edge with something around it.
+private struct HiddenUnderEditor: ViewModifier {
+    let isCovered: Bool
+    let landing: PhotoLanding?
+
+    func body(content: Content) -> some View {
+        content.opacity(isCovered && landing?.hidesCanvas != true ? 0 : 1)
     }
 }
 
