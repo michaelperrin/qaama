@@ -37,12 +37,20 @@ final class LibraryWindow {
 
     /// Hands the content view a selection, and a place for its grid to go to, the way Back does.
     func arrive(selection: Set<LibraryAsset.ID>, grid: GridPlace? = nil) async -> Turns {
+        await arrive(LibraryPlace(selection: selection, grid: grid))
+    }
+
+    /// Same with all that Back or Show in All Photos hands over, the filters included. `quiet` is
+    /// how long nothing must happen for it to be over.
+    func arrive(_ place: LibraryPlace, quiet: Duration? = nil) async -> Turns {
         control.listingIsCurrent = false
         await TurnMonitor.shared.settle()
-        return await TurnMonitor.shared.measure {
-            control.arrival.expect(LibraryPlace(selection: selection, grid: grid), at: .photos)
-            control.listingIsCurrent = true
+        let hand = {
+            self.control.arrival.expect(place, at: .photos)
+            self.control.listingIsCurrent = true
         }
+        guard let quiet else { return await TurnMonitor.shared.measure(hand) }
+        return await TurnMonitor.shared.measure(quiet: quiet, timeout: .seconds(30), hand)
     }
 
     /// The window's subtitle: the dates on screen and the counts, to check where the grid is and
@@ -77,7 +85,7 @@ final class LibraryWindowControl {
     var listingIsCurrent = true
     @ObservationIgnored let arrival = LibraryArrival()
     @ObservationIgnored lazy var visits = LibraryVisits(albums: PhotosAlbumList(), location: .photos, currentAlbumID: nil, arrival: arrival,
-                                                        back: nil, forward: nil, open: { _, _ in })
+                                                        back: nil, forward: nil, show: { _, _, _ in })
 }
 
 private struct LibraryWindowRoot: View {

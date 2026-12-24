@@ -191,6 +191,42 @@ struct LibraryFilterSettingsTests {
         #expect(elsewhere.query.filters.captureDates == day(2026, 11, 12) ..< day(2026, 11, 20), "filtered by other means since: left alone")
     }
 
+    @Test func aLibraryIsShownWholeThenNarrowedAsItWas() {
+        let panels = LibraryFilterPanels(calendar: calendar) { day(2026, 11, 19) }
+        let source = SampleLibrarySource(count: 12)
+        source.query.ascending = true
+        var settings = LibraryFilterSettings(now: day(2026, 11, 19), calendar: calendar)
+        settings.filtersRating = true
+        settings.rating = RatingFilter(.atLeast, 4)
+        // Waiting behind an unchecked box: kept too.
+        settings.iso = ExposureScale.iso.full
+        settings.placeName = "Paris"
+        panels.set(settings, for: source)
+        source.query.searchText = "even"
+        source.query.onlyAssetIDs = ["sample-4", "sample-5"]
+        #expect(source.assets.map(\.id) == ["sample-4"] && source.query.isNarrowed)
+
+        let narrowing = panels.narrowing(of: source)
+        panels.showWhole(source)
+        #expect(source.assets.count == 12 && !source.query.isNarrowed && source.query.ascending)
+        #expect(!panels.settings(for: source).isEnabled && panels.settings(for: source).filtersRating, "switched off, not unchecked")
+
+        panels.narrow(source, as: narrowing)
+        #expect(source.assets.map(\.id) == ["sample-4"])
+        #expect(panels.settings(for: source) == settings)
+        #expect(panels.narrowing(of: source) == narrowing)
+    }
+
+    @Test func aLibraryShownWholeWithoutFiltersKeepsItsSwitchOn() {
+        let panels = LibraryFilterPanels(calendar: calendar) { day(2026, 11, 19) }
+        let source = SampleLibrarySource(count: 3)
+        source.query.searchText = "even"
+        panels.showWhole(source, showingPairedJPEGs: true)
+        #expect(panels.settings(for: source).isEnabled && source.query.searchText.isEmpty && source.query.includesPairedJPEGs)
+        panels.showWhole(source)
+        #expect(source.query.includesPairedJPEGs, "never hidden by it")
+    }
+
     @Test func theEditsBoxListsTheEditedPhotosUnlessToldOtherwise() {
         var settings = LibraryFilterSettings(now: day(2026, 11, 19), calendar: calendar)
         settings.edits = .notEdited

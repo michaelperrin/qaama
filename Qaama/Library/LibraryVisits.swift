@@ -1,13 +1,26 @@
 import LibraryKit
 import SwiftUI
 
-/// How a library's view was left for an album named in its Info panel: what puts it back as it was.
+/// How a library's view was left through a link (an album named in its Info panel, Show in All
+/// Photos): what puts it back as it was. Also how such a link has the library it leads to shown.
 struct LibraryPlace {
+    /// What the library lists.
+    enum Listing {
+        /// Whatever it lists by itself: its own filters stay.
+        case unchanged
+        /// Every photo, its filters switched off; the JPEG twins too when the photo looked for is one.
+        case whole(showingPairedJPEGs: Bool)
+        case narrowed(ListingNarrowing)
+    }
+
     var selection: Set<LibraryAsset.ID> = []
     /// Where the grid was scrolled; nil when the map was shown.
     var grid: GridPlace?
     /// The photo open in the editor, if one was.
     var editedAssetID: LibraryAsset.ID?
+    var listing = Listing.unchanged
+    /// The grid or the map; nil leaves the one chosen.
+    var display: LibraryDisplay?
 }
 
 /// A step back or forward among what the window showed, for the toolbar's buttons and the View
@@ -16,6 +29,39 @@ struct BackAction {
     /// What going back leads to, as a sentence for the button's help.
     let help: String
     let go: () -> Void
+}
+
+/// A step back or forward among the libraries the window showed.
+struct VisitStep {
+    let help: String
+    /// Takes the step, given how the library on screen is left. When the step stays in that
+    /// library, shown another way, answers with the place its view is to put itself back in.
+    let go: (LibraryPlace?) -> LibraryPlace?
+}
+
+/// Show in All Photos, of a photo in a grid that shows a part of its library.
+struct WholeLibraryAction {
+    /// Names where it leads.
+    let title: String
+    let run: (LibraryAsset.ID) -> Void
+}
+
+/// What View › Show in All Photos does in the key window: the photo selected in its grid. Absent
+/// without exactly one, and where the grid already shows the whole library.
+struct WholeLibraryCommand {
+    let title: String
+    let run: () -> Void
+}
+
+struct FocusedWholeLibraryKey: FocusedValueKey {
+    typealias Value = WholeLibraryCommand
+}
+
+extension FocusedValues {
+    var wholeLibraryCommand: WholeLibraryCommand? {
+        get { self[FocusedWholeLibraryKey.self] }
+        set { self[FocusedWholeLibraryKey.self] = newValue }
+    }
 }
 
 /// The place a library's view is to be put back in when Back leads to it. Handed over once, to the
@@ -72,11 +118,15 @@ struct LibraryVisits {
     let currentAlbumID: PhotosAlbum.ID?
     let arrival: LibraryArrival
     /// To the library shown before this one; nil when it is the first.
-    let back: BackAction?
+    let back: VisitStep?
     /// To the library Back was used from; nil when there is none.
-    let forward: BackAction?
-    /// Shows an album in place of this library, which is left as the place describes.
-    let open: (PhotosAlbum.ID, LibraryPlace) -> Void
+    let forward: VisitStep?
+    /// The library holding every photo of this one, and the title of the command that goes there;
+    /// nil where there is none.
+    var whole: (library: WholeLibrary, title: String)?
+    /// Shows a library as the first place says, in place of this one, which is left as the second
+    /// describes. For this same library, only notes the step: its view shows the first place itself.
+    let show: (LibrarySelection, LibraryPlace, _ leaving: LibraryPlace) -> Void
 }
 
 extension EnvironmentValues {

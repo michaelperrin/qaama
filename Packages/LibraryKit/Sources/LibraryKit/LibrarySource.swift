@@ -40,6 +40,11 @@ public protocol LibrarySource: AnyObject, Observable {
     /// done off the main actor.
     func listingDates() async -> [Date?]
 
+    /// The sidebar's entry of the library that lists this photo among all its others: the Photos
+    /// library for a photo of an album, a folder for a photo of a subdirectory. Asked per photo: a
+    /// library made of several holds photos of each. Nil when no entry does (a card, deleted photos).
+    func wholeLibrary(of asset: LibraryAsset) -> LibrarySelection?
+
     /// Lists the photos. Calling it again once loaded is a no-op.
     func load() async
     /// Thumbnail for a square of `pixelSize` a side (account for the screen's scale factor), with enough
@@ -316,6 +321,10 @@ public extension LibrarySource {
     }
 
     var timeline: DateTimeline? {
+        nil
+    }
+
+    func wholeLibrary(of _: LibraryAsset) -> LibrarySelection? {
         nil
     }
 

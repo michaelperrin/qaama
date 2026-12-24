@@ -87,9 +87,11 @@ final class ScaleLibrarySource: LibrarySource {
         }
     }
 
-    /// Lists the photos left, in the order of the query; returns their dates in that order.
+    /// Lists the photos left, in the order of the query; returns their dates in that order. The only
+    /// filter it knows is the rating, which keeps one photo in ten, whatever is asked.
     private func list() -> [Date] {
-        let rows = query.ascending ? Array(listed.reversed()) : listed
+        let kept = query.filters.rating == nil ? listed : listed.filter { $0.isMultiple(of: 10) }
+        let rows = query.ascending ? Array(kept.reversed()) : kept
         let dates = dates
         let ordered = rows.map { dates[$0] }
         let size = size

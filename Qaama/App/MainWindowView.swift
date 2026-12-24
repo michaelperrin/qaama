@@ -56,7 +56,7 @@ struct MainWindowView: View {
             detail
                 // Albums named in an Info panel open through the sidebar's selection, with a way back.
                 .environment(\.libraryVisits, LibraryVisits(albums: catalog.photosAlbums, location: selection, currentAlbumID: currentAlbumID, arrival: arrival,
-                                                            back: backAction, forward: forwardAction, open: openAlbum))
+                                                            back: backStep, forward: forwardStep, whole: wholeLibrary, show: show))
                 .environment(\.filterPresetSaving, presetLibrary.map { library in
                     let shown = shownPreset
                     return FilterPresetSaving(shown: shown, saveAsNew: { settings in presetDialog = .new(library, settings) }, update: { settings in
@@ -119,11 +119,27 @@ struct MainWindowView: View {
         return nil
     }
 
-    /// Shows an album named in an Info panel, keeping the way back to what is on screen.
-    private func openAlbum(_ id: PhotosAlbum.ID, leaving place: LibraryPlace) {
+    /// Shows a library a link leads to (an album named in an Info panel, Show in All Photos),
+    /// keeping the way back to what is on screen.
+    private func show(_ destination: LibrarySelection, as place: LibraryPlace, leaving left: LibraryPlace) {
         guard let origin = selection else { return }
-        history.visit(.photosAlbum(id), from: origin, leaving: place)
-        selection = .photosAlbum(id)
+        history.visit(destination, from: origin, leaving: left)
+        guard destination != origin else { return }
+        arrival.expect(place, at: destination)
+        selection = destination
+    }
+
+    /// Where Show in All Photos leads from the library on screen, and its title there.
+    private var wholeLibrary: (library: WholeLibrary, title: String)? {
+        guard let whole = selection.flatMap(catalog.wholeLibrary) else { return nil }
+        let title = switch whole {
+        case .one(.photos): "Show in All Photos"
+        case .one(.allFiles): "Show in All Files"
+        case let .one(library): "Show in “\(catalog.title(of: library))”"
+        // Woven from several libraries: looking up which one holds each photo is left for the click.
+        case .ofEachPhoto: "Show in Its Library"
+        }
+        return (whole, title)
     }
 
     /// Whether a library can still be gone back to: not an album deleted since, nor a card unplugged.
@@ -132,29 +148,32 @@ struct MainWindowView: View {
     }
 
     /// Back to the library shown before the one on screen, as it was left; nil when there is none.
-    private var backAction: BackAction? {
+    private var backStep: VisitStep? {
         guard let selection, let origin = history.previous(from: selection, where: isThere) else { return nil }
-        return BackAction(help: "Back to “\(catalog.title(of: origin))”") {
-            go(to: history.goBack(from: selection, where: isThere))
+        return VisitStep(help: origin == selection ? "Back to “\(catalog.title(of: origin))” as it was" : "Back to “\(catalog.title(of: origin))”") { place in
+            go(to: history.goBack(from: selection, leaving: place, where: isThere))
         }
     }
 
     /// Forward again to the library Back was used from; nil when there is none.
-    private var forwardAction: BackAction? {
+    private var forwardStep: VisitStep? {
         guard let selection, let next = history.next(from: selection, where: isThere) else { return nil }
-        return BackAction(help: "Forward to “\(catalog.title(of: next))”") {
-            go(to: history.goForward(from: selection, where: isThere))
+        return VisitStep(help: next == selection ? "Forward to “\(catalog.title(of: next))” as it was" : "Forward to “\(catalog.title(of: next))”") { place in
+            go(to: history.goForward(from: selection, leaving: place, where: isThere))
         }
     }
 
     /// Shows the library a step of the history leads to. One left through a link is put back as it
-    /// was (selection, editor); the others find their grid where it was by themselves.
-    private func go(to step: (location: LibrarySelection, place: LibraryPlace?)?) {
-        guard let step else { return }
+    /// was (filters, selection, editor); the others find their grid where it was by themselves.
+    /// Answers with the place to put the library on screen back in, when the step is that library.
+    private func go(to step: (location: LibrarySelection, place: LibraryPlace?)?) -> LibraryPlace? {
+        guard let step else { return nil }
+        guard step.location != selection else { return step.place }
         if let place = step.place {
             arrival.expect(place, at: step.location)
         }
         selection = step.location
+        return nil
     }
 
     /// The preset on screen, when the sidebar is on one.

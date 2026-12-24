@@ -342,6 +342,15 @@ public nonisolated struct RelativeDateSpan: Hashable, Codable, Sendable {
     }
 }
 
+/// What the user chose to hide of a library: the settings of its Filter panel, those waiting behind
+/// an unchecked box included, the search, the group picked on its map, and the JPEG twins.
+public nonisolated struct ListingNarrowing: Equatable, Sendable {
+    public var settings: LibraryFilterSettings
+    public var searchText = ""
+    public var onlyAssetIDs: Set<LibraryAsset.ID>?
+    public var includesPairedJPEGs = false
+}
+
 /// The Filter panels' settings, one per library, for as long as the library lives: the panel of a
 /// library comes back as it was left, unchecked values and switch included, in every window.
 ///
@@ -395,6 +404,39 @@ public final class LibraryFilterPanels {
         if source.query.filters != filters {
             source.query.filters = filters
         }
+    }
+
+    /// What narrows the listing of a library now, to put it back later (`narrow(_:as:)`).
+    public func narrowing(of source: any LibrarySource) -> ListingNarrowing {
+        ListingNarrowing(settings: settings(for: source), searchText: source.query.searchText, onlyAssetIDs: source.query.onlyAssetIDs,
+                         includesPairedJPEGs: source.query.includesPairedJPEGs)
+    }
+
+    /// Narrows a library as it once was, in one change of its query: one listing, not one per part.
+    public func narrow(_ source: any LibrarySource, as narrowing: ListingNarrowing) {
+        var query = source.query
+        query.filters = narrowing.settings.filters(now: now(), calendar: calendar)
+        query.searchText = narrowing.searchText
+        query.onlyAssetIDs = narrowing.onlyAssetIDs
+        query.includesPairedJPEGs = narrowing.includesPairedJPEGs
+        if source.query != query {
+            source.query = query
+        }
+        set(narrowing.settings, for: source)
+    }
+
+    /// Lifts what narrows a library: every photo it holds is listed. Its filters are switched off
+    /// with the panel's switch, not unchecked, so one click brings them back.
+    /// `showingPairedJPEGs` lists the JPEG twins too, for a photo that is one; it never hides them.
+    public func showWhole(_ source: any LibrarySource, showingPairedJPEGs: Bool = false) {
+        var whole = narrowing(of: source)
+        if !source.query.filters.isEmpty {
+            whole.settings.isEnabled = false
+        }
+        whole.searchText = ""
+        whole.onlyAssetIDs = nil
+        whole.includesPairedJPEGs = whole.includesPairedJPEGs || showingPairedJPEGs
+        narrow(source, as: whole)
     }
 
     /// Asks again the libraries whose settings say something else today than when they were set:

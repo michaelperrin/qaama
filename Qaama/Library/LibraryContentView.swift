@@ -136,7 +136,8 @@ struct LibraryContentView: View {
     private func commands(for selected: Set<LibraryAsset.ID>) -> LibraryCommandActions {
         LibraryCommandActions(adjustDate: adjustDateAction(selected), geometryChange: geometryChangeAction(selected),
                               decisions: decisionsAction(selected), location: locationAction(selected),
-                              albums: albumsCommand(selected), filing: filingAction(selected), goToMonth: goToMonthAction)
+                              albums: albumsCommand(selected), filing: filingAction(selected), goToMonth: goToMonthAction,
+                              wholeLibrary: wholeLibraryCommand(selected))
     }
 
     /// Image › Adjust Date & Time…: the photo open in the editor, else the grid's selection; nil
@@ -203,6 +204,7 @@ struct LibraryContentView: View {
                         AssetGridView(source: source, selection: $selection, onOpen: openEditor,
                                       onAdjustDate: adjustDate, onLocation: runLocation, albums: albumsAction, onDuplicate: duplicate,
                                       onRAWFiles: askAboutRAWFiles, onNewFolder: askNewFolder, onDropFiles: dropFilesAction, onDelete: askToDelete, onRestore: restore,
+                                      showWhole: wholeLibraryAction,
                                       navigator: navigator, place: gridPlace, openings: gridOpenings, landing: photoLanding,
                                       isCovered: isEditing)
                             .safeAreaInset(edge: .top, spacing: 0) {
@@ -317,7 +319,7 @@ struct LibraryContentView: View {
                 ThumbnailFitToggle()
             }
         }
-        LibraryQueryToolbar(source: source, panels: filterPanels ?? ownFilterPanels, presets: presetSaving, showsSort: !showsMap)
+        LibraryQueryToolbar(source: source, panels: panels, presets: presetSaving, showsSort: !showsMap)
         if source.capabilities.contains(.editing) {
             // Share, Favorite, Rating and Rotate Left share a capsule, as in the editor.
             ToolbarSpacer(.fixed, placement: .primaryAction)
@@ -584,15 +586,88 @@ struct LibraryContentView: View {
     /// Leaves this library for an album, noting how it is left for the way back. The photo open
     /// in the editor saves what is left of its edits as the editor closes.
     private func openAlbum(_ id: PhotosAlbum.ID) {
-        visits?.open(id, currentPlace)
+        visits?.show(.photosAlbum(id), LibraryPlace(), currentPlace)
     }
 
-    /// The selection, where the grid is scrolled and the photo open in the editor, as they are now.
+    /// The filters, the selection, where the grid is scrolled and the photo open in the editor, as
+    /// they are now.
     private var currentPlace: LibraryPlace {
-        if let editorSession {
-            return LibraryPlace(selection: selection, grid: gridPlace.read(), editedAssetID: editorSession.model.assetID)
+        // Left before the grid went where it was asked to: that is still where it belongs.
+        LibraryPlace(selection: selection, grid: showsMap ? nil : gridPlace.pending ?? gridPlace.read(),
+                     editedAssetID: editorSession?.model.assetID, listing: .narrowed(panels.narrowing(of: source)), display: display)
+    }
+
+    private var panels: LibraryFilterPanels {
+        filterPanels ?? ownFilterPanels
+    }
+
+    // MARK: - Show in All Photos
+
+    /// Shows a photo among all those of its library, when this grid only shows a part of them: an
+    /// album, a subdirectory, a preset, a period, or the library itself filtered. Nil elsewhere.
+    /// Not told apart in the editor, which would give every cell of the grid under it a new menu.
+    private var wholeLibraryAction: WholeLibraryAction? {
+        guard let visits, let whole = visits.whole else { return nil }
+        if case let .one(library) = whole.library, library == visits.location, !source.query.isNarrowed {
+            return nil
         }
-        return LibraryPlace(selection: selection, grid: showsMap ? nil : gridPlace.read())
+        return WholeLibraryAction(title: whole.title) { showInWholeLibrary($0, whole.library) }
+    }
+
+    private func wholeLibraryCommand(_ selected: Set<LibraryAsset.ID>) -> WholeLibraryCommand? {
+        guard editorSession == nil, selected.count == 1, let id = selected.first, let action = wholeLibraryAction else { return nil }
+        return WholeLibraryCommand(title: action.title) { action.run(id) }
+    }
+
+    private func showInWholeLibrary(_ id: LibraryAsset.ID, _ whole: WholeLibrary) {
+        guard let visits, let asset = source.asset(id: id) else { return }
+        let library: LibrarySelection? = if case let .one(library) = whole {
+            library
+        } else {
+            source.wholeLibrary(of: asset)
+        }
+        guard let library else { return }
+        // The JPEG of a pair, listed here because the twins are: hidden there, there would be nothing to show.
+        let isTwin = !asset.isRAW && asset.pairedAssetID != nil
+        // In the middle of the grid, for what surrounds it to show. Its row there isn't known yet.
+        let place = LibraryPlace(selection: [id], grid: GridPlace(assetID: id, row: 0, top: nil, date: asset.creationDate),
+                                 listing: .whole(showingPairedJPEGs: isTwin), display: .grid)
+        Self.logger.notice("Showing \(id, privacy: .public) in its whole library")
+        visits.show(library, place, currentPlace)
+        if library == visits.location {
+            putBack(place)
+        }
+    }
+
+    /// Shows this library as a place describes. The grid goes there once the listing asked for is in
+    /// (`AssetGridView.restorePlace`).
+    private func putBack(_ place: LibraryPlace) {
+        selection = place.selection
+        if let display = place.display {
+            self.display = display
+        }
+        // The grid goes where it was, under the editor too: it is there when the editor closes.
+        gridPlace.pending = place.grid
+        switch place.listing {
+        case .unchanged: break
+        case let .whole(showingPairedJPEGs): panels.showWhole(source, showingPairedJPEGs: showingPairedJPEGs)
+        case let .narrowed(narrowing): panels.narrow(source, as: narrowing)
+        }
+        if let id = place.editedAssetID, source.asset(id: id) != nil {
+            photoOpening = nil
+            show(EditorSession(assetID: id, source: source, history: .shared))
+        }
+    }
+
+    /// A step among the libraries as the window's Back and Forward take it, from this one.
+    private func action(_ step: VisitStep?) -> BackAction? {
+        step.map { step in
+            BackAction(help: step.help) {
+                if let place = step.go(currentPlace) {
+                    putBack(place)
+                }
+            }
+        }
     }
 
     /// Keeps where the grid is scrolled for the app to open on it again (`LastLibrary`).
@@ -632,19 +707,17 @@ struct LibraryContentView: View {
             }
             return
         }
-        selection = place.selection
-        // The grid goes where it was, under the editor too: it is there when the editor closes.
-        gridPlace.pending = place.grid
-        if let id = place.editedAssetID, source.asset(id: id) != nil {
-            photoOpening = nil
-            show(EditorSession(assetID: id, source: source, history: .shared))
+        putBack(place)
+        // An album come to through its link opens as the sidebar opens it: where it was left.
+        if place.grid == nil, let location = visits?.location, let grid = visits?.arrival.placeLeft(at: location) {
+            gridPlace.pending = grid
         }
     }
 
     /// View › Forward and the toolbar's button: only among libraries, so not from the editor nor
     /// from a group of the map, which Back leaves first.
     private var forwardAction: BackAction? {
-        editorSession == nil && !isShowingMapGroup ? visits?.forward : nil
+        editorSession == nil && !isShowingMapGroup ? action(visits?.forward) : nil
     }
 
     /// View › Back: what the Back button on screen does. The editor's closes it, the one of a group
@@ -657,7 +730,7 @@ struct LibraryContentView: View {
         if isShowingMapGroup {
             return BackAction(help: "Back to the map") { source.query.onlyAssetIDs = nil }
         }
-        return visits?.back
+        return action(visits?.back)
     }
 
     /// Nothing opens where photos can't be edited: a deleted photo is restored first.
@@ -967,6 +1040,7 @@ private struct LibraryCommandActions {
     var albums: AlbumsCommand?
     var filing: PhotoFilingAction?
     var goToMonth: GoToMonthAction?
+    var wholeLibrary: WholeLibraryCommand?
 }
 
 /// Publishes the menu bar's commands that depend on the selection or on the listing (ratings of the
@@ -987,6 +1061,7 @@ private struct SelectionCommands: ViewModifier {
             .focusedSceneValue(\.albumsCommand, actions.albums)
             .focusedSceneValue(\.photoFilingAction, actions.filing)
             .focusedSceneValue(\.goToMonthAction, actions.goToMonth)
+            .focusedSceneValue(\.wholeLibraryCommand, actions.wholeLibrary)
     }
 }
 

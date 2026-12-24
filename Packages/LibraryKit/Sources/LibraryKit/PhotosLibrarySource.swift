@@ -206,7 +206,14 @@ public final class PhotosLibrarySource: LibrarySource {
 
     public var query = LibraryQuery.default {
         didSet {
-            guard query != oldValue, fetchResult != nil else { return }
+            guard query != oldValue else { return }
+            guard fetchResult != nil else {
+                // Nothing is listed without access: no listing will ever answer this query.
+                if access == .denied {
+                    listedQuery = query
+                }
+                return
+            }
             queryChanged()
         }
     }
@@ -1616,6 +1623,10 @@ public final class PhotosLibrarySource: LibrarySource {
         assets = AssetCollection(count: result.count) { index in
             Self.makeAsset(result.object(at: index), snapshot)
         }
+    }
+
+    public func wholeLibrary(of _: LibraryAsset) -> LibrarySelection? {
+        listsTrash ? nil : .photos
     }
 
     public func asset(id: LibraryAsset.ID) -> LibraryAsset? {

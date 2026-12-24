@@ -11,6 +11,9 @@ detail in `docs/FEATURES.md`.
   for Apple Photos), and Undo brings them back.
 - For photos shot as RAW + JPEG, Keep Only JPEG and Keep Only RAW, in the same menus, keep one of
   the two files. Undoable too.
+- Show in All Photos, in the context menu of the thumbnails and in the View menu: from a filtered
+  library, an album, a subfolder or a saved filter, see a photo among all the others taken around
+  it. Back returns to where you were, filters included.
 - A closed folder of albums opens when photos are held over it, so that they can be dropped on an
   album inside it.
 

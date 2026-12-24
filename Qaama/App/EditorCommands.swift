@@ -316,6 +316,7 @@ struct EditorCommands: Commands {
     @FocusedValue(\.newAlbumAction) private var newAlbumAction
     @FocusedValue(\.addFolderAction) private var addFolderAction
     @FocusedValue(\.goToMonthAction) private var goToMonthAction
+    @FocusedValue(\.wholeLibraryCommand) private var wholeLibraryCommand
     @FocusedValue(\.libraryDisplayAction) private var libraryDisplayAction
     @FocusedValue(\.pairedJPEGsAction) private var pairedJPEGsAction
     @FocusedValue(\.mapZoomAction) private var mapZoomAction
@@ -434,6 +435,9 @@ struct EditorCommands: Commands {
             Button("Go to Month…") { goToMonthAction?.run() }
                 .keyboardShortcut("t", modifiers: [.command, .shift])
                 .disabled(goToMonthAction == nil)
+            // Its title names where it leads, as in the context menu of the thumbnails.
+            Button(wholeLibraryCommand?.title ?? "Show in All Photos") { wholeLibraryCommand?.run() }
+                .disabled(wholeLibraryCommand == nil)
         }
         CommandGroup(after: .newItem) {
             // "Album Folder": a plain "Folder" here would read as a folder of photos on disk.

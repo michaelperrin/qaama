@@ -86,12 +86,12 @@ struct CameraLibraryView: View {
         // reading, that it left); not over a photo shown large, which has its own way back.
         .toolbar {
             if viewedID == nil, let visits {
-                HistoryToolbarItems(back: visits.back, forward: visits.forward)
+                HistoryToolbarItems(back: action(visits.back), forward: action(visits.forward))
             }
         }
         // View › Back and Forward leave the device for the libraries shown before and after it.
-        .focusedSceneValue(\.backAction, viewedID == nil ? visits?.back : nil)
-        .focusedSceneValue(\.forwardAction, viewedID == nil ? visits?.forward : nil)
+        .focusedSceneValue(\.backAction, viewedID == nil ? action(visits?.back) : nil)
+        .focusedSceneValue(\.forwardAction, viewedID == nil ? action(visits?.forward) : nil)
         // View › Hide Already Imported, while a device is on screen.
         .focusedSceneValue(\.hasImportedPhotosFilter, canHideImported ? true : nil)
         .task(id: isChoosingDestination) {
@@ -288,6 +288,11 @@ struct CameraLibraryView: View {
             // Whatever was deleted is no longer there to be selected.
             selection = selection.filter { source.asset(id: $0) != nil }
         }
+    }
+
+    /// A step among the libraries as the window takes it: a device keeps nothing of how it is left.
+    private func action(_ step: VisitStep?) -> BackAction? {
+        step.map { step in BackAction(help: step.help) { _ = step.go(nil) } }
     }
 
     /// The toolbar's checkbox that leaves the photos imported already out of the grid.

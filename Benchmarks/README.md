@@ -16,8 +16,10 @@ optimizations are decided on numbers and regressions show. Never linked into the
   zoomed to the screen and back, the editor closed near the end of a library listed oldest first,
   with months of very different sizes: the turn that brings the grid back, and how many cells it
   makes for it; a photo left while its original is still awaited, which must leave nothing over the
-  grid; the window opened on a place kept while the months are still being read, and the
-  library listed again under a grid near its end: the grid must stay on its photos).
+  grid; Show in All Photos and the way back, in the whole window on a generated folder; the window
+  opened on a place kept while the months are still being read, and the
+  library listed again under a grid near its end: the grid must stay on its photos,
+  and find a photo among all the others once the filters are lifted).
 
 ```sh
 cd Benchmarks/Core && swift run -c release qaama-bench --root ../..

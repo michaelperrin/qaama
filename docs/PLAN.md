@@ -4121,6 +4121,31 @@ Interface
         ensuite, à la demande de Michaël), sauf par-dessus une photo affichée en grand.
       - Limites : rien sur les écrans « Album Removed » et semblables ;
         l'historique ne passe pas d'un lancement à l'autre. Non vu à l'écran par l'agent.
+- [x] **Show in All Photos** (23/12/2026), à essayer. Idée de Michaël : « quand on a des filtres
+      actifs, ça serait utile d'avoir un menu contextuel "Show in all photos" pour retourner à un
+      mode sans filtre avec la photo en question pré-sélectionnée dans le flux général ». Retour
+      compris, son arbitrage : « Oui ça serait bien avec le retour ».
+      - Proposé partout où la grille montre une partie d'une bibliothèque (filtres, recherche,
+        album, sous-dossier, filtre enregistré, import, période, mot-clé, groupe de la carte).
+        `LibraryCatalog.wholeLibrary(of:)` dit où mène chaque entrée ; là où les photos viennent
+        de plusieurs bibliothèques, c'est demandé à la source au clic
+        (`LibrarySource.wholeLibrary(of:)`), jamais par cellule : le titre est alors générique.
+      - Les filtres sont coupés par l'interrupteur du panneau, pas décochés
+        (`LibraryFilterPanels.showWhole`), en un seul changement de requête.
+      - Retour dans la même bibliothèque : `VisitHistory` accepte un pas vers l'endroit où l'on est
+        s'il a été quitté par un lien, et garde aussi l'état quitté par Précédent et Suivant.
+        `LibraryPlace` porte maintenant les filtres (`ListingNarrowing`) et la grille ou la carte.
+      - La grille ne va à la place demandée qu'une fois la requête appliquée
+        (`AssetGridView.restorePlace`) : la rangée serait sinon celle de l'ancien listing.
+      - Défaut trouvé au passage : une bibliothèque tissée (All Files, Dates) se disait à jour dès
+        que ses membres l'étaient, avant d'avoir tissé leurs listings (`wovenQuery`).
+      - Vérifié hors écran : `whole-library` (vraie fenêtre, menu contextuel, boutons ‹ ›, dossier
+        et sous-dossier) et `arrival/shown-whole` (74 000 photos, mois lus en retard) du banc des
+        vues. Non vérifié : la vraie photothèque, les albums et les filtres enregistrés.
+      - Limites : pas proposé dans l'éditeur ; un filtre enregistré modifié sans être mis à jour
+        peut revenir tel qu'il est enregistré. Écarts du banc antérieurs à ce changement (mêmes
+        chiffres sur le commit d'avant) : `arrival/kept-place-moved` décalé d'une rangée une fois
+        sur trois, `selection/outgoing-photos-all` à 75 ms contre 21 dans la référence.
 - [x] **Dépliages de la barre latérale retenus au relancement** (30/11/2026). Michaël :
       « Faudrait-il garder en mémoire quand on quitte le logiciel l'état des dossiers /
       albums dépliés ? Je pense que ça pourrait être bien ». Les lignes ouvertes

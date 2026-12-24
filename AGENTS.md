@@ -75,6 +75,12 @@ site/             The website: a standalone Astro project (its own package.json)
   above is tested with a fake one. A device answers one request at a time and reads the whole file
   for a thumbnail: every request goes through `CameraRequestQueue`, and the grid shows
   `quickThumbnail` (the one embedded in the file's header) first.
+- Going from one library to another by a link (an album of the Info panel, Show in All Photos) goes
+  through `LibraryVisits.show`, with a `LibraryPlace` for each side: how the library led to is shown,
+  and how this one is left (filters, selection, place in the grid) for Back. Both may be the same
+  library, whose view then puts itself back (`LibraryContentView.putBack`). A place given to the grid
+  waits for the query to be applied, so `LibrarySource.isApplyingQuery` must stay true until `assets`
+  are those of the query.
 - Filters: `LibraryQuery.filters` (`LibraryFilters`) says what applies and is all a source reads;
   what the Filter panel shows (checkboxes, values kept while unchecked, its switch) is
   `LibraryFilterSettings`, kept per library by `LibraryFilterPanels`, which writes the query (and

@@ -48,6 +48,8 @@ struct AssetGridView: View {
     var onDelete: (([LibraryAsset.ID]) -> Void)?
     /// Puts these deleted photos back in the library; nil leaves the command out.
     var onRestore: (([LibraryAsset.ID]) -> Void)?
+    /// Shows a photo in its whole library, of which this grid shows a part; nil leaves the command out.
+    var showWhole: WholeLibraryAction?
     /// Told which month is at the top, and asked to scroll to another; nil for a grid without the toolbar's month button.
     var navigator: TimelineNavigator?
     /// Told how to read where this grid is scrolled, and where to scroll it when it takes the place
@@ -152,7 +154,7 @@ struct AssetGridView: View {
                                                                                 canChangeRAWFiles: canChangeRAWFiles,
                                                                                 selectionRAWFiles: actsOnSelection(asset) ? selectionRAWFiles : nil,
                                                                                 canMoveToNewFolder: canMoveToNewFolder,
-                                                                                canDelete: canDelete, canRestore: canRestore, albums: albumState,
+                                                                                canDelete: canDelete, canRestore: canRestore, showWholeTitle: showWhole?.title, albums: albumState,
                                                                                 decisions: selectionDecisions.map { decisionState(of: asset, sharing: $0) },
                                                                                 generation: menuGeneration),
                                                   source: source, actions: actions)
@@ -251,7 +253,13 @@ struct AssetGridView: View {
         // months come in (decided with Michaël, 2026-12-10). Not before the new listing is in: see
         // `GridViewport.awaitListing(opensAt:)`.
         .onChange(of: source.query) { _, new in
-            guard place?.pending == nil else { return }
+            guard place?.pending == nil else {
+                // On its way to a photo of the new listing: no longer at the end of this one.
+                viewport.isPinnedToEnd = false
+                return
+            }
+            // It went there already: a library that lists at once was done before this was told.
+            guard !viewport.takeOpening(for: new) else { return }
             viewport.awaitListing(opensAt: new.listsNewestLast ? .end : .start)
             Task {
                 // A listing that comes back with the same rows changes neither its months nor its
@@ -261,7 +269,13 @@ struct AssetGridView: View {
             }
         }
         // The listing asked for is in: the one sign that doesn't depend on what it holds.
-        .onChange(of: source.isApplyingQuery) { openAwaitedListing() }
+        .onChange(of: source.isApplyingQuery) {
+            if place?.pending == nil {
+                openAwaitedListing()
+            } else {
+                restorePlace()
+            }
+        }
         .onChange(of: place?.pending) { restorePlace() }
         .onChange(of: navigator?.jump) { _, jump in
             // The first row of the month goes under its header, which then sits at the top of the grid.
@@ -437,7 +451,12 @@ struct AssetGridView: View {
     private func restorePlace() -> Bool {
         guard viewport.hasSize, !source.assets.isEmpty else { return false }
         if let place, let wanted = place.pending {
+            // A place in the listing asked for, which isn't in: its row is another photo's here, and
+            // a scroll to it could leave the grid on a row the new listing doesn't have (see
+            // `GridViewport.awaitListing(opensAt:)`). Asked again once it is.
+            guard !source.isApplyingQuery else { return false }
             place.pending = nil
+            viewport.noteOpening(for: source.query)
             viewport.hasOpened = true
             viewport.arrive(at: wanted, monthsArePending: source.timeline?.isComplete == false)
             scroll(to: wanted)
@@ -596,6 +615,7 @@ struct AssetGridView: View {
         actions.export = { asset in export(targets(for: asset)) }
         actions.exportOriginals = { asset in originalsRequest = targets(for: asset) }
         actions.showInFinder = { asset in showInFinder(Set(targetIDs(for: asset))) }
+        actions.showWhole = { asset in showWhole?.run(asset.id) }
         actions.duplicate = { asset in onDuplicate?(targetIDs(for: asset)) }
         actions.rawFiles = { command, asset in onRAWFiles?(command, targetIDs(for: asset)) }
         actions.newFolder = { asset in onNewFolder?(targetIDs(for: asset)) }
@@ -939,6 +959,19 @@ final class GridViewport {
         return awaitedListing
     }
 
+    /// The query whose listing the grid was last sent to a place in, until the query changes.
+    private var openedQuery: LibraryQuery?
+
+    func noteOpening(for query: LibraryQuery) {
+        openedQuery = query
+    }
+
+    /// Whether the grid already went to a place in the listing of this new query.
+    func takeOpening(for query: LibraryQuery) -> Bool {
+        defer { openedQuery = nil }
+        return openedQuery == query
+    }
+
     /// The first and the last row showing; nil when no cell is on screen.
     private(set) var visibleRows: ClosedRange<Int>?
     /// Called when `visibleRows` changes: a few times a second while scrolling, not on every frame.
@@ -1217,6 +1250,8 @@ final class AssetGridActions {
     var export: (LibraryAsset) -> Void = { _ in }
     var exportOriginals: (LibraryAsset) -> Void = { _ in }
     var showInFinder: (LibraryAsset) -> Void = { _ in }
+    /// The photo clicked alone, whatever is selected: there is one place to go to.
+    var showWhole: (LibraryAsset) -> Void = { _ in }
     var duplicate: (LibraryAsset) -> Void = { _ in }
     var rawFiles: (RAWFileCommand, LibraryAsset) -> Void = { _, _ in }
     var newFolder: (LibraryAsset) -> Void = { _ in }
@@ -1298,6 +1333,8 @@ struct AssetGridCell: View, Equatable {
         var canDelete: Bool
         /// The photos are deleted ones, which can be put back in the library.
         var canRestore: Bool
+        /// The title of Show in All Photos; nil where the grid shows the whole library.
+        var showWholeTitle: String?
         var albums: AlbumState?
         /// Nil where the library stores no favorite, rating nor flag: the rows are left out.
         var decisions: DecisionState?
@@ -1460,6 +1497,9 @@ struct AssetGridCell: View, Equatable {
             ContextMenuOpening(report: { actions.menuIsOpening(for: asset.id, at: index) }) {
                 Button(asset.isVideo ? "Open" : "Open in Editor") { actions.open(asset.id) }
             }
+        }
+        if let title = menu.showWholeTitle {
+            Button(title) { actions.showWhole(asset) }
         }
         if menu.canShowInFinder {
             Button("Show in Finder") { actions.showInFinder(asset) }

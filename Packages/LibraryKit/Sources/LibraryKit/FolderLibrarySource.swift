@@ -294,6 +294,10 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
         prioritized = prioritized.filter { listing.itemsByID[$0]?.needsMetadata ?? true }
     }
 
+    public func wholeLibrary(of _: LibraryAsset) -> LibrarySelection? {
+        .folder(id)
+    }
+
     public func asset(id: LibraryAsset.ID) -> LibraryAsset? {
         guard let uuid = UUID(uuidString: id), let item = itemsByID[uuid] else { return nil }
         return LibraryAsset(item)

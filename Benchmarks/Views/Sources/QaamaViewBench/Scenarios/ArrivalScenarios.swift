@@ -39,7 +39,8 @@ enum ArrivalScenarios {
             }
             let relisted = await relistNearTheEnd()
             let searched = await newQueryFarDown()
-            return arrive.results + relisted + searched + [
+            let whole = await shownWhole()
+            return arrive.results + relisted + searched + whole + [
                 BenchResult(name: "arrival/kept-place-moved", samples: drifts, budget: 0.5,
                             detail: "1 when the first photo on screen is of another day once the months are in, not milliseconds; \(seen.joined(separator: "; "))"),
             ]
@@ -112,6 +113,54 @@ enum ArrivalScenarios {
             // library opens (seen here, not looked into).
             BenchResult(name: "arrival/new-query-far-down-offset", samples: [abs(scrolled)], budget: 20,
                         detail: "how far the grid is afterwards from where the library opened, in points, not milliseconds; it showed “\(before)”, then “\(after)”"),
+        ]
+    }
+
+    /// Show in All Photos from the library filtered, then Back: the grid must be around the photo
+    /// among all the others, where it would be had it been sent there without any filter, then back
+    /// where it was among the filtered ones. Rows of the two listings are nothing alike, and the
+    /// new one comes a moment after the query, its months later still.
+    private static func shownWhole() async -> [BenchResult] {
+        let library = LibraryWindow(unevenMonths: true)
+        let source = library.source
+        _ = await library.open(size: NSSize(width: 1400, height: 1052))
+        let row = 40000
+        let id = source.assets[row].id
+        let target = GridPlace(assetID: id, row: row, top: nil)
+        _ = await library.arrive(selection: [], grid: target)
+        await TurnMonitor.shared.settle(quiet: .milliseconds(500))
+        let expected = dates(in: library.subtitle)
+
+        source.query.filters.rating = RatingFilter(.atLeast, 4)
+        let narrowing = LibraryFilterPanels().narrowing(of: source)
+        let kept = GridPlace(assetID: source.assets[row / 10].id, row: row / 10, top: 130)
+        _ = await library.arrive(selection: [id], grid: kept)
+        await TurnMonitor.shared.settle(quiet: .milliseconds(500))
+        let filtered = dates(in: library.subtitle)
+
+        source.readsDatesLate = true
+        var there = TurnSeries("arrival/shown-whole", budget: nil, detail: "a photo of 7,400 filtered ones shown among all \(LibraryWindow.photoCount), until idle")
+        var back = TurnSeries("arrival/shown-whole-back", budget: nil, detail: "Back to the filtered ones, until idle")
+        var moved: [Double] = []
+        var cells: [Double] = []
+        var seen: [String] = []
+        for _ in 0 ..< 3 {
+            GridBuildMeter.shared.follow()
+            await there.append(library.arrive(LibraryPlace(selection: [id], grid: GridPlace(assetID: id, row: 0, top: nil), listing: .whole(showingPairedJPEGs: false)),
+                                              quiet: .milliseconds(1800)))
+            let whole = dates(in: library.subtitle)
+            await back.append(library.arrive(LibraryPlace(selection: [id], grid: kept, listing: .narrowed(narrowing)), quiet: .milliseconds(1800)))
+            let returned = dates(in: library.subtitle)
+            cells.append(Double(GridBuildMeter.shared.followed.cells))
+            moved.append(whole == expected && returned == filtered ? 0 : 1)
+            seen.append("“\(whole)” then “\(returned)”")
+        }
+        library.close()
+        await TurnMonitor.shared.settle()
+        return there.results + back.results + [
+            BenchResult(name: "arrival/shown-whole-cells", samples: cells, budget: 6000, detail: "cells the grid made there and back, not milliseconds"),
+            BenchResult(name: "arrival/shown-whole-moved", samples: moved, budget: 0.5,
+                        detail: "1 when the grid isn't on “\(expected)” then on “\(filtered)”, not milliseconds; \(seen.joined(separator: "; "))"),
         ]
     }
 

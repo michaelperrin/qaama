@@ -13,6 +13,7 @@ Task {
         EditorOpenScenarios.scenario,
         EditorReturnScenarios.scenario,
         EditorLeaveEarlyCheck.scenario,
+        WholeLibraryCheck.scenario,
         ArrivalScenarios.scenario,
         GridOnlyScenarios.scenario,
         SelectionScenarios.scenario,

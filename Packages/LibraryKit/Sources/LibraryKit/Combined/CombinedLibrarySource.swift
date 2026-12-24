@@ -36,6 +36,8 @@ public final class CombinedLibrarySource: LibrarySource {
     public private(set) var listedPeriod: Range<Date>?
     /// The keywords `assets` lists the photos of, which lag behind the query's as the period does.
     public private(set) var listedKeywords: Set<String>?
+    /// The query `assets` was woven for, from members that had all applied it.
+    private var wovenQuery = LibraryQuery.default
     /// Duration of the last weaving, reading the members' dates included.
     /// True once the members are listed.
     public private(set) var isLoaded = false
@@ -133,6 +135,8 @@ public final class CombinedLibrarySource: LibrarySource {
         withObservationTracking {
             for member in members {
                 _ = member.assets
+                // A member can be done with a query without listing anything anew.
+                _ = member.isApplyingQuery
             }
             _ = members.count
         } onChange: { [weak self] in
@@ -176,9 +180,16 @@ public final class CombinedLibrarySource: LibrarySource {
             }
             listedPeriod = nil
             listedKeywords = nil
+            if wovenQuery != query {
+                wovenQuery = query
+            }
             isLoaded = true
             return
         }
+        let query = query
+        // Told before anything is read: a member done with the query while this weaving is made
+        // leaves the rows read here those of the query before, and its change weaves again.
+        let areCurrent = !members.contains { $0.isApplyingQuery }
         let period = query.capturePeriod
         let keywords = query.keywordScope
         let clock = ContinuousClock()
@@ -218,6 +229,9 @@ public final class CombinedLibrarySource: LibrarySource {
         if listedKeywords != keywords {
             listedKeywords = keywords
         }
+        if areCurrent, wovenQuery != query {
+            wovenQuery = query
+        }
         isLoaded = true
         logger.notice("\(self.displayName, privacy: .public): wove \(entries.count) photos of \(members.count) sources (\(members.map(\.displayName).joined(separator: ", "), privacy: .public)) in \((clock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
     }
@@ -237,6 +251,10 @@ public final class CombinedLibrarySource: LibrarySource {
     private func source(of asset: LibraryAsset) throws -> any LibrarySource {
         guard let owner = owner(of: asset.id) else { throw LibrarySourceError.assetUnavailable }
         return owner.source
+    }
+
+    public func wholeLibrary(of asset: LibraryAsset) -> LibrarySelection? {
+        owner(of: asset.id)?.source.wholeLibrary(of: asset)
     }
 
     public func asset(id: LibraryAsset.ID) -> LibraryAsset? {
@@ -272,8 +290,10 @@ public final class CombinedLibrarySource: LibrarySource {
         members.lazy.compactMap(\.indexingNotice).first
     }
 
+    /// Until the weaving that follows the members' own listings: a row asked for before it would be
+    /// one of the listing in place.
     public var isApplyingQuery: Bool {
-        members.contains { $0.isApplyingQuery }
+        isStarted && wovenQuery != query || members.contains { $0.isApplyingQuery }
     }
 
     // MARK: - Places

@@ -61,6 +61,14 @@ can feed a website one day. Dates are when the feature landed.
   through the libraries the window showed one after the other, each with its grid where it was
   left, a card or a camera included. An album deleted or a card unplugged since is stepped over
   (2026-11-30).
+- Show in All Photos (2026-12-23), in the thumbnails' context menu and the View menu, wherever the
+  grid shows a part of a library: filters or a search, an album, a subfolder, a saved filter, an
+  import, a period, a keyword, a group of the map. The whole library shows, with the photo selected
+  in the middle of the grid, among those taken around it. The command names where it leads: Show
+  in “Travels” for a folder, Show in Its Library where the photos come from several. The
+  library's filters are switched off, not lost: the Filter panel's switch turns them back on.
+  - Back returns to what was left, filters, search, selection and place in the grid included, even
+    within one library; Forward shows all the photos again.
 - Map, at the top of the sidebar: the photos of the Photos library and of every folder on one
   map, whichever library holds them. A double click on a group lists its photos in a grid,
   woven by date whatever library they come from, where they can be rated, tagged, re-dated and

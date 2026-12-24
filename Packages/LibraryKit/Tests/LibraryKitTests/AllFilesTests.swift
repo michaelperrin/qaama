@@ -51,4 +51,47 @@ struct AllFilesTests {
         await wait { false }
         #expect(catalog.allFiles.assets.count == 3, "still every folder")
     }
+
+    /// A grid sent to a photo as the filters are lifted looks its row up once the library says it
+    /// is done: the row must then be the whole listing's.
+    @Test func aQueryIsAppliedOnceItsListingIsWoven() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("AllFilesTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: base) }
+        let folder = try makeFolder("Jonna", images: ["a.png", "b.png", "c.png"], in: base)
+        let catalog = try LibraryCatalog(store: CatalogStore.inMemory(), previewCache: PreviewCache(directory: base.appendingPathComponent("Previews")))
+        await catalog.load()
+        let source = try await catalog.addFolder(folder)
+        let all = catalog.allFiles
+        await all.load()
+        await wait { all.assets.count == 3 && !all.isApplyingQuery }
+        let photo = try #require(all.assets.last)
+        #expect(all.wholeLibrary(of: photo) == .folder(source.id))
+
+        for (search, count) in [("nothing", 0), ("", 3)] {
+            all.query.searchText = search
+            #expect(all.isApplyingQuery)
+            for _ in 0 ..< 2000 where all.isApplyingQuery {
+                try await Task.sleep(for: .milliseconds(1))
+            }
+            #expect(!all.isApplyingQuery && all.assets.count == count)
+        }
+        #expect(all.index(of: photo.id) == 2)
+    }
+
+    @Test func eachPartOfALibraryKnowsItsWhole() async throws {
+        let catalog = try LibraryCatalog(store: CatalogStore.inMemory())
+        await catalog.load()
+        let folder = UUID()
+        let preset = try #require(catalog.filterPresets.add(named: "Best", library: .folder(id: folder, path: "2026"), settings: LibraryFilterSettings(), undoManager: nil))
+        #expect(catalog.wholeLibrary(of: .photos) == .one(.photos))
+        #expect(catalog.wholeLibrary(of: .photosAlbum("album")) == .one(.photos))
+        #expect(catalog.wholeLibrary(of: .subfolder(folder, "2026")) == .one(.folder(folder)))
+        #expect(catalog.wholeLibrary(of: .filterPreset(preset.id)) == .one(.folder(folder)))
+        #expect(catalog.wholeLibrary(of: .allFiles) == .one(.allFiles))
+        #expect(catalog.wholeLibrary(of: .keyword("Lapland")) == .ofEachPhoto)
+        #expect(catalog.wholeLibrary(of: .filterPreset(UUID())) == nil)
+        #expect(catalog.wholeLibrary(of: .recentlyDeleted) == nil && catalog.wholeLibrary(of: .device("card")) == nil)
+        let photo = SampleLibrarySource(count: 1).assets[0]
+        #expect(catalog.photos.wholeLibrary(of: photo) == .photos && catalog.recentlyDeleted.wholeLibrary(of: photo) == nil)
+    }
 }

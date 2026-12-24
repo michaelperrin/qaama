@@ -81,6 +81,43 @@ struct VisitHistoryTests {
         #expect(history.previous(from: "folder", where: everything) == "photos")
     }
 
+    @Test func theSamePlaceShownAnotherWayIsAStepToo() {
+        var history = VisitHistory<String, String>()
+        history.moved(from: "folder", to: "photos")
+        // The filters of "photos" are lifted: the window tells of no move.
+        history.visit("photos", from: "photos", leaving: "filtered")
+        #expect(history.previous(from: "photos", where: { _ in true }) == "photos")
+        // Then on to another place, by the sidebar, and all the way back.
+        history.moved(from: "photos", to: "album")
+        let whole = history.goBack(from: "album", leaving: "album as left", where: { _ in true })
+        #expect(whole?.location == "photos" && whole?.place == nil, "a plain move: the place is as it was by itself")
+        history.moved(from: "album", to: "photos")
+        let filtered = history.goBack(from: "photos", leaving: "whole", where: { _ in true })
+        #expect(filtered?.location == "photos" && filtered?.place == "filtered")
+        #expect(history.previous(from: "photos", where: { _ in true }) == "folder")
+
+        // Forward lifts them again, and Back can still undo that.
+        let again = history.goForward(from: "photos", leaving: "filtered again", where: { _ in true })
+        #expect(again?.location == "photos" && again?.place == "whole")
+        #expect(history.next(from: "photos", where: { _ in true }) == "album")
+        let back = history.goBack(from: "photos", leaving: "whole again", where: { _ in true })
+        #expect(back?.place == "filtered again")
+        // A move made from there is still noted.
+        history.moved(from: "photos", to: "map")
+        #expect(history.previous(from: "map", where: { _ in true }) == "photos" && history.next(from: "map", where: { _ in true }) == nil)
+    }
+
+    @Test func aLinkFollowedAgainFindsItsPlaceAsItWasLeft() {
+        var history = VisitHistory<String, Int>()
+        history.visit("photos", from: "album", leaving: 1)
+        history.moved(from: "album", to: "photos")
+        let back = history.goBack(from: "photos", leaving: 2, where: everything)
+        #expect(back?.location == "album" && back?.place == 1)
+        history.moved(from: "photos", to: "album")
+        let forward = history.goForward(from: "album", leaving: 3, where: everything)
+        #expect(forward?.location == "photos" && forward?.place == 2)
+    }
+
     @Test func onlyTheLastStepsAreKept() {
         var history = VisitHistory<Int, Int>()
         for step in 0 ..< VisitHistory<Int, Int>.limit + 10 {

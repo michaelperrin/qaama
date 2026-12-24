@@ -73,6 +73,12 @@ public nonisolated struct LibraryQuery: Hashable, Sendable {
         filters.isEmpty && searchText.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
+    /// True when something the user chose hides photos of the library shown: a filter, a search, or
+    /// a group picked on the map. The other scopes are what the library is, not a choice made in it.
+    public var isNarrowed: Bool {
+        !isUnfiltered || onlyAssetIDs != nil
+    }
+
     /// The same listing without its filters: the sort and the scopes stay.
     public var clearingFilters: LibraryQuery {
         var cleared = LibraryQuery()

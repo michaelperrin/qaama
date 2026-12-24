@@ -46,6 +46,14 @@ public nonisolated enum LibrarySelection: Hashable, Codable, Sendable {
     }
 }
 
+/// The library that holds every photo of what the window shows, which a part of it (an album, a
+/// subdirectory, a preset, a filtered listing) can be left for.
+public nonisolated enum WholeLibrary: Hashable, Sendable {
+    case one(LibrarySelection)
+    /// The photos come from several libraries: each has its own (`LibrarySource.wholeLibrary(of:)`).
+    case ofEachPhoto
+}
+
 /// The library the window showed last, kept in the preferences so the app opens on it again.
 ///
 /// In the preferences rather than in the system's own window restoration, which forgets it when
@@ -142,6 +150,31 @@ public nonisolated struct SidebarExpansion {
 }
 
 public extension LibraryCatalog {
+    /// The whole library behind an entry of the sidebar, itself when it is one; nil where there is
+    /// none: a card, the deleted photos, a preset or an import that is gone.
+    func wholeLibrary(of selection: LibrarySelection) -> WholeLibrary? {
+        switch selection {
+        case .photos, .photosAlbum, .photosAlbumFolder:
+            .one(.photos)
+        case .allFiles:
+            .one(.allFiles)
+        case let .folder(id), let .subfolder(id, _):
+            .one(.folder(id))
+        case .map, .capturePeriod, .keyword:
+            .ofEachPhoto
+        case let .filterPreset(id):
+            filterPresets.preset(id: id).flatMap { wholeLibrary(of: LibrarySelection($0.library)) }
+        case let .importRecord(id):
+            switch cameras.history?.record(id: id)?.destination {
+            case .photos: .one(.photos)
+            case let .folder(id): .one(.folder(id))
+            case nil: nil
+            }
+        case .recentlyDeleted, .device:
+            nil
+        }
+    }
+
     /// Whether the library an entry of the sidebar names is there to be shown. Nil while what
     /// tells it is still being read (the folders and presets saved, the albums of the Photos
     /// library), as when the app opens on the library it was left on.
