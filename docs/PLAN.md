@@ -4202,6 +4202,21 @@ Interface
         à tous les coups avec les identifiants des albums, passe. Pendant le filtre, un album ne
         se dépose plus entre deux lignes (l'index serait celui des albums trouvés, pas celui du
         dossier), seulement sur un dossier.
+- [x] **Tri des albums** (25/12/2026), à essayer. Michaël : « Ajouter une fonction pour le tri
+      des albums (clic droit -> Sort -> By Name, By Date modified, By Custom Order, comme sur
+      Apple Photos) ». Menu contextuel de la ligne Albums et des dossiers d'albums, un tri par
+      niveau (`PhotosAlbumOrder`), gardé dans les préférences.
+      - PhotoKit ne donne ni ne change le tri choisi dans Photos : celui de Qaama est à lui, et
+        ne fait qu'afficher ; l'ordre manuel de Photos n'est jamais réécrit. Rien à annuler, donc.
+      - `PhotosAlbumList.tree` est l'arborescence triée : les menus Add to Album et la recherche
+        suivent. La date est `PHCollection.modificationDate` (macOS 26) ; pour un dossier, la
+        sienne, pas celle de ses albums. Dossiers et albums sont mélangés dans le tri.
+      - Dans un niveau trié par nom ou date, un album déposé entre deux lignes va dans le dossier,
+        sans place précise ; déjà dedans, il ne bouge pas.
+      - Vérifié : 5 tests (`PhotosAlbumOrderTests`) ; sonde de la vraie barre latérale (40 dossiers
+        ouverts, 800 albums) : 18 changements de tri sans plantage, sélection conservée, 0,1 à
+        0,2 s chacun en Debug. Non vérifié à l'écran : le sous-menu lui-même, et que la date de
+        PhotoKit donne le même ordre que Photos.
 - [x] **Sort et Filter dans une même capsule** (2/12/2026). Michaël : « C'est possible tu
       penses de mettre ces deux boutons de la toolbar au sein du même groupe ? ». Leçon de
       sonde (macOS 27.2) : un `Menu` qui montre son indicateur garde sa propre capsule et

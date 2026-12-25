@@ -99,7 +99,8 @@ public nonisolated enum PhotosAlbumNode: Hashable, Sendable, Identifiable {
 public final class PhotosAlbumList {
     /// Every album, flat, for lookups by identifier.
     public private(set) var albums: [PhotosAlbum] = []
-    /// The user's folders and albums as Photos organizes them, in the user's order.
+    /// The user's folders and albums as Photos organizes them, each folder in the order chosen for
+    /// it (`order(in:)`).
     public private(set) var tree: [PhotosAlbumNode] = []
     public private(set) var favorites: PhotosAlbum?
     public private(set) var isLoaded = false
@@ -115,17 +116,34 @@ public final class PhotosAlbumList {
     /// albums of a photo is then worth reading again.
     public private(set) var contentVersion = 0
 
+    /// The order chosen for each folder; observed, for the menus that show it.
+    private var orders: PhotosAlbumOrders
+    /// The tree in the order Photos keeps, which `tree` is sorted from.
+    @ObservationIgnored private var photosTree: [PhotosAlbumNode] = []
+    /// When each album and folder was last modified, by identifier.
+    @ObservationIgnored private var modificationDates: [String: Date] = [:]
+    private let defaults: UserDefaults
+
     /// Every fetch result the tree was built from; a change in any of them rebuilds the tree.
     private var fetchResults: [PHFetchResult<PHCollection>] = []
     private var smartAlbums: PHFetchResult<PHAssetCollection>?
     private var changeRelay: PhotoLibraryChangeRelay?
     private let logger = Logger(subsystem: "fr.michaelperrin.qaama", category: "PhotosAlbumList")
 
-    public init() {}
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        orders = PhotosAlbumOrders(defaults: defaults)
+    }
 
-    /// A hierarchy given as is and never read from Photos, for previews and tests.
-    public init(tree: [PhotosAlbumNode]) {
-        self.tree = tree
+    /// A hierarchy given in the order of Photos and never read from it, for previews and tests: no
+    /// order chosen in the app applies to it, unless its preferences are given.
+    public init(tree: [PhotosAlbumNode], modificationDates: [String: Date] = [:], defaults: UserDefaults? = nil) {
+        self.defaults = defaults ?? .standard
+        let orders = defaults.map(PhotosAlbumOrders.init) ?? PhotosAlbumOrders()
+        self.orders = orders
+        photosTree = tree
+        self.modificationDates = modificationDates
+        self.tree = orders.sorted(tree, modified: modificationDates)
         albums = PhotosAlbumSearch.Match.all(in: tree).map(\.album)
     }
 
@@ -161,6 +179,29 @@ public final class PhotosAlbumList {
     /// comes a moment later, and doesn't promise to name the album.
     public func contentChanged() {
         contentVersion += 1
+    }
+
+    /// The order what a folder holds is shown in; nil for the top level.
+    public func order(in folderID: String?) -> PhotosAlbumOrder {
+        orders[folderID]
+    }
+
+    /// Shows what a folder holds (nil: the top level) in another order, kept across launches. The
+    /// folders inside keep theirs, and nothing changes in Photos.
+    public func setOrder(_ order: PhotosAlbumOrder, in folderID: String?) {
+        guard orders[folderID] != order else { return }
+        orders[folderID] = order
+        orders.save(to: defaults)
+        tree = orders.sorted(photosTree, modified: modificationDates)
+    }
+
+    /// Gives a folder created again by an undo, under a new identifier, the order chosen for the one
+    /// it replaces. Before the albums are listed again.
+    func folderReplaced(_ old: String, with new: String) {
+        guard orders[old] != .custom else { return }
+        orders[new] = orders[old]
+        orders[old] = .custom
+        orders.save(to: defaults)
     }
 
     /// One album by identifier, Favorites included.
@@ -205,11 +246,13 @@ public final class PhotosAlbumList {
         let start = clock.now
         var flat: [PhotosAlbum] = []
         var results: [PHFetchResult<PHCollection>] = []
+        var dates: [String: Date] = [:]
 
         func nodes(of result: PHFetchResult<PHCollection>) -> [PhotosAlbumNode] {
             results.append(result)
             var list: [PhotosAlbumNode] = []
             result.enumerateObjects { collection, _, _ in
+                dates[collection.localIdentifier] = collection.modificationDate
                 if let album = collection as? PHAssetCollection {
                     let item = PhotosAlbum(id: album.localIdentifier, title: album.localizedTitle ?? "Album",
                                            kind: .user, estimatedCount: album.estimatedAssetCount)
@@ -223,8 +266,10 @@ public final class PhotosAlbumList {
             return list
         }
 
-        // In the user's own order, as Photos shows them and as they are moved in the sidebar.
-        tree = nodes(of: PHCollectionList.fetchTopLevelUserCollections(with: nil))
+        // Read in the user's own order, the one albums are moved in, then sorted as chosen here.
+        photosTree = nodes(of: PHCollectionList.fetchTopLevelUserCollections(with: nil))
+        modificationDates = dates
+        tree = orders.sorted(photosTree, modified: dates)
         fetchResults = results
         var favorite: PhotosAlbum?
         smartAlbums?.enumerateObjects { collection, _, _ in

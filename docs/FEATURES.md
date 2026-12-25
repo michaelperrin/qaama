@@ -384,6 +384,11 @@ can feed a website one day. Dates are when the feature landed.
     for them, the order they are moved into (2026-12-02). A closed folder held
     over opens after a moment, as in the Finder, to reach the folders inside it; the wait is the
     system's spring-loading setting, and nothing opens when that is off.
+  - Sort, in the context menu of the sidebar's Albums row and of a folder of albums: By Name, By
+    Date Modified (the latest first) or By Custom Order, the order Photos keeps and albums are
+    dragged into. Each folder has its own, remembered between sessions, and the Add to Album menus
+    and search follow it. Nothing changes in Photos. In a folder sorted by name or date, albums are
+    dropped into the folder, not at a place among its rows (2026-12-25).
   - Filter Albums, a search field at the top of the sidebar's open Albums row, cuts the albums
     down to the ones whose name, or the name of a folder they are in, holds what is typed
     (without case or accents, every word counting), each in its folders, which open for the

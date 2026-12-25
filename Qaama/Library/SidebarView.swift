@@ -596,9 +596,13 @@ struct SidebarView: View {
         case .albumsRoot:
             Button("New Album…") { albumDialog = .newAlbum(folderID: nil, assetIDs: []) }
             Button("New Folder…") { albumDialog = .newFolder(parentID: nil) }
+            Divider()
+            AlbumOrderPicker(albums: catalog.photosAlbums, folderID: nil)
         case let .albumFolder(id):
             Button("New Album…") { albumDialog = .newAlbum(folderID: id, assetIDs: []) }
             Button("New Folder…") { albumDialog = .newFolder(parentID: id) }
+            Divider()
+            AlbumOrderPicker(albums: catalog.photosAlbums, folderID: id)
             Divider()
             Button("Rename Folder") { renamingID = item.id }
             Button("Delete Folder…", role: .destructive) {
@@ -642,11 +646,14 @@ struct SidebarView: View {
     }
 
     /// Moves an album or a folder dropped in the albums: between two rows of a folder (nil: the top
-    /// level) at `index`, or on the row of the folder (`index` nil), which puts it last there.
+    /// level) at `index`, or on the row of the folder (`index` nil), which puts it last there. Between
+    /// two rows of a folder sorted by name or date, it goes in the folder, where the sort shows it.
     /// Returns whether the drop moves anything: not when it lands where it was, nor a folder in itself.
     @discardableResult
     private func moveAlbum(_ id: String, into folderID: String?, at index: Int?) -> Bool {
-        guard let move = PhotosAlbumMove.dropping(id, into: folderID, at: index, in: catalog.photosAlbums.tree) else { return false }
+        let albums = catalog.photosAlbums
+        let index = albums.order(in: folderID) == .custom ? index : nil
+        guard let move = PhotosAlbumMove.dropping(id, into: folderID, at: index, in: albums.tree) else { return false }
         Task {
             do {
                 try await catalog.photosAlbumEditor.move(move, undoManager: undoManager)
@@ -914,6 +921,32 @@ private struct DropTargetHighlight: View {
         RoundedRectangle(cornerRadius: 8)
             .fill(drops.targetID == id ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.clear))
             .padding(.horizontal, 10)
+    }
+}
+
+/// The Sort submenu of the Albums row (`folderID` nil) or of a folder of albums: the order its
+/// albums and folders show in, the current one checked.
+private struct AlbumOrderPicker: View {
+    let albums: PhotosAlbumList
+    let folderID: String?
+
+    var body: some View {
+        Picker("Sort", selection: Binding(get: { albums.order(in: folderID) }, set: { albums.setOrder($0, in: folderID) })) {
+            ForEach(PhotosAlbumOrder.allCases, id: \.self) { order in
+                Text(order.title).tag(order)
+            }
+        }
+        .pickerStyle(.menu)
+    }
+}
+
+private extension PhotosAlbumOrder {
+    var title: String {
+        switch self {
+        case .name: "By Name"
+        case .dateModified: "By Date Modified"
+        case .custom: "By Custom Order"
+        }
     }
 }
 

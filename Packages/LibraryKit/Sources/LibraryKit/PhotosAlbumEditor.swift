@@ -223,6 +223,7 @@ public final class PhotosAlbumEditor {
     private func replace(_ old: String?, with new: String) {
         guard let old, old != new else { return }
         replacements[old] = new
+        list?.folderReplaced(old, with: new)
         if lastAlbumID == old {
             lastAlbumID = new
         }

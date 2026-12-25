@@ -3,6 +3,13 @@
 What changed in Qaama for its users, day by day. Newest first. Each feature is described in more
 detail in `docs/FEATURES.md`.
 
+## 2026-12-25
+
+### Library
+- Sort albums by name, by date modified or in your own order: right-click Albums, or a folder of
+  albums, in the sidebar and choose Sort. Each folder keeps its own order, and the Add to Album
+  menus follow it.
+
 ## 2026-12-23
 
 ### Library
