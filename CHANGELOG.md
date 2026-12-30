@@ -16,6 +16,8 @@ detail in `docs/FEATURES.md`.
 - Scrolling with two fingers moves the zoomed photo while retouching, editing a mask or picking a
   neutral gray too.
 - Pinching zooms the photo while editing a mask too.
+- The export window no longer shows the names of the Pixels and Start at fields twice, nor says that
+  photos of the Photos library lose their metadata: they keep it.
 
 ## 2026-12-25
 

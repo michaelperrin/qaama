@@ -229,6 +229,7 @@ struct ExportView: View {
                     if model.settings.size != .original {
                         LabeledContent("Pixels") {
                             TextField("Pixels", value: pixels, format: .number.grouping(.never))
+                                .labelsHidden()
                                 .multilineTextAlignment(.trailing)
                                 .frame(width: 90)
                         }
@@ -316,6 +317,7 @@ struct ExportView: View {
                         LabeledContent("Start at") {
                             TextField("Start", value: Binding(get: { start }, set: { model.settings.naming = .sequence(prefix: prefix, start: max(0, $0), digits: digits) }),
                                       format: .number.grouping(.never))
+                                .labelsHidden()
                                 .multilineTextAlignment(.trailing)
                                 .frame(width: 70)
                         }
@@ -339,7 +341,7 @@ struct ExportView: View {
                         Text("Remove location").tag(ExportMetadataPolicy.stripLocation)
                         Text("Remove all").tag(ExportMetadataPolicy.strip)
                     }
-                    Text("Camera, exposure and keyword metadata of the original file are copied into the export. Photos from the Photos library carry none for now.")
+                    Text("Camera, exposure and keyword metadata of the original file are copied into the export.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
