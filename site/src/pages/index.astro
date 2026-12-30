@@ -1,293 +1,258 @@
 ---
-// The landing page. The hero is the sky just before sunrise: pale blue at the zenith,
-// warm on the horizon, where the sun is about to rise. Everything below is white.
-import '@fontsource-variable/hanken-grotesk';
+// The home page. The hero is the sky just before sunrise, and the app's window rises over its
+// horizon. Below, on white, one idea and one window at a time; the rest is on /features.
 import Base from '../layouts/Base.astro';
 import Logo from '../components/Logo.astro';
-import Comparison from '../components/Comparison.astro';
-import Details from '../components/Details.astro';
-import { intro, origin, areas, principle, foundations, questions } from '../data/content';
+import Screenshot from '../components/Screenshot.astro';
+import { intro, origin, showcases, pair, foundations, questions } from '../data/content';
 ---
 
 <Base title="Qaama, a quiet photo editor for the Mac">
-  <div class="page">
-    <header class="sky">
-      <Logo size={84} />
-      <h1>{intro.name}</h1>
-      <p class="slogan">{intro.slogan}</p>
+  <main>
+    <section class="hero">
+      <Logo size={92} decorative />
+      <h1>{intro.slogan}</h1>
       <p class="lede">{intro.lede}</p>
       <p class="status">{intro.status}</p>
-    </header>
+      <div class="wide window"><Screenshot name="editor" priority /></div>
+    </section>
 
-    <section class="origin" aria-labelledby="origin-title">
-      <h2 id="origin-title">{origin.title}</h2>
+    {
+      showcases.map((item) => (
+        <section class="wide showcase">
+          <h2>{item.title}</h2>
+          <p>{item.text}</p>
+          <a href={`/features/#${item.more.section}`}>{item.more.label}</a>
+          <div class="window">
+            <Screenshot name={item.shot} />
+          </div>
+        </section>
+      ))
+    }
+
+    <div class="wide pair">
+      {
+        pair.map((item) => (
+          <section class="showcase">
+            <h2>{item.title}</h2>
+            <p>{item.text}</p>
+            <a href={`/features/#${item.more.section}`}>{item.more.label}</a>
+            <div class="window">
+              <Screenshot name={item.shot} sizes="(max-width: 860px) 94vw, 540px" />
+            </div>
+          </section>
+        ))
+      }
+    </div>
+
+    <p class="all"><a href="/features/">See all features</a></p>
+
+    <section class="wide foundations" aria-label="How it is made">
+      {
+        foundations.map((item) => (
+          <div>
+            <h3>{item.title}</h3>
+            <p>{item.text}</p>
+          </div>
+        ))
+      }
+    </section>
+
+    <section class="origin">
+      <h2>{origin.title}</h2>
       <p>{origin.text}</p>
     </section>
 
-    <main>
-      <section class="areas" aria-labelledby="areas-title">
-        <h2 id="areas-title">What it does today</h2>
-        <div class="grid">
-          {
-            areas.map((area) => (
-              <article>
-                <p class="name">{area.name}</p>
-                <h3>{area.title}</h3>
-                <p>{area.text}</p>
-              </article>
-            ))
-          }
-        </div>
-      </section>
-
-      <section class="band">
-        <h2>{principle.title}</h2>
-        <p>{principle.text}</p>
-      </section>
-
-      <section class="details-section" aria-labelledby="details-title">
-        <h2 id="details-title">In the details</h2>
-        <p class="intro">The small things you notice on the second day, and miss in other apps.</p>
-        <Details />
-      </section>
-
-      <section class="compare" aria-labelledby="compare-title">
-        <h2 id="compare-title">Next to Photomator, Darkroom and Photos</h2>
-        <p class="intro">
-          What Qaama adds, and where it is behind. It edits photos on the Mac and nothing else for now.
-        </p>
-        <Comparison />
-      </section>
-
-      <section class="foundations" aria-labelledby="foundations-title">
-        <h2 id="foundations-title">How it is made</h2>
-        <div class="grid three">
-          {
-            foundations.map((item) => (
-              <article>
-                <p class="name">{item.name}</p>
-                <h3>{item.title}</h3>
-                <p>{item.text}</p>
-              </article>
-            ))
-          }
-        </div>
-      </section>
-
-      <section class="questions" aria-labelledby="questions-title">
-        <h2 id="questions-title">Questions</h2>
-        <dl>
-          {
-            questions.map((item) => (
-              <div>
-                <dt>{item.question}</dt>
-                <dd>{item.answer}</dd>
-              </div>
-            ))
-          }
-        </dl>
-      </section>
-    </main>
-
-    <footer>
-      <Logo size={28} decorative />
-      <p>Qaama is made by Michaël Perrin.</p>
-    </footer>
-  </div>
+    <section class="questions" id="questions">
+      <h2>Questions</h2>
+      <dl>
+        {
+          questions.map((item) => (
+            <div>
+              <dt>{item.question}</dt>
+              <dd>{item.answer}</dd>
+            </div>
+          ))
+        }
+      </dl>
+    </section>
+  </main>
 </Base>
 
 <style>
-  .page {
-    --night: #1b2a5c;
-    --ink: #232b4a;
-    --cmp-ink: var(--ink);
-    --cmp-rule: rgba(27, 42, 92, 0.14);
-    font-family: 'Hanken Grotesk Variable', system-ui, sans-serif;
-    color: var(--ink);
-    font-size: 1.0625rem;
-    line-height: 1.6;
-  }
-  .sky {
+  .hero {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
+    padding: clamp(3rem, 7vw, 5rem) 0 0;
     text-align: center;
-    padding: 4.5rem 1.5rem 6rem;
-    min-height: min(92svh, 720px);
-    /* The sun just under the horizon, then the sky from zenith to horizon. */
+  }
+  /* The sky stops at the horizon, a third of the window above its foot. */
+  .hero::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 min(15rem, 20vw);
     background:
-      radial-gradient(ellipse 24% 20% at 50% 100%, #fffdf7 0%, rgba(255, 250, 240, 0.75) 32%, rgba(255, 250, 240, 0) 100%),
+      radial-gradient(ellipse 62% 34% at 50% 100%, #fffdf7 0%, rgba(255, 250, 240, 0.75) 40%, rgba(255, 250, 240, 0) 100%),
       linear-gradient(180deg, #e8eefb 0%, #f3f5fb 26%, #fff8ee 52%, #fdebdc 72%, #f8d5d7 100%);
     border-bottom: 1px solid #e8c1cb;
   }
-  h1 {
-    font-weight: 620;
-    font-size: clamp(4.25rem, 16vw, 9.5rem);
-    line-height: 1;
-    letter-spacing: -0.045em;
-    color: var(--night);
+  .hero h1 {
+    max-width: 13em;
     margin-top: 1.5rem;
-  }
-  .slogan {
-    font-weight: 450;
-    font-size: clamp(1.375rem, 3.2vw, 1.875rem);
-    line-height: 1.25;
-    letter-spacing: -0.02em;
-    color: var(--night);
-    margin-top: 1.25rem;
-    max-width: 22em;
-    text-wrap: balance;
+    padding-inline: 1.25rem;
   }
   .lede {
-    max-width: 33rem;
+    max-width: 38rem;
     margin-top: 1.5rem;
+    padding-inline: 1.25rem;
+    font-size: 1.1875rem;
+    line-height: 1.5;
     text-wrap: balance;
   }
   .status {
-    margin-top: 2rem;
-    font-size: 0.9375rem;
+    margin-top: 1rem;
+    font-weight: 600;
     color: var(--night);
-    border: 1px solid rgba(15, 36, 136, 0.28);
-    border-radius: 999px;
-    padding: 0.35rem 1rem;
+  }
+  .hero .window {
+    margin-top: clamp(2.5rem, 5vw, 4rem);
   }
 
+  .showcase {
+    margin-top: clamp(6rem, 12vw, 10rem);
+    text-align: center;
+  }
+  .showcase > p {
+    max-width: 36rem;
+    margin: 1.1rem auto 0.75rem;
+    font-size: 1.125rem;
+    text-wrap: balance;
+  }
+  .showcase .window {
+    margin-top: 2.75rem;
+  }
+  .pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2.5rem;
+    margin-top: clamp(6rem, 12vw, 10rem);
+  }
+  /* Text and windows line up across the two, whatever the length of the text. */
+  .pair .showcase {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: span 4;
+    row-gap: 0;
+    justify-items: center;
+    margin-top: 0;
+  }
+  .pair h2 {
+    font-size: clamp(1.625rem, 2.6vw, 2rem);
+  }
+  .pair .showcase > p {
+    max-width: 27rem;
+    font-size: 1.0625rem;
+  }
+  .pair .window {
+    width: 100%;
+    margin-top: 2rem;
+  }
+  /* The two windows weren't captured at the same shape: the taller one loses its bottom. */
+  .pair .window :global(.shot) {
+    aspect-ratio: 1512 / 871;
+    object-fit: cover;
+    object-position: top;
+    border-radius: 5px;
+  }
+  .all {
+    margin-top: 5rem;
+    text-align: center;
+  }
+  .all a {
+    display: inline-block;
+    padding: 0.7rem 1.5rem;
+    border-radius: 999px;
+    background: var(--night);
+    color: #fff;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .all a:hover {
+    background: #0f2488;
+  }
+  .foundations {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3rem;
+    margin-top: clamp(6rem, 10vw, 8rem);
+  }
+  .foundations h3 {
+    font-size: 1.1875rem;
+    line-height: 1.3;
+    letter-spacing: -0.015em;
+  }
+  .foundations p {
+    margin-top: 0.4rem;
+  }
+
+  /* The sky again, once, for the name. */
   .origin {
-    max-width: 40rem;
-    margin: 0 auto;
-    padding: 5.5rem 1.5rem 0;
+    margin-top: clamp(6rem, 10vw, 8rem);
+    padding: clamp(4rem, 8vw, 6.5rem) 1.5rem;
+    background: linear-gradient(180deg, #fff, #fff8ee 45%, #fdebe6);
     text-align: center;
   }
   .origin h2 {
-    font-size: clamp(1.5rem, 3.6vw, 2.125rem);
-    line-height: 1.25;
-    text-wrap: balance;
+    max-width: 17em;
+    margin-inline: auto;
+    font-size: clamp(1.625rem, 3.4vw, 2.375rem);
+    line-height: 1.18;
   }
   .origin p {
-    margin-top: 1.25rem;
-  }
-
-  main {
-    max-width: 62rem;
-    margin: 0 auto;
-    padding: 0 1.5rem;
-  }
-  main > section {
-    padding-top: 6rem;
-  }
-  h2 {
-    font-weight: 600;
-    font-size: clamp(1.875rem, 4.6vw, 2.75rem);
-    line-height: 1.12;
-    letter-spacing: -0.03em;
-    color: var(--night);
-    text-align: center;
-  }
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 3rem 4.5rem;
-    margin-top: 3.5rem;
-  }
-  .grid.three {
-    grid-template-columns: repeat(3, 1fr);
-    gap: 2.5rem 3rem;
-  }
-  .name {
-    font-size: 0.875rem;
-    font-weight: 600;
-    opacity: 0.62;
-  }
-  h3 {
-    font-weight: 600;
-    font-size: 1.3125rem;
-    line-height: 1.25;
-    letter-spacing: -0.015em;
-    color: var(--night);
-    margin: 0.25rem 0 0.6rem;
-  }
-
-  /* The one band of color under the hero: the sky again, lying down. */
-  main > .band {
-    margin-top: 6rem;
-    padding: 3rem 2rem 3.25rem;
-    text-align: center;
-    background: linear-gradient(90deg, #fff6e9, #fdebe6 55%, #f8e3ee);
-    border-radius: 14px;
-  }
-  .band h2 {
-    font-size: clamp(1.625rem, 3.6vw, 2.125rem);
-  }
-  .band p {
-    max-width: 36rem;
-    margin: 1rem auto 0;
-  }
-  /* Four columns need more room than the text: the section reaches past main's width. */
-  .details-section {
-    margin-inline: calc(50% - min(40rem, 50vw - 1.5rem));
-  }
-  .details-section .intro {
-    max-width: 34rem;
-    margin: 1.25rem auto 3rem;
-    text-align: center;
-  }
-  .compare .intro {
-    max-width: 34rem;
-    margin: 1.25rem auto 2rem;
-    text-align: center;
-  }
-  .questions dl {
     max-width: 38rem;
-    margin: 2.5rem auto 0;
+    margin: 1.25rem auto 0;
   }
-  .questions dl > div {
+  .questions {
+    max-width: 41rem;
+    margin: clamp(5rem, 9vw, 7rem) auto 0;
+    padding-inline: 1.5rem;
+  }
+  .questions h2 {
+    text-align: center;
+  }
+  dl {
+    margin: 2.5rem 0 0;
+  }
+  dl > div {
     padding: 1.4rem 0;
-    border-top: 1px solid var(--cmp-rule);
+    border-top: 1px solid var(--rule);
   }
-  .questions dt {
+  dt {
     font-size: 1.1875rem;
     font-weight: 600;
     line-height: 1.3;
     letter-spacing: -0.01em;
     color: var(--night);
   }
-  .questions dd {
+  dd {
     margin: 0.4rem 0 0;
   }
-  footer {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.75rem;
-    padding: 6rem 1.5rem 3rem;
-    font-size: 0.9375rem;
-  }
-  @media (max-width: 720px) {
-    .grid,
-    .grid.three {
+  @media (max-width: 860px) {
+    .pair,
+    .foundations {
       grid-template-columns: 1fr;
-      gap: 2.25rem;
     }
-    .sky {
-      padding: 3.5rem 1.25rem 4.5rem;
-      min-height: 0;
+    .pair {
+      gap: 6rem;
     }
-    .origin {
-      padding: 4rem 1.25rem 0;
+    .pair .showcase {
+      display: block;
     }
-    main {
-      padding: 0 1.25rem;
-    }
-    main > section {
-      padding-top: 4.5rem;
-    }
-    .details-section {
-      margin-inline: 0;
-    }
-    main > .band {
-      margin-top: 4.5rem;
-      padding: 2.25rem 1.25rem 2.5rem;
+    .foundations {
+      gap: 2rem;
     }
   }
 </style>

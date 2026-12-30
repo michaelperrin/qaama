@@ -3492,6 +3492,17 @@ Interface
         - Reste : la création de la copie dans Photos n'est pas testable sans photothèque, à
           essayer à la main ; une copie faite depuis l'éditeur n'est signalée par rien d'autre
           que son arrivée dans la grille.
+      - [ ] Lisibilité de la liste, deux remarques de l'agent sur la capture de l'onglet faite pour
+        le site, notées à la demande de Michaël (25/12/2026) :
+        - les gestes successifs sur un même dégradé ou un même recadrage font une ligne chacun
+          (quatre « Radial Gradient », deux « Crop » à la suite), là où ceux d'un curseur n'en
+          font qu'une ;
+        - les réglages du mélangeur (« Green Saturation », « Yellow Saturation ») n'affichent pas
+          leurs valeurs (limite déjà notée à l'étape 2).
+        - Même origine : `EditHistoryEntry.merged` ne réunit que des étapes qui ont des valeurs
+          (`values`), et dont les valeurs se suivent. Donner des valeurs au mélangeur le ferait
+          donc fusionner aussi ; un dégradé ou un recadrage n'a pas une valeur unique et demande
+          une autre règle (même calque, même élément).
       - [ ] Étape 4 : snapshots automatiques (export, avant un preset ou un collage), comparer
         avec un snapshot plutôt qu'avec l'original.
 - [ ] Import de photos depuis une carte SD ou un appareil (demande de Michaël, 19/11/2026) :
@@ -4023,6 +4034,38 @@ Interface
         qui remplaceront la grille « What it does today ».
       - Leçon : Chrome headless ne descend pas sous 500 px de large environ, une capture à
         390 px est tronquée ; capturer la page dans une `iframe` de 390 px.
+- [ ] Refonte du site en site de logiciel (25/12/2026), à la demande de Michaël : « un site web qui
+      fasse très "logiciel" », dans le principe du site de Photomator de l'époque, « plutôt épuré,
+      mais en gardant les couleurs de Qaama », avec des captures : « peut-être quelques unes sur
+      la page d'accueil, et ensuite sur une page de features dédiée ».
+      - [x] Accueil : barre de navigation, le slogan en titre sur le ciel d'aube, la fenêtre de
+            l'appli à cheval sur l'horizon, puis une idée et une capture à la fois (bibliothèque,
+            masques, historique, import et carte). Remplace « What it does today ».
+      - [x] Page `/features` : neuf sections (une phrase, une capture, des points), puis la grille
+            des détails et le tableau comparatif, qui quittent l'accueil.
+      - [x] Emplacements de captures (`Screenshot.astro`, noms dans `site/src/data/shots.ts`) : un
+            PNG déposé dans `site/src/assets/screenshots/` remplace le cadre provisoire ; la
+            compilation nomme ceux qui manquent.
+      - [x] Les captures, prises par Michaël avec des photos publiables (consignes dans le
+            `README.md` du dossier) : les treize sont en place (30/12/2026).
+            Choix de Michaël (25/12/2026) : toutes en mode clair, plutôt qu'en sombre.
+            Noms privés retirés des images à sa demande (deux filtres enregistrés, un dossier
+            renommé « Mariage ») ; l'export est recadré sur sa feuille. Celle de l'import montre la
+            grille d'une carte sans la feuille d'import, qui grise toute la fenêtre.
+      - [x] Captures en WebP sans perte (`npm run shots`, qui vérifie l'égalité des pixels avant
+            de supprimer le PNG).
+      - [x] Onglets de l'export (30/12/2026). Michaël : « Tu trouves que c'est dommage qu'on puisse
+            pas montrer le contenu de tous les onglets ? », puis « je ne sais pas si les gens verront
+            que le screenshot est cliquable d'un coup » : de vrais boutons au-dessus de la capture
+            (`ShotTabs.astro`, des boutons radio, sans script), et les onglets dessinés dans
+            l'image répondent aussi.
+      - Tableau comparatif corrigé (30/12/2026), vu par Michaël : « Photomator n'affiche pas du tout
+        les vidéos », la ligne Videos disait le contraire.
+        Le même jour, il a confirmé les autres cases de Photomator qui pouvaient prêter à doute :
+        import d'un appareil, carte, lieu, albums d'une photo, Dehaze et préréglages d'export
+        (non), renommage (suffixe seulement). Reste à vérifier : les albums d'une photo dans Photos.
+      - La page archivée de Photomator n'a pas pu être relue par l'agent (archive.org bloqué) : la
+        structure suit le principe demandé, pas une étude de la page.
 - [x] **Journal des modifications** (02/12/2026) : `CHANGELOG.md`, en anglais, jour par jour
       depuis le 29/10/2026, repris des commits et rangé par rubrique (Library, Editor, Export,
       Import, App, Fixes). La règle est dans `AGENTS.md` : on le met à jour avec ce

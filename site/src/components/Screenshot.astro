@@ -1,0 +1,72 @@
+---
+// A window of the app. The picture is src/assets/screenshots/<name>.webp (or .png, before
+// `npm run shots`); until it exists, a
+// placeholder of the same shape says what will be there, and the build names what is missing.
+import type { ImageMetadata } from 'astro';
+import { Image } from 'astro:assets';
+import { shots, type ShotName } from '../data/shots';
+
+interface Props {
+  name: ShotName;
+  /** Width it is shown at, as the `sizes` of an image. */
+  sizes?: string;
+  /** Loaded first: for the one at the top of a page. */
+  priority?: boolean;
+}
+const { name, sizes = '(max-width: 1200px) 94vw, 1120px', priority = false } = Astro.props;
+
+const files = import.meta.glob<ImageMetadata>('/src/assets/screenshots/*.{webp,png}', { import: 'default', eager: true });
+const file = files[`/src/assets/screenshots/${name}.webp`] ?? files[`/src/assets/screenshots/${name}.png`];
+if (!file) console.warn(`[screenshots] ${name} is missing (${Astro.url.pathname})`);
+---
+
+{
+  file ? (
+    <Image
+      class="shot"
+      src={file}
+      alt={shots[name]}
+      widths={[640, 1120, 1680, 2240, 2880].filter((width) => width <= file.width)}
+      sizes={sizes}
+      loading={priority ? 'eager' : 'lazy'}
+      fetchpriority={priority ? 'high' : undefined}
+    />
+  ) : (
+    <div class="shot placeholder">
+      <p>
+        <strong>Screenshot to come</strong>
+        {shots[name]}
+      </p>
+    </div>
+  )
+}
+
+<style>
+  .shot {
+    display: block;
+    width: 100%;
+    height: auto;
+    /* Follows the window's own rounded corners, which are transparent in the file. */
+    filter: drop-shadow(0 0 0.5px rgba(27, 42, 92, 0.45)) drop-shadow(0 10px 22px rgba(27, 42, 92, 0.1));
+  }
+  .placeholder {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1512 / 871;
+    padding: 1.5rem;
+    border-radius: 16px;
+    background: linear-gradient(180deg, #f4f7fd, #fffaf3 60%, #fdf0ee);
+    text-align: center;
+  }
+  .placeholder p {
+    max-width: 24rem;
+    font-size: 0.9375rem;
+    line-height: 1.45;
+    text-wrap: balance;
+  }
+  .placeholder strong {
+    display: block;
+    font-weight: 600;
+    color: var(--night);
+  }
+</style>

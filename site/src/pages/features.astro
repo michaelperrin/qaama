@@ -1,0 +1,142 @@
+---
+// Every feature, area by area: what it is for, a window of the app, then the facts. The small
+// things and the comparison with other apps come last.
+import Base from '../layouts/Base.astro';
+import Screenshot from '../components/Screenshot.astro';
+import ShotTabs from '../components/ShotTabs.astro';
+import Details from '../components/Details.astro';
+import Comparison from '../components/Comparison.astro';
+import { features } from '../data/content';
+---
+
+<Base
+  title="Features of Qaama"
+  description="What Qaama does: Apple Photos and folders in one library, import, map, adjustments, masks, retouching, history and export."
+>
+  <main>
+    <header class="wide top">
+      <h1>Features</h1>
+      <nav aria-label="Features">
+        {features.map((feature) => <a href={`#${feature.id}`}>{feature.name}</a>)}
+      </nav>
+    </header>
+
+    {
+      features.map((feature, index) => (
+        <section class="wide feature" id={feature.id}>
+          <div class="head">
+            <h2>{feature.title}</h2>
+            <p>{feature.text}</p>
+          </div>
+          {typeof feature.shots === 'string' ? (
+            <Screenshot name={feature.shots} priority={index === 0} />
+          ) : (
+            <ShotTabs id={feature.id} label={feature.name} tabs={feature.shots} />
+          )}
+          <dl>
+            {feature.points.map((point) => (
+              <div>
+                <dt>{point.name}</dt>
+                <dd>{point.text}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ))
+    }
+
+    <section class="details" id="details">
+      <h2>In the details</h2>
+      <p class="intro">The small things you notice on the second day, and miss in other apps.</p>
+      <Details />
+    </section>
+
+    <section class="wide compare" id="compare">
+      <h2>Next to Photomator, Darkroom and Photos</h2>
+      <p class="intro">
+        What Qaama adds, and where it is behind. It edits photos on the Mac and nothing else for now.
+      </p>
+      <Comparison />
+    </section>
+  </main>
+</Base>
+
+<style>
+  .top {
+    padding-top: clamp(3rem, 7vw, 5.5rem);
+  }
+  .top nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.5rem;
+    margin-top: 1.5rem;
+  }
+  .top nav a {
+    padding: 0.3rem 0;
+    text-decoration-color: var(--rule);
+  }
+  .top nav a:hover {
+    text-decoration-color: currentColor;
+  }
+  .feature {
+    padding-top: clamp(4.5rem, 9vw, 7.5rem);
+    /* Its own space above is already there when a link leads to it. */
+    scroll-margin-top: calc(-1 * clamp(3rem, 7vw, 6rem));
+  }
+  .head {
+    display: grid;
+    grid-template-columns: 7fr 5fr;
+    gap: 1rem 4rem;
+    align-items: end;
+    margin-bottom: 2.5rem;
+  }
+  .head p {
+    font-size: 1.125rem;
+  }
+  dl {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1.75rem 3rem;
+    margin: 2.5rem 0 0;
+  }
+  dt {
+    font-weight: 600;
+    color: var(--night);
+  }
+  dd {
+    margin: 0.15rem 0 0;
+  }
+  .details,
+  .compare {
+    margin-top: clamp(6rem, 11vw, 9rem);
+  }
+  /* Four columns need more room than a window. */
+  .details {
+    width: min(80rem, 100% - 3rem);
+    margin-inline: auto;
+  }
+  .details h2,
+  .compare h2,
+  .intro {
+    text-align: center;
+  }
+  .intro {
+    max-width: 34rem;
+    margin: 1.25rem auto 3rem;
+  }
+  @media (max-width: 860px) {
+    .head {
+      grid-template-columns: 1fr;
+      margin-bottom: 1.75rem;
+    }
+    dl {
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem 2rem;
+    }
+  }
+  @media (max-width: 520px) {
+    dl {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
