@@ -4069,6 +4069,28 @@ Interface
         Pixels », « Start at Start ») et une phrase fausse sur les métadonnées des photos de Photos ;
         corrigés dans l'appli, et dans `export-format` et `export-files` (la photo d'origine est
         gardée, pour que les quatre onglets montrent la même).
+      - [x] Mise en ligne (30/12/2026) : https://qaama.app, un Worker Cloudflare à fichiers statiques,
+            publié à la main par `npm run deploy` depuis `site/` (un push ne publie rien).
+      - [x] Rubrique des petites attentions (idée de Michaël, 30/12/2026) : « montrer toutes les
+            petites features qui montrent que le logiciel est bien pensé avec des mini-screenshots
+            pour chaque, et qui différencient Qaama de Photos ou Photomator ». Retenu avec lui :
+            peu de captures (huit à dix), des cartes de tailles variées, « le gros plan sur le seul
+            élément utile » ; trois ou quatre cartes sur l'accueil, toutes sur la page Features, la
+            grille « In the details » restant dessous pour le reste (mode sombre, notes…). Ne dire
+            « seulement dans Qaama » que de ce qui est vérifié.
+            - Sélection : albums d'une photo ; hiérarchie de mots-clés ; filtre des albums et des
+              dossiers ; Go to Month ; filtres enregistrés ; Show in Finder ; annulation nommée ;
+              copier et coller un lieu ; décaler l'heure d'une série.
+            - Ajouts tirés du changelog (30/12/2026) : Show in All Photos (réuni avec Show in Finder,
+              voisins dans le même menu), Keep Only JPEG, et glisser des photos d'Apple Photos vers un
+              dossier sans rien perdre. Onze cartes : s'arrêter là.
+            - Premier jet : `CloseUps.astro`, d'abord visible avec le seul serveur de développement.
+              Michaël : « Les captures sont elles nécessaires ? Ce que tu as fait est pas mal déjà. »
+              Donc interface dessinée en HTML, avec de vraies photos ; en échange, ses libellés se
+              vérifient dans le code de l'appli (trois dessins sur neuf étaient faux au premier jet).
+            - Publiée le 30/12/2026 : quatre cartes sur l'accueil (albums, mots-clés, heure, sortie
+              d'Apple Photos), les onze sur Features. « In the details », devenue « And a few more », a
+              perdu ce que les cartes et les onglets de l'export montrent déjà.
       - La page archivée de Photomator n'a pas pu être relue par l'agent (archive.org bloqué) : la
         structure suit le principe demandé, pas une étude de la page.
 - [x] **Journal des modifications** (02/12/2026) : `CHANGELOG.md`, en anglais, jour par jour

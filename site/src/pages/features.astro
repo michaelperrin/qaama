@@ -5,6 +5,7 @@ import Base from '../layouts/Base.astro';
 import Screenshot from '../components/Screenshot.astro';
 import ShotTabs from '../components/ShotTabs.astro';
 import Details from '../components/Details.astro';
+import CloseUps from '../components/CloseUps.astro';
 import Comparison from '../components/Comparison.astro';
 import { features } from '../data/content';
 ---
@@ -45,9 +46,15 @@ import { features } from '../data/content';
       ))
     }
 
+    <section class="wide compare" id="close-ups">
+      <h2>Small things that add up</h2>
+      <p class="intro">Nobody buys an app for these. You miss them when you go back.</p>
+      <CloseUps />
+    </section>
+
     <section class="details" id="details">
-      <h2>In the details</h2>
-      <p class="intro">The small things you notice on the second day, and miss in other apps.</p>
+      <h2>And a few more</h2>
+      <p class="intro">What you notice on the second day.</p>
       <Details />
     </section>
 

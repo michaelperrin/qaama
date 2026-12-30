@@ -1,0 +1,465 @@
+---
+// The small things that tell Qaama apart, a card each, with a close-up of the one part of the
+// window that matters. The photos, the map and the panel of albums are crops of real screenshots;
+// the rest is the app's interface drawn in HTML, with its own words: check them against the app
+// when it changes.
+// `only` shows some of them, by class name, for the home page.
+import { Image } from 'astro:assets';
+import albumsPanel from '../assets/closeups/albums-panel.webp';
+import albumsPhoto from '../assets/closeups/albums-photo.webp';
+import photoDusk from '../assets/closeups/photo-dusk.webp';
+import photoPines from '../assets/closeups/photo-pines.webp';
+import photoWalk from '../assets/closeups/photo-walk.webp';
+import placeMap from '../assets/closeups/place-map.webp';
+
+interface Props {
+  only?: string[];
+}
+const { only } = Astro.props;
+const shows = (card: string) => !only || only.includes(card);
+
+const years = ['2026', '2025', '2024', '2023', '2022'];
+const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const emptyMonths = ['Jan', 'Jun', 'Nov'];
+---
+
+<div class:list={['cards', { some: only }]}>
+  {shows('albums') && (
+  <article class="albums">
+    <h3>Every album a photo is in</h3>
+    <p>Listed next to the photo. Open one, or take the photo out of it.</p>
+    <div class="art">
+      <Image class="photo" src={albumsPhoto} alt="" />
+      <Image class="panel" src={albumsPanel} alt="The Info panel listing the two albums a photo is in" />
+    </div>
+  </article>
+  )}
+
+  {shows('keywords') && (
+  <article class="keywords">
+    <h3>Keywords inside keywords</h3>
+    <p>Give “Tit”, and “Birds” and “Animals” come along. Other apps read them all.</p>
+    <div class="art ui sheet" aria-hidden="true">
+      <div class="field">Filter, or add a keyword inside the one selected</div>
+      <ul class="tree">
+        <li><i class="chev open"></i><b class="box on dim"></b>Animals</li>
+        <li class="in1"><i class="chev open"></i><b class="box on dim"></b>Birds</li>
+        <li class="in2 sel"><b class="box on"></b>Tit</li>
+        <li class="in2"><b class="box"></b>Woodpecker</li>
+        <li class="in2"><b class="box"></b>Wren</li>
+        <li class="in1"><i class="chev"></i><b class="box"></b>Mammals</li>
+        <li><i class="chev open"></i><b class="box"></b>Places</li>
+        <li class="in1 leaf"><b class="box"></b>Houston</li>
+        <li class="in1 leaf"><b class="box"></b>Lapland</li>
+        <li class="in1 leaf"><b class="box"></b>Venice</li>
+        <li><i class="chev"></i><b class="box"></b>Seasons</li>
+        <li><i class="chev"></i><b class="box"></b>Travel</li>
+      </ul>
+    </div>
+  </article>
+  )}
+
+  {shows('month') && (
+  <article class="month">
+    <h3>Straight to a month</h3>
+    <p>Years of photos, two clicks from the toolbar.</p>
+    <div class="art ui sheet picker" aria-hidden="true">
+      <ul class="years">
+        {years.map((year) => <li class={year === '2024' ? 'sel' : undefined}>{year}</li>)}
+      </ul>
+      <ul class="months">
+        {months.map((month) => (
+          <li class:list={{ sel: month === 'Apr', dim: emptyMonths.includes(month) }}>{month}</li>
+        ))}
+      </ul>
+    </div>
+  </article>
+  )}
+
+  {shows('filter') && (
+  <article class="filter">
+    <h3>Type, find the album</h3>
+    <p>Each stays in its folders.</p>
+    <div class="art ui side" aria-hidden="true">
+      <div class="field strong">japan</div>
+      <ul class="tree">
+        <li><i class="chev open"></i>2019</li>
+        <li class="in1"><i class="album"></i>Japan, autumn</li>
+        <li><i class="chev open"></i>2024</li>
+        <li class="in1"><i class="album"></i>Japan</li>
+      </ul>
+    </div>
+  </article>
+  )}
+
+  {shows('finder') && (
+  <article class="finder">
+    <h3>Where does this one belong?</h3>
+    <p>See it among the photos taken around it, or its file in the Finder.</p>
+    <div class="art" aria-hidden="true">
+      <Image class="photo" src={photoWalk} alt="" />
+      <div class="ui menu">
+        <ul>
+          <li>Open in Editor</li>
+          <li class="sel">Show in All Photos</li>
+          <li>Show in Finder</li>
+          <li class="line"></li>
+          <li>Copy Adjustments</li>
+          <li>Paste Adjustments</li>
+        </ul>
+      </div>
+    </div>
+  </article>
+  )}
+
+  {shows('clock') && (
+  <article class="clock">
+    <h3>The camera was still on home time</h3>
+    <p>Shift a whole trip by the hours it was off, and check the result first.</p>
+    <div class="art ui sheet dialog" aria-hidden="true">
+      <dl>
+        <div><dt>Direction</dt><dd class="seg"><span class="sel">Later</span><span>Earlier</span></dd></div>
+        <div><dt>Time</dt><dd><b>7</b> hours <b>0</b> minutes</dd></div>
+      </dl>
+      <h4>Result</h4>
+      <dl class="result">
+        <Image src={photoDusk} alt="" />
+        <div><dt>Before</dt><dd>14 Apr 2024 at 03:12</dd></div>
+        <div><dt>After</dt><dd class="strong">14 Apr 2024 at 10:12</dd></div>
+      </dl>
+    </div>
+  </article>
+  )}
+
+  {shows('undo') && (
+  <article class="undo">
+    <h3>Undo says what it undoes</h3>
+    <p>Even in the library, even on a hundred photos.</p>
+    <div class="art ui menu" aria-hidden="true">
+      <ul>
+        <li class="sel">Undo Paste Location<kbd>⌘Z</kbd></li>
+        <li class="dim">Redo<kbd>⇧⌘Z</kbd></li>
+        <li class="line"></li>
+        <li>Copy<kbd>⌘C</kbd></li>
+        <li>Paste<kbd>⌘V</kbd></li>
+        <li>Select All<kbd>⌘A</kbd></li>
+      </ul>
+    </div>
+  </article>
+  )}
+
+  {shows('saved') && (
+  <article class="saved">
+    <h3>A filter worth keeping</h3>
+    <p>Name it once; it waits in the sidebar.</p>
+    <div class="art ui side" aria-hidden="true">
+      <h4>Saved Filters</h4>
+      <ul class="tree">
+        <li><i class="funnel"></i>Recent photos</li>
+        <li class="sel"><i class="funnel"></i>Five stars this year</li>
+        <li><i class="funnel"></i>Houston at night</li>
+        <li><i class="funnel"></i>RAW, not edited yet</li>
+      </ul>
+    </div>
+  </article>
+  )}
+
+  {shows('raw') && (
+  <article class="raw">
+    <h3>Let go of the RAW</h3>
+    <p>Keep only the JPEG of a pair. Changed your mind? Undo brings the RAW back.</p>
+    <div class="art" aria-hidden="true">
+      <div class="ui file gone"><Image src={photoPines} alt="" /><span>DSCF7546.RAF</span></div>
+      <div class="ui file"><Image src={photoPines} alt="" /><span>DSCF7546.JPG</span></div>
+    </div>
+  </article>
+  )}
+
+  {shows('drag') && (
+  <article class="drag">
+    <h3>Out of Apple Photos, nothing lost</h3>
+    <p>Drag photos onto a folder: rating, keywords, date, place and edits go with the copies.</p>
+    <div class="art" aria-hidden="true">
+      <div class="ui side">
+        <h4>Folders</h4>
+        <ul class="tree">
+          <li><i class="folder"></i>Desktop backgrounds</li>
+          <li class="sel"><i class="folder"></i>Lapland</li>
+          <li><i class="folder"></i>Prints</li>
+          <li><i class="folder"></i>Venice</li>
+        </ul>
+      </div>
+      <div class="stack">
+        <Image src={photoPines} alt="" /><Image src={photoDusk} alt="" /><Image src={photoWalk} alt="" /><span>12</span>
+      </div>
+    </div>
+  </article>
+  )}
+
+  {shows('place') && (
+  <article class="place">
+    <h3>One place, a hundred photos</h3>
+    <p>Copy where a photo was taken, paste it on the rest.</p>
+    <div class="art" aria-hidden="true">
+      <Image class="map" src={placeMap} alt="" />
+      <div class="ui menu">
+        <ul>
+          <li>Copy Location</li>
+          <li class="sel">Paste Location to 100 Photos</li>
+        </ul>
+      </div>
+    </div>
+  </article>
+  )}
+</div>
+
+<style>
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-auto-rows: 20rem;
+    gap: 1.25rem;
+  }
+  .albums { grid-column: span 7; }
+  .keywords { grid-column: span 5; grid-row: span 2; }
+  .month { grid-column: span 4; }
+  .filter { grid-column: span 3; }
+  .undo,
+  .saved,
+  .raw { grid-column: span 4; }
+  .finder,
+  .place { grid-column: span 5; }
+  .drag { grid-column: span 7; }
+  .clock { grid-column: span 7; }
+
+  .some .keywords { grid-row: span 1; }
+  .some .clock { grid-column: span 5; }
+
+  article {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 1.5rem 1.6rem 0;
+    border-radius: 20px;
+    background: linear-gradient(180deg, #e8eefb, #f4f3f6 55%, #fdf0e6 82%, #f9dcdc);
+  }
+  h3 {
+    font-size: 1.25rem;
+    line-height: 1.25;
+    letter-spacing: -0.015em;
+  }
+  article > p {
+    max-width: 27rem;
+    margin-top: 0.3rem;
+    font-size: 1rem;
+    line-height: 1.45;
+  }
+  /* Runs off the bottom of its card: a part of a window, not a window. */
+  .art {
+    flex: 1;
+    min-height: 0;
+    margin-top: 1.4rem;
+  }
+
+  /* The app's own look, for the stand-ins. */
+  .ui {
+    font: 400 15px/1.3 -apple-system, system-ui, sans-serif;
+    color: #1d1d1f;
+    background: #fff;
+    border-radius: 14px 14px 0 0;
+    box-shadow: 0 0 0 0.5px rgba(27, 42, 92, 0.22), 0 10px 28px rgba(27, 42, 92, 0.12);
+  }
+  .ui ul { list-style: none; margin: 0; padding: 0; }
+  .side { background: #f1f1f3; padding: 0.9rem 0.75rem; }
+  .sheet { padding: 1rem; }
+  .field {
+    padding: 0.4rem 0.75rem;
+    border-radius: 99px;
+    background: rgba(0, 0, 0, 0.06);
+    color: #7b7b80;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .field.strong { color: #1d1d1f; }
+  .tree { margin-top: 0.6rem !important; }
+  .tree li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: 2.1rem;
+    padding: 0 0.6rem;
+    border-radius: 8px;
+    white-space: nowrap;
+  }
+  .tree i,
+  .tree b { flex: none; }
+  .in1 { margin-left: 1.4rem; }
+  .in2 { margin-left: 4.1rem; }
+  .leaf { margin-left: 2.7rem; }
+  .sel { background: rgba(0, 0, 0, 0.09); font-weight: 500; }
+  .dim { color: #b2b2b7; }
+  h4 { margin: 0 0.6rem; font-size: 13px; font-weight: 600; color: #8b8b90; }
+  .chev { width: 0.8rem; display: grid; place-items: center; }
+  .chev::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border: solid #77777c;
+    border-width: 1.5px 1.5px 0 0;
+    transform: rotate(45deg);
+  }
+  .chev.open::before { transform: translateY(-2px) rotate(135deg); }
+  .box {
+    width: 15px;
+    height: 15px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.1);
+    display: grid;
+    place-items: center;
+  }
+  .box.on { background: #77777d; }
+  .box.on.dim { background: #bcbcc1; }
+  .box.on::before {
+    content: '';
+    width: 4px;
+    height: 8px;
+    margin-top: -2px;
+    border: solid #fff;
+    border-width: 0 1.75px 1.75px 0;
+    transform: rotate(45deg);
+  }
+  .album,
+  .funnel { width: 17px; height: 14px; border: 1.5px solid #77777c; border-radius: 3px; }
+  .album { box-shadow: 0 -3px 0 -1.5px #f1f1f3, 0 -4.5px 0 -1.5px #77777c; }
+  .funnel {
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    background:
+      linear-gradient(#77777c, #77777c) center 4px / 8px 1.5px no-repeat,
+      linear-gradient(#77777c, #77777c) center 7px / 5px 1.5px no-repeat,
+      linear-gradient(#77777c, #77777c) center 10px / 2.5px 1.5px no-repeat;
+  }
+  .menu { padding: 0.4rem; background: #fbfbfc; }
+  .menu li {
+    display: flex;
+    justify-content: space-between;
+    gap: 1.5rem;
+    padding: 0.32rem 0.7rem;
+    border-radius: 8px;
+    white-space: nowrap;
+  }
+  .menu .sel { background: #77777d; color: #fff; }
+  .menu .line { height: 1px; margin: 0.35rem 0.7rem; padding: 0; background: rgba(0, 0, 0, 0.1); }
+  kbd { font: inherit; opacity: 0.6; }
+
+  .picker { display: grid; grid-template-columns: 4rem 1fr; gap: 1rem; }
+  .years li,
+  .months li { display: grid; place-items: center; height: 2.1rem; border-radius: 8px; }
+  .months { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.2rem; align-content: start; }
+  .months .sel { background: #77777d; color: #fff; }
+
+  .dialog h4 { margin: 0.9rem 0.9rem 0.4rem; }
+  .dialog dl { margin: 0; padding: 0 0.9rem; border-radius: 10px; background: #f5f5f6; }
+  .dialog dl div { display: flex; justify-content: space-between; align-items: center; padding: 0.5rem 0; }
+  .dialog dl div + div { border-top: 1px solid rgba(0, 0, 0, 0.07); }
+  .dialog dd { margin: 0; color: #77777c; font-variant-numeric: tabular-nums; }
+  .dialog dd.strong { color: #1d1d1f; font-weight: 500; }
+
+  .albums .art { position: relative; }
+  .albums .photo,
+  .albums .panel { position: absolute; height: auto; }
+  .albums .photo { left: 0; top: 0; width: 60%; border-radius: 10px; }
+  .albums .panel {
+    right: 0;
+    top: 24%;
+    width: 60%;
+    border-radius: 14px;
+    box-shadow: 0 0 0 0.5px rgba(27, 42, 92, 0.22), 0 12px 30px rgba(27, 42, 92, 0.22);
+  }
+  .dialog b {
+    display: inline-block;
+    min-width: 2.2rem;
+    margin-left: 0.5rem;
+    padding: 0.05rem 0.4rem;
+    border-radius: 6px;
+    background: #fff;
+    box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.2);
+    color: #1d1d1f;
+    font-weight: 400;
+    text-align: right;
+  }
+  .dialog .seg { display: flex; border-radius: 7px; background: rgba(0, 0, 0, 0.07); color: #1d1d1f; }
+  .seg span { padding: 0.1rem 1.1rem; border-radius: 7px; }
+  .seg .sel { background: #77777d; color: #fff; }
+  .dialog .result { display: grid; grid-template-columns: 5.25rem 1fr; column-gap: 0.9rem; align-items: center; }
+  .result img { grid-row: span 2; width: 100%; height: auto; border-radius: 6px; }
+
+  .finder .art { position: relative; }
+  .finder .photo { width: 62%; height: auto; border-radius: 10px; }
+  .finder .menu { position: absolute; right: 0; top: 0.9rem; width: 58%; border-radius: 12px; }
+
+  .raw .art { display: grid; grid-template-columns: 1fr 1fr; gap: 0.9rem; align-content: start; }
+  .file { padding: 0.45rem 0.45rem 0.5rem; border-radius: 12px; font-size: 13px; text-align: center; }
+  .file img { display: block; width: 100%; height: auto; margin-bottom: 0.4rem; border-radius: 7px; }
+  .file.gone { opacity: 0.45; transform: rotate(-4deg); }
+  .file.gone span { text-decoration: line-through; }
+
+  .drag .art { position: relative; }
+  .drag .side { width: 56%; height: 100%; }
+  .folder {
+    position: relative;
+    width: 17px;
+    height: 13px;
+    border: 1.5px solid #77777c;
+    border-radius: 2.5px;
+  }
+  .folder::before { content: ''; position: absolute; left: 0; right: 0; top: 2px; height: 1.5px; background: #77777c; }
+  .stack { position: absolute; left: 47%; top: 2.6rem; width: 40%; }
+  .stack img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 9px;
+    box-shadow: 0 6px 18px rgba(27, 42, 92, 0.28);
+  }
+  .stack img:nth-child(1) { position: absolute; transform: rotate(7deg); }
+  .stack img:nth-child(2) { position: absolute; transform: rotate(-5deg); }
+  .stack img:nth-child(3) { position: relative; }
+  .stack span {
+    position: absolute;
+    right: -0.6rem;
+    top: -0.6rem;
+    padding: 0.05rem 0.55rem;
+    border-radius: 99px;
+    background: #e5484d;
+    color: #fff;
+    font: 600 14px/1.5 -apple-system, system-ui, sans-serif;
+  }
+
+  .place .art { position: relative; }
+  .place .map { width: 100%; height: 100%; object-fit: cover; border-radius: 14px 14px 0 0; }
+  .place .menu { position: absolute; right: 1rem; top: 1.25rem; width: 16.5rem; border-radius: 12px; }
+
+  @media (max-width: 960px) {
+    .cards { grid-template-columns: 1fr 1fr; }
+    article { grid-column: span 1 !important; }
+    .albums,
+    .clock,
+    .drag { grid-column: 1 / -1 !important; }
+  }
+  @media (max-width: 640px) {
+    .cards { grid-template-columns: 1fr; grid-auto-rows: 19rem; }
+    article { grid-column: 1 !important; grid-row: span 1 !important; }
+    /* Before and After are the point of this one. */
+    .clock { height: 24rem; }
+    .dialog .result { display: block; }
+    .result img { display: none; }
+    .cards { grid-auto-rows: auto; }
+    article:not(.clock) { height: 19rem; }
+    .drag .side { width: 72%; }
+    .stack { left: 55%; top: 4.5rem; }
+  }
+</style>

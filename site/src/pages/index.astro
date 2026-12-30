@@ -3,6 +3,7 @@
 // horizon. Below, on white, one idea and one window at a time; the rest is on /features.
 import Base from '../layouts/Base.astro';
 import Logo from '../components/Logo.astro';
+import CloseUps from '../components/CloseUps.astro';
 import Screenshot from '../components/Screenshot.astro';
 import { intro, origin, showcases, pair, foundations, questions } from '../data/content';
 ---
@@ -44,6 +45,11 @@ import { intro, origin, showcases, pair, foundations, questions } from '../data/
         ))
       }
     </div>
+
+    <section class="wide small-things">
+      <h2>Small things that add up</h2>
+      <CloseUps only={['albums', 'keywords', 'clock', 'drag']} />
+    </section>
 
     <p class="all"><a href="/features/">See all features</a></p>
 
@@ -166,6 +172,13 @@ import { intro, origin, showcases, pair, foundations, questions } from '../data/
     object-fit: cover;
     object-position: top;
     border-radius: 5px;
+  }
+  .small-things {
+    margin-top: clamp(6rem, 12vw, 10rem);
+  }
+  .small-things h2 {
+    margin-bottom: 2.5rem;
+    text-align: center;
   }
   .all {
     margin-top: 5rem;
