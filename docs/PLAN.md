@@ -4097,7 +4097,8 @@ Interface
               copier et coller un lieu ; décaler l'heure d'une série.
             - Ajouts tirés du changelog (30/12/2026) : Show in All Photos (réuni avec Show in Finder,
               voisins dans le même menu), Keep Only JPEG, et glisser des photos d'Apple Photos vers un
-              dossier sans rien perdre. Onze cartes : s'arrêter là.
+              dossier sans rien perdre. Onze cartes, puis douze avec les zones
+              cramées : s'arrêter là.
             - Premier jet : `CloseUps.astro`, d'abord visible avec le seul serveur de développement.
               Michaël : « Les captures sont elles nécessaires ? Ce que tu as fait est pas mal déjà. »
               Donc interface dessinée en HTML, avec de vraies photos ; en échange, ses libellés se
@@ -4116,8 +4117,14 @@ Interface
           d'une paire.
         - Les roues de couleur viendront bientôt dans Qaama (Michaël : « On va bientôt faire le
           "Color wheels" je pense ! ») : passer alors la ligne « Color wheels » à oui.
+        - Zones cramées ou bouchées montrées sur la photo : ligne et carte ajoutées à la demande de
+          Michaël. L'aide de Darkroom décrit ces zones en rouge et bleu sur la photo, images d'iPhone à
+          l'appui ; vérifié par Michaël sur Mac, « Show Clipping Indicators » n'ajoute qu'une mention à
+          l'histogramme (« Histogram only »). Photomator et Photos : aucun libellé.
       - La page archivée de Photomator n'a pas pu être relue par l'agent (archive.org bloqué) : la
         structure suit le principe demandé, pas une étude de la page.
+      - Bouton « See the features » dès le haut de l'accueil (30/12/2026) : Michaël voulait « un lien
+        plus visible vers Features ».
 - [x] **Journal des modifications** (02/12/2026) : `CHANGELOG.md`, en anglais, jour par jour
       depuis le 29/10/2026, repris des commits et rangé par rubrique (Library, Editor, Export,
       Import, App, Fixes). La règle est dans `AGENTS.md` : on le met à jour avec ce

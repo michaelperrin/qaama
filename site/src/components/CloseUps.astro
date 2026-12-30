@@ -1,12 +1,15 @@
 ---
 // The small things that tell Qaama apart, a card each, with a close-up of the one part of the
-// window that matters. The photos, the map and the panel of albums are crops of real screenshots;
+// window that matters. The photos, the map and the panel of albums are crops of real screenshots (the
+// clipped areas are tinted after the app's rule, the histogram computed from the photo);
 // the rest is the app's interface drawn in HTML, with its own words: check them against the app
 // when it changes.
 // `only` shows some of them, by class name, for the home page.
 import { Image } from 'astro:assets';
 import albumsPanel from '../assets/closeups/albums-panel.webp';
 import albumsPhoto from '../assets/closeups/albums-photo.webp';
+import clippingHistogram from '../assets/closeups/clipping-histogram.webp';
+import clippingPhoto from '../assets/closeups/clipping-photo.webp';
 import photoDusk from '../assets/closeups/photo-dusk.webp';
 import photoPines from '../assets/closeups/photo-pines.webp';
 import photoWalk from '../assets/closeups/photo-walk.webp';
@@ -131,6 +134,17 @@ const emptyMonths = ['Jan', 'Jun', 'Nov'];
   </article>
   )}
 
+  {shows('clipping') && (
+  <article class="clipping">
+    <h3>See what is lost</h3>
+    <p>Pure white shows red, pure black blue, right on the photo, while you edit.</p>
+    <div class="art">
+      <Image class="photo" src={clippingPhoto} alt="A sun between trees, its burnt-out center tinted red and the blackest trunks blue" />
+      <Image class="histogram" src={clippingHistogram} alt="" />
+    </div>
+  </article>
+  )}
+
   {shows('undo') && (
   <article class="undo">
     <h3>Undo says what it undoes</h3>
@@ -217,7 +231,7 @@ const emptyMonths = ['Jan', 'Jun', 'Nov'];
   .cards {
     display: grid;
     grid-template-columns: repeat(12, minmax(0, 1fr));
-    grid-auto-rows: 20rem;
+    grid-auto-rows: minmax(20rem, auto);
     gap: 1.25rem;
   }
   .albums { grid-column: span 7; }
@@ -230,9 +244,12 @@ const emptyMonths = ['Jan', 'Jun', 'Nov'];
   .finder,
   .place { grid-column: span 5; }
   .drag { grid-column: span 7; }
+  .clipping { grid-column: 1 / -1; height: 27rem; }
   .clock { grid-column: span 7; }
 
   .some .keywords { grid-row: span 1; }
+  /* As tall as its row, whatever the length of the list. */
+  .some .keywords .art { contain: size; }
   .some .clock { grid-column: span 5; }
 
   article {
@@ -401,6 +418,19 @@ const emptyMonths = ['Jan', 'Jun', 'Nov'];
   .finder .photo { width: 62%; height: auto; border-radius: 10px; }
   .finder .menu { position: absolute; right: 0; top: 0.9rem; width: 58%; border-radius: 12px; }
 
+  .clipping > p { max-width: none; }
+  .clipping .art { position: relative; margin-inline: -1.6rem; }
+  .clipping .photo { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; }
+  .clipping .histogram {
+    position: absolute;
+    left: 1.6rem;
+    top: 1.25rem;
+    width: 15rem;
+    height: auto;
+    border-radius: 6px;
+    box-shadow: 0 6px 20px rgba(27, 42, 92, 0.35);
+  }
+
   .raw .art { display: grid; grid-template-columns: 1fr 1fr; gap: 0.9rem; align-content: start; }
   .file { padding: 0.45rem 0.45rem 0.5rem; border-radius: 12px; font-size: 13px; text-align: center; }
   .file img { display: block; width: 100%; height: auto; margin-bottom: 0.4rem; border-radius: 7px; }
@@ -444,11 +474,16 @@ const emptyMonths = ['Jan', 'Jun', 'Nov'];
   .place .menu { position: absolute; right: 1rem; top: 1.25rem; width: 16.5rem; border-radius: 12px; }
 
   @media (max-width: 960px) {
-    .cards { grid-template-columns: 1fr 1fr; }
+    .cards { grid-template-columns: 1fr 1fr; grid-auto-flow: dense; }
     article { grid-column: span 1 !important; }
     .albums,
     .clock,
+    .clipping,
+    .place,
     .drag { grid-column: 1 / -1 !important; }
+    .some .clock { grid-column: span 1 !important; }
+    .some .result { display: block; }
+    .some .result img { display: none; }
   }
   @media (max-width: 640px) {
     .cards { grid-template-columns: 1fr; grid-auto-rows: 19rem; }
@@ -459,6 +494,8 @@ const emptyMonths = ['Jan', 'Jun', 'Nov'];
     .result img { display: none; }
     .cards { grid-auto-rows: auto; }
     article:not(.clock) { height: 19rem; }
+    .clipping .photo { object-position: 62% 62%; }
+    .clipping .histogram { width: 9rem; top: 0.9rem; }
     .drag .side { width: 72%; }
     .stack { left: 55%; top: 4.5rem; }
   }

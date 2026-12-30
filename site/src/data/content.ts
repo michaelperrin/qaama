@@ -319,11 +319,6 @@ export const details: DetailColumn[] = [
         icon: 'image-plus',
       },
       {
-        name: 'Copy and paste the edit',
-        text: 'From the grid, to a whole selection, without opening a photo.',
-        icon: 'copy',
-      },
-      {
         name: 'Turn a selection',
         text: 'Rotate or flip many photos from the grid at once.',
         icon: 'rotate-ccw',
@@ -344,9 +339,9 @@ export const details: DetailColumn[] = [
         icon: 'step-forward',
       },
       {
-        name: 'Clipped blacks and whites',
-        text: 'Tinted blue and red on the photo while you edit.',
-        icon: 'contrast',
+        name: 'Copy and paste the edit',
+        text: 'From the grid, to a whole selection, without opening a photo.',
+        icon: 'copy',
       },
       {
         name: 'Hold for the original',
@@ -440,6 +435,7 @@ export const comparison: Group[] = [
     rows: [
       { feature: 'Edit history, step by step', qaama: true, photomator: false, darkroom: false, photos: false },
       { feature: 'Named snapshots of an edit', qaama: true, photomator: false, darkroom: false, photos: false },
+      { feature: 'Clipped areas shown on the photo', qaama: true, photomator: false, darkroom: 'Histogram only', photos: false },
       { feature: 'Adjustment presets', qaama: true, photomator: true, darkroom: true, photos: false },
       { feature: 'Masks', qaama: true, photomator: true, darkroom: true, photos: false },
       { feature: 'LUTs', qaama: true, photomator: true, darkroom: false, photos: false },

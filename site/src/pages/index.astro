@@ -15,6 +15,7 @@ import { intro, origin, showcases, pair, foundations, questions } from '../data/
       <h1>{intro.slogan}</h1>
       <p class="lede">{intro.lede}</p>
       <p class="status">{intro.status}</p>
+      <p class="to-features"><a class="button" href="/features/">See the features</a></p>
       <div class="wide window"><Screenshot name="editor" priority /></div>
     </section>
 
@@ -51,7 +52,7 @@ import { intro, origin, showcases, pair, foundations, questions } from '../data/
       <CloseUps only={['albums', 'keywords', 'clock', 'drag']} />
     </section>
 
-    <p class="all"><a href="/features/">See all features</a></p>
+    <p class="all"><a class="button" href="/features/">See all features</a></p>
 
     <section class="wide foundations" aria-label="How it is made">
       {
@@ -123,6 +124,9 @@ import { intro, origin, showcases, pair, foundations, questions } from '../data/
     font-weight: 600;
     color: var(--night);
   }
+  .to-features {
+    margin-top: 1.5rem;
+  }
   .hero .window {
     margin-top: clamp(2.5rem, 5vw, 4rem);
   }
@@ -184,7 +188,7 @@ import { intro, origin, showcases, pair, foundations, questions } from '../data/
     margin-top: 5rem;
     text-align: center;
   }
-  .all a {
+  .button {
     display: inline-block;
     padding: 0.7rem 1.5rem;
     border-radius: 999px;
@@ -193,7 +197,7 @@ import { intro, origin, showcases, pair, foundations, questions } from '../data/
     font-weight: 600;
     text-decoration: none;
   }
-  .all a:hover {
+  .button:hover {
     background: #0f2488;
   }
   .foundations {
