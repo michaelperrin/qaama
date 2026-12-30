@@ -26,7 +26,7 @@ struct EditorCanvas: View {
                 } else if model.isPickingNeutralGray {
                     NeutralGrayOverlay(model: model, renderer: renderer)
                 } else if model.isEditingMask {
-                    MaskOverlay(model: model)
+                    MaskOverlay(model: model, renderer: renderer)
                 }
             } else {
                 Text("Metal is not available on this Mac.").foregroundStyle(.white)

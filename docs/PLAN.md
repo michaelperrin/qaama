@@ -2764,8 +2764,12 @@ Export
       une `NSView` de l'appli (`CanvasScrollView`) qui reçoit `scrollWheel` par la chaîne des
       répondeurs et appelle `CanvasRenderer.pan(by:)`, sans effet en Fit. Les écarts suivent déjà
       le sens de défilement choisi par l'utilisateur ; une molette de souris compte en lignes
-      (10 points par ligne). Pas encore sous les calques de recadrage, retouche et masque, des
-      vues SwiftUI qui prennent les événements avant elle.
+      (10 points par ligne). Sans effet d'abord sous les calques de retouche, de masque et de la
+      pipette, des vues SwiftUI qui prennent les événements avant elle ; signalé par Michaël le
+      30/12/2026 pour la retouche (« le défilement (horizontal / vertical) de la photo avec les 2
+      doigts sur le trackpad ne fonctionne pas ») et corrigé pour les trois : `canvasScrollPan`
+      pose sur le calque une `NSView` que `hitTest` ne montre qu'aux événements de défilement
+      (derrière le calque, elle ne reçoit rien : vérifié par une sonde). Pas sous le recadrage.
       Puis, vu par Michaël : « on peut aller trop loin en dehors du cadre, au point que la photo
       soit complètement en dehors […] il faudra peut-être limiter ça au bord de la photo ». Le
       décalage est maintenant borné dans `CanvasRenderer.panOffset` lui-même, quel que soit qui le

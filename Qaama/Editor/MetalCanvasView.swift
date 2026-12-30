@@ -95,6 +95,16 @@ extension View {
     func canvasPinchZoom(_ renderer: CanvasRenderer) -> some View {
         modifier(CanvasPinchZoom(renderer: renderer))
     }
+
+    /// Two-finger scroll to pan the zoomed photo, for the overlays that cover the canvas: they take
+    /// the scroll events before the view of the canvas that pans with them.
+    func canvasScrollPan(_ renderer: CanvasRenderer) -> some View {
+        #if canImport(AppKit)
+        overlay { ScrollPanRepresentable(renderer: renderer) }
+        #else
+        self
+        #endif
+    }
 }
 
 #if canImport(AppKit)
@@ -114,9 +124,6 @@ private struct MetalViewRepresentable: NSViewRepresentable {
 final class CanvasScrollView: NSView {
     private let renderer: CanvasRenderer
 
-    /// Points per line of a mouse's wheel, which counts in lines rather than points.
-    private static let pointsPerLine: CGFloat = 10
-
     init(renderer: CanvasRenderer) {
         self.renderer = renderer
         super.init(frame: .zero)
@@ -132,13 +139,62 @@ final class CanvasScrollView: NSView {
     }
 
     override func scrollWheel(with event: NSEvent) {
-        guard renderer.zoom > 1 else {
+        if !renderer.pan(scrolling: event) {
             super.scrollWheel(with: event)
-            return
         }
+    }
+}
+
+private struct ScrollPanRepresentable: NSViewRepresentable {
+    let renderer: CanvasRenderer
+
+    func makeNSView(context _: Context) -> ScrollPanView {
+        ScrollPanView(renderer: renderer)
+    }
+
+    func updateNSView(_ view: ScrollPanView, context _: Context) {
+        view.renderer = renderer
+    }
+}
+
+/// Lies over an overlay of the canvas and takes nothing but scroll events: for any other event it
+/// isn't there, so the overlay's own gestures, hover and pointer work as without it. Behind the
+/// overlay it would get nothing, SwiftUI answering the hit test for the whole overlay itself.
+private final class ScrollPanView: NSView {
+    var renderer: CanvasRenderer
+
+    init(renderer: CanvasRenderer) {
+        self.renderer = renderer
+        super.init(frame: .zero)
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        NSApp.currentEvent?.type == .scrollWheel ? super.hitTest(point) : nil
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        if !renderer.pan(scrolling: event) {
+            super.scrollWheel(with: event)
+        }
+    }
+}
+
+private extension CanvasRenderer {
+    /// Points per line of a mouse's wheel, which counts in lines rather than points.
+    private static let pointsPerLine: CGFloat = 10
+
+    /// Pans the zoomed photo with a scroll; false at Fit or below, where there is nothing to pan to.
+    func pan(scrolling event: NSEvent) -> Bool {
+        guard zoom > 1 else { return false }
         // The deltas already follow the user's scrolling direction: the photo moves with the fingers.
         let factor = event.hasPreciseScrollingDeltas ? 1 : Self.pointsPerLine
-        renderer.pan(by: CGSize(width: event.scrollingDeltaX * factor, height: event.scrollingDeltaY * factor))
+        pan(by: CGSize(width: event.scrollingDeltaX * factor, height: event.scrollingDeltaY * factor))
+        return true
     }
 }
 #else

@@ -8,6 +8,10 @@ detail in `docs/FEATURES.md`.
 ### Library
 - Show in Finder, in the context menu of the folders and subfolders of the sidebar.
 
+### Fixes
+- Scrolling with two fingers moves the zoomed photo while retouching, editing a mask or picking a
+  neutral gray too.
+
 ## 2026-12-25
 
 ### Library

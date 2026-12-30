@@ -10,6 +10,7 @@ import SwiftUI
 /// the engine draws it.
 struct MaskOverlay: View {
     @Bindable var model: EditorModel
+    let renderer: CanvasRenderer
 
     @State private var dragStart: DragStart?
     @State private var cursor: CGPoint?
@@ -62,7 +63,10 @@ struct MaskOverlay: View {
                 }
             }
             .gesture(drag(imageRect: imageRect))
+            .canvasScrollPan(renderer)
         }
+        // Panned out of view, a handle must not show over the inspector.
+        .clipped()
     }
 
     // MARK: - Handles
@@ -280,7 +284,7 @@ struct MaskOverlay: View {
 
     /// Where the renderer draws the image in this view.
     private func displayedImageRect(in size: CGSize) -> CGRect {
-        model.renderer?.imageRect(inViewOfSize: size) ?? CGRect(origin: .zero, size: size)
+        renderer.imageRect(inViewOfSize: size) ?? CGRect(origin: .zero, size: size)
     }
 
     /// The original's size in pixels: radii are fractions of its long edge.

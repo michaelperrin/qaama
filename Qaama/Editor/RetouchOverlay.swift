@@ -5,8 +5,8 @@ import RenderEngine
 import SwiftUI
 
 /// The retouch tool on the canvas: dragging paints what to remove, shown as a light trail until its
-/// fill is ready; the brush is a circle under the pointer. Pinching zooms and Option-dragging moves
-/// around, since a plain drag paints. Points are converted between the view, the displayed image,
+/// fill is ready; the brush is a circle under the pointer. Pinching zooms; scrolling with
+/// two fingers or Option-dragging moves around, since a plain drag paints. Points are converted between the view, the displayed image,
 /// wherever the zoom and pan put it, and the original, where retouches are defined.
 struct RetouchOverlay: View {
     let model: EditorModel
@@ -52,6 +52,7 @@ struct RetouchOverlay: View {
             }
             .gesture(dragGesture(imageRect: imageRect))
             .canvasPinchZoom(renderer)
+            .canvasScrollPan(renderer)
             .background(sizeShortcuts)
         }
         .clipped()

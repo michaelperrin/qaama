@@ -6,8 +6,8 @@ import SwiftUI
 
 /// The neutral gray picker on the canvas: a click on the photo sets the white balance so that the
 /// spot under it turns gray (`EditorModel.pickNeutralGray`). The pointer is a pipette, and the
-/// square the pick reads is drawn at its tip. Dragging moves around the zoomed photo and pinching
-/// zooms, as without the picker: only a click picks.
+/// square the pick reads is drawn at its tip. Dragging or scrolling with two fingers moves around
+/// the zoomed photo and pinching zooms, as without the picker: only a click picks.
 struct NeutralGrayOverlay: View {
     let model: EditorModel
     let renderer: CanvasRenderer
@@ -46,6 +46,7 @@ struct NeutralGrayOverlay: View {
             .onTapGesture { location in pick(at: location, imageRect: imageRect) }
             .simultaneousGesture(pan)
             .canvasPinchZoom(renderer)
+            .canvasScrollPan(renderer)
         }
         .clipped()
     }
