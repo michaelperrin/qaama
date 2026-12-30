@@ -33,6 +33,8 @@ struct CameraImportSheet: View {
     /// When each photo to import was taken: how many there are, and the folders they will go to.
     let photoDates: [Date?]
     let folders: [FolderLibrarySource]
+    /// Whether photos can go to the Photos library: not when the app does without it.
+    let usesPhotos: Bool
     let albums: PhotosAlbumList
     /// Makes the album asked for with New…, as an undoable step of the window's.
     let albumEditor: PhotosAlbumEditor
@@ -90,9 +92,15 @@ struct CameraImportSheet: View {
             Form {
                 Section {
                     Picker("Import to", selection: Binding(get: { chosenDestination }, set: { destination = $0 })) {
-                        Text("Apple Photos").tag(Self.photosDestination)
+                        if usesPhotos {
+                            Text("Apple Photos").tag(Self.photosDestination)
+                        } else if folders.isEmpty {
+                            Text("No Folder").tag("")
+                        }
                         if !folders.isEmpty {
-                            Divider()
+                            if usesPhotos {
+                                Divider()
+                            }
                             ForEach(folders) { folder in
                                 Text(folder.displayName).tag(folder.id.uuidString)
                             }
@@ -115,6 +123,9 @@ struct CameraImportSheet: View {
                                 folderPreview
                             }
                         }
+                    } else if !usesPhotos {
+                        Text("Add a folder to the sidebar first, to import into.")
+                            .foregroundStyle(.secondary)
                     } else {
                         LabeledContent("Album") {
                             HStack(spacing: 6) {
@@ -196,6 +207,7 @@ struct CameraImportSheet: View {
                                                 deletesImported: deletesImported && canDelete, ejects: ejects))
                 }
                 .keyboardShortcut(.defaultAction)
+                .disabled(!usesPhotos && folder == nil)
             }
             .padding([.horizontal, .bottom], 20)
         }
@@ -341,12 +353,12 @@ struct CameraImportSheet: View {
     }
 
     /// What the picker shows: the destination of the last import while it still exists, else the
-    /// first folder, else the Photos library.
+    /// first folder, else the Photos library, when the app uses it.
     private var chosenDestination: String {
-        if destination == Self.photosDestination || folders.contains(where: { $0.id.uuidString == destination }) {
+        if usesPhotos && destination == Self.photosDestination || folders.contains(where: { $0.id.uuidString == destination }) {
             return destination
         }
-        return folders.first?.id.uuidString ?? Self.photosDestination
+        return folders.first?.id.uuidString ?? (usesPhotos ? Self.photosDestination : "")
     }
 
     /// The folder chosen; nil when the photos go to the Photos library.
@@ -525,6 +537,6 @@ struct CameraImportBar: View {
 }
 
 #Preview("Import sheet, no folder") {
-    CameraImportSheet(deviceName: "EOS_DIGITAL", photoDates: Array(repeating: Date.now, count: 24), folders: [], albums: PhotosAlbumList(),
+    CameraImportSheet(deviceName: "EOS_DIGITAL", photoDates: Array(repeating: Date.now, count: 24), folders: [], usesPhotos: true, albums: PhotosAlbumList(),
                       albumEditor: PhotosAlbumEditor(library: PhotoKitAlbumLibrary()), undoManager: nil, presets: ImportPresetStore(), knownKeywords: ["Venice", "night"], videoCount: 3, canDelete: true, onImport: { _ in }, onCancel: {})
 }

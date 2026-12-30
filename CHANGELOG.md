@@ -7,6 +7,13 @@ detail in `docs/FEATURES.md`.
 
 ### Library
 - Show in Finder, in the context menu of the folders and subfolders of the sidebar.
+- Only keep your photos in folders? Turn off Use the Apple Photos library in Settings: Photos and its
+  albums leave the sidebar, the map, Dates and Keywords. Nothing is deleted, and turning it on again
+  brings everything back.
+
+### App
+- The first launch asks where your photos are, in Apple Photos or in a folder. Access to your Photos
+  library is only asked for if you choose Apple Photos.
 
 ### Export
 - Change a setting after choosing an export preset, and the preset menu offers to update that preset

@@ -149,7 +149,67 @@ public nonisolated struct SidebarExpansion {
     }
 }
 
+/// Whether the user wants the Apple Photos library in the app, kept in the preferences.
+public nonisolated enum PhotosUse: String, Sendable {
+    public static let key = "photosUse"
+
+    /// The first launch: the window asks where the photos are, and access to the Photos library
+    /// isn't asked for until the user answers.
+    case undecided
+    case on
+    case off
+
+    /// The choice kept. Without one yet, someone who used the app already, always with the Photos
+    /// library until this choice existed, goes on with it; the others are asked. Written at once:
+    /// the next launch can no longer tell one from the other.
+    public static func resolve(in defaults: UserDefaults = .standard) -> PhotosUse {
+        if let kept = defaults.string(forKey: key).flatMap(PhotosUse.init(rawValue:)) {
+            return kept
+        }
+        let use: PhotosUse = LastLibrary(defaults: defaults).selection == nil ? .undecided : .on
+        defaults.set(use.rawValue, forKey: key)
+        return use
+    }
+}
+
 public extension LibraryCatalog {
+    /// Whether an entry of the sidebar shows photos of the Photos library and nothing else: it goes
+    /// with it (`usesPhotos`).
+    func isOfPhotos(_ selection: LibrarySelection) -> Bool {
+        switch selection {
+        case .photos, .photosAlbum, .photosAlbumFolder, .recentlyDeleted: true
+        case let .filterPreset(id): filterPresets.preset(id: id).map { isOfPhotos(LibrarySelection($0.library)) } ?? false
+        case let .importRecord(id): cameras.history?.record(id: id).map(isOfPhotos) ?? false
+        case .map, .capturePeriod, .keyword, .allFiles, .folder, .subfolder, .device: false
+        }
+    }
+
+    func isOfPhotos(_ record: ImportRecord) -> Bool {
+        if case .photos = record.destination {
+            return true
+        }
+        return false
+    }
+
+    /// The saved filters the sidebar lists: not those of a Photos library that isn't used.
+    var shownPresets: [FilterPreset] {
+        filterPresets.presets.filter { usesPhotos || !isOfPhotos(LibrarySelection($0.library)) }
+    }
+
+    /// The imports the sidebar lists, as for the presets.
+    var shownImports: [ImportRecord] {
+        (cameras.history?.imports ?? []).filter { usesPhotos || !isOfPhotos($0) }
+    }
+
+    /// The library to show when the one on screen is gone: Photos, else every folder together; nil
+    /// when there is none. `removed` is a folder about to leave.
+    func home(without removed: FolderLibrarySource? = nil) -> LibrarySelection? {
+        if usesPhotos {
+            return .photos
+        }
+        return folders.contains { $0 !== removed } ? .allFiles : nil
+    }
+
     /// The whole library behind an entry of the sidebar, itself when it is one; nil where there is
     /// none: a card, the deleted photos, a preset or an import that is gone.
     func wholeLibrary(of selection: LibrarySelection) -> WholeLibrary? {
@@ -181,7 +241,11 @@ public extension LibraryCatalog {
     ///
     /// A subdirectory is as its folder: whether it still exists takes a scan of the folder.
     func holds(_ selection: LibrarySelection) -> Bool? {
-        switch selection {
+        // Not before the folders are read: they are what is shown instead.
+        if !usesPhotos, isOfPhotos(selection) {
+            return isLoaded ? false : nil
+        }
+        return switch selection {
         case .map, .capturePeriod, .photos, .recentlyDeleted, .allFiles:
             true
         // A keyword no photo has any more still lists, empty, until another is picked.

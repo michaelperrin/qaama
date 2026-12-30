@@ -157,6 +157,22 @@ public final class PhotosAlbumList {
         }
     }
 
+    /// Forgets the albums and stops following them, until `load()` is called again. The orders
+    /// chosen stay.
+    func unload() {
+        changeRelay = nil
+        smartAlbums = nil
+        fetchResults = []
+        photosTree = []
+        modificationDates = [:]
+        tree = []
+        albums = []
+        favorites = nil
+        isLoaded = false
+        isRefused = false
+        contentVersion += 1
+    }
+
     /// Lists the albums, asking for access to the library first when the user has not decided:
     /// for a view that shows an album before any view of the Photos library did.
     public func request() async {

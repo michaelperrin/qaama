@@ -864,6 +864,12 @@ can feed a website one day. Dates are when the feature landed.
   exported, dragged or shared; the export window can set others. A JPEG or HEIC original that
   leaves without an edit gets them around its untouched image data, not encoded again; other
   originals leave unchanged, and Export Unmodified Original never touches a file (2026-12-02).
+- Use the Apple Photos library, on or off (2026-12-30). Off, for those who only keep folders: the
+  Apple Photos section leaves the sidebar, with the saved filters and the imports of that library;
+  Map, Dates, Keywords and imports only know the folders; the library is no longer followed nor
+  indexed, and access to it is never asked for. Nothing is deleted: turned on again, all is back.
+- Welcome screen on the first launch (2026-12-30): Use Apple Photos or Add a Folder…. Access to the
+  Photos library is only asked for once Apple Photos is chosen; a folder leaves it off.
 
 ## Platform
 - Native macOS app (macOS 27), SwiftUI, Core Image on Metal, sandboxed (2026-10-29).

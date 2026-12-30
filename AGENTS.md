@@ -81,6 +81,11 @@ site/             The website: a standalone Astro project (its own package.json)
   library, whose view then puts itself back (`LibraryContentView.putBack`). A place given to the grid
   waits for the query to be applied, so `LibrarySource.isApplyingQuery` must stay true until `assets`
   are those of the query.
+- The app can do without the Photos library (`LibraryCatalog.usesPhotos`, from `PhotosUse` in the
+  preferences; undecided on the first launch, which `WelcomeView` asks about). Nothing may then ask
+  for access to it, list it or name it: a new Photos source made by the catalog goes into
+  `photosSources`, for `unload()`, a new entry of the sidebar into `isOfPhotos(_:)`, and what falls back on
+  Photos asks `home()` instead.
 - Filters: `LibraryQuery.filters` (`LibraryFilters`) says what applies and is all a source reads;
   what the Filter panel shows (checkboxes, values kept while unchecked, its switch) is
   `LibraryFilterSettings`, kept per library by `LibraryFilterPanels`, which writes the query (and

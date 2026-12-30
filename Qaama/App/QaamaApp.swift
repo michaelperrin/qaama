@@ -13,6 +13,7 @@ struct QaamaApp: App {
     /// Applied from both scenes, so a change in Settings reaches the app even with no window open.
     @AppStorage(AppSettings.appearanceKey) private var appearance = AppAppearance.system
     @AppStorage(AppSettings.chronologicalOrderKey) private var order = ChronologicalOrder.newestFirst
+    @AppStorage(PhotosUse.key) private var photosUse = PhotosUse.undecided
 
     /// The catalog gets the rendering engine through a closure, so LibraryKit stays independent of it.
     private static func makeCatalog() -> LibraryCatalog {
@@ -39,6 +40,8 @@ struct QaamaApp: App {
         // Before the first listing, so that no library is listed once the other way.
         catalog.chronologicalOrder = UserDefaults.standard.string(forKey: AppSettings.chronologicalOrderKey)
             .flatMap(ChronologicalOrder.init(rawValue:)) ?? .newestFirst
+        // Before any window: nothing may ask for access to the Photos library without it.
+        catalog.usesPhotos = PhotosUse.resolve() == .on
         catalog.previewRenderer = { input, recipeData in
             let recipe = try EditRecipe(jsonData: recipeData)
             return try await EditRenderer.jpeg(imageURL: input.imageURL, image: input.image, recipe: recipe)
@@ -54,6 +57,7 @@ struct QaamaApp: App {
                 .environment(\.keywordVocabulary, KeywordVocabulary(catalog))
                 .onChange(of: appearance, initial: true) { appearance.apply() }
                 .onChange(of: order) { catalog.chronologicalOrder = order }
+                .onChange(of: photosUse) { catalog.usesPhotos = photosUse == .on }
         }
         .windowStyle(.automatic)
         .commands { EditorCommands() }
@@ -61,6 +65,7 @@ struct QaamaApp: App {
             SettingsView()
                 .onChange(of: appearance, initial: true) { appearance.apply() }
                 .onChange(of: order) { catalog.chronologicalOrder = order }
+                .onChange(of: photosUse) { catalog.usesPhotos = photosUse == .on }
         }
     }
 }

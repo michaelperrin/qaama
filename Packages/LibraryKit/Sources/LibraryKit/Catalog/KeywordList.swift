@@ -16,6 +16,17 @@ public final class KeywordList {
     /// True once the catalog has been read.
     public private(set) var isLoaded = false
 
+    /// Whether the keywords of the Photos library are listed: not when the app does without it.
+    public var includesPhotos = true {
+        didSet {
+            if includesPhotos != oldValue, watching != nil {
+                watching?.cancel()
+                watching = nil
+                start()
+            }
+        }
+    }
+
     private let store: CatalogStore
     @ObservationIgnored private var watching: Task<Void, Never>?
     private let logger = Logger(subsystem: "fr.michaelperrin.qaama", category: "KeywordList")
@@ -32,7 +43,7 @@ public final class KeywordList {
     /// once is enough.
     public func start() {
         guard watching == nil else { return }
-        let stream = store.observeKeywords()
+        let stream = store.observeKeywords(includingPhotos: includesPhotos)
         watching = Task { [weak self, logger] in
             do {
                 for try await keywords in stream {
@@ -54,12 +65,12 @@ nonisolated extension CatalogStore {
     /// Emits the keywords of every library now, then after every change of the folders' items or
     /// of the Photos index that alters them, until the consumer stops. Read beside the writer, as
     /// the capture months are (see `observeCaptureYears`).
-    func observeKeywords() -> AsyncThrowingStream<Set<String>, Error> {
+    func observeKeywords(includingPhotos: Bool) -> AsyncThrowingStream<Set<String>, Error> {
         let logger = Logger(subsystem: "fr.michaelperrin.qaama", category: "KeywordList")
         let observation = ValueObservation.trackingConstantRegion { db in
             let clock = ContinuousClock()
             let start = clock.now
-            let keywords = try Self.keywordsInUse(db)
+            let keywords = try Self.keywordsInUse(db, includingPhotos: includingPhotos)
             logger.debug("Read \(keywords.count) keywords in \((clock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
             return keywords
         }
@@ -81,13 +92,14 @@ nonisolated extension CatalogStore {
     }
 
     /// The keywords of the folders' photos that are there, and of the Photos library.
-    static func keywordsInUse(_ db: Database) throws -> Set<String> {
+    static func keywordsInUse(_ db: Database, includingPhotos: Bool = true) throws -> Set<String> {
         var keywords: Set<String> = []
         let decoder = JSONDecoder()
         let lists = try String.fetchCursor(db, sql: "SELECT DISTINCT keywords FROM item WHERE keywords != '[]' AND isMissing = 0")
         while let json = try lists.next() {
             keywords.formUnion((try? decoder.decode([String].self, from: Data(json.utf8))) ?? [])
         }
+        guard includingPhotos else { return keywords }
         try keywords.formUnion(String.fetchAll(db, sql: "SELECT DISTINCT keyword FROM photosAssetKeyword"))
         return keywords
     }

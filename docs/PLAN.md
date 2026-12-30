@@ -3186,6 +3186,20 @@ Interface
       simplement colorée, l'histogramme dit quelle surface chaque teinte couvre.
       Restent à décider : groupes repliables, valeurs en entiers.
 
+#### Se passer d'Apple Photos, et premier lancement (30/12/2026)
+
+- Demande de Michaël : « ajouter une option dans le logiciel pour désactiver complètement Apple Photos
+  pour les personnes qui ne géreraient que des dossiers locaux ». Écran d'accueil proposé en
+  réponse, validé (« très bonne idée pour le premier lancement »).
+- [x] Réglage « Use the Apple Photos library » (`LibraryCatalog.usesPhotos`) : une vraie désactivation, pas
+      une section masquée. Listes, albums, index et observateurs sont relâchés ; Map, Dates,
+      Keywords et l'import ne connaissent plus que les dossiers. L'index et la corbeille restent.
+- [x] Écran d'accueil (`WelcomeView`) : avant, l'appli s'ouvrait sur Photos et demandait l'accès
+      d'emblée. Il ne s'affiche pas pour qui utilisait déjà l'appli (`PhotosUse.resolve`).
+- Limite connue : un mot-clé déplacé dans la hiérarchie pendant que Photos est désactivé ne réécrit
+  pas les photos de la photothèque ; elles gardent leurs anciens parents une fois réactivée.
+- [x] Vérifié par Michaël dans l'appli : « le réglage fonctionne ».
+
 ### Phase 3 — Au-delà du MVP (selon l'envie)
 
 - [ ] Fonctions « intelligentes » via Vision/Core Image : auto‑amélioration, redressement

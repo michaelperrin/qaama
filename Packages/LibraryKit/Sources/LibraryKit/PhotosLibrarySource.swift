@@ -311,7 +311,10 @@ public final class PhotosLibrarySource: LibrarySource {
     /// Requests access if needed, then loads the photos, newest first, and starts tracking changes.
     public func load() async {
         guard fetchResult == nil else { return }
-        access = await PhotoLibraryAccess.request()
+        let session = session
+        let access = await PhotoLibraryAccess.request()
+        guard session == self.session else { return }
+        self.access = access
         logger.notice("Photo library access: \(String(describing: self.access), privacy: .public)")
         guard access == .authorized || access == .limited else {
             assets = .empty
@@ -322,18 +325,29 @@ public final class PhotosLibrarySource: LibrarySource {
         probeNativeQueries()
         // The RAW set and the pairs already known take a few tens of ms; the rest runs in the background.
         await index?.start()
-        followIndex()
+        guard session == self.session else { return }
+        if !followsIndex {
+            followsIndex = true
+            followIndex()
+        }
         await trash?.load()
-        followTrash()
+        guard session == self.session else { return }
+        if !followsTrash {
+            followsTrash = true
+            followTrash()
+        }
         forgetMissingTrash()
         let lookup = lookup
         if let index, !lookup.isEmpty {
-            found = await (lookup, (try? lookup.run(on: index)) ?? [])
+            let matches = await (try? lookup.run(on: index)) ?? []
+            guard session == self.session else { return }
+            found = (lookup, matches)
         }
         let clock = ContinuousClock()
         let start = clock.now
         let (listing, ticket) = startListing(indexMatches: found?.matches)
         let result = await Self.fetch(listing)
+        guard session == self.session else { return }
         // Nothing else lists before the first listing is in place; a second load may have, though.
         if listingGate.admits(ticket) {
             apply(result, for: listing)
@@ -347,6 +361,43 @@ public final class PhotosLibrarySource: LibrarySource {
             }
         }
     }
+
+    /// Lets go of the listing and stops following the library, until `load()` is called again: the
+    /// app no longer uses the Photos library. An edit being saved still is, and undoing a change
+    /// made before still works: both reach their photo by its identifier.
+    func unload() {
+        session += 1
+        // Outdates the listing under way.
+        _ = listingGate.issue()
+        changeRelay = nil
+        searchTask?.cancel()
+        searchTask = nil
+        timelineTask?.cancel()
+        timelineTask = nil
+        timelineGeneration += 1
+        imageManager.stopCachingImagesForAllAssets()
+        prefetched = 0 ..< 0
+        guard fetchResult != nil else { return }
+        fetchResult = nil
+        folderMembers = nil
+        found = nil
+        materialized = [:]
+        listingDatesCache = nil
+        listingDatesReading = nil
+        listedQuery = query
+        timeline = nil
+        assets = .empty
+        videoCount = 0
+        libraryVersion += 1
+        membershipVersion += 1
+    }
+
+    /// Bumped by `unload()`, for a `load()` under way to stop there.
+    @ObservationIgnored private var session = 0
+    /// Whether the index and the trash are followed already: once is enough, whatever the number of
+    /// times the source is loaded. Without a listing, what they tell is ignored.
+    @ObservationIgnored private var followsIndex = false
+    @ObservationIgnored private var followsTrash = false
 
     /// Photos' own favorite, the heart its library and Favorites album show.
     public func setFavorite(_ isFavorite: Bool, for asset: LibraryAsset) async throws {

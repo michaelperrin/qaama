@@ -18,6 +18,15 @@ public final class CaptureYearList {
     /// True once the catalog has been read.
     public private(set) var isLoaded = false
 
+    /// Whether the photos of the Photos library count: not when the app does without it.
+    public var includesPhotos = true {
+        didSet {
+            if includesPhotos != oldValue, watching != nil {
+                watchAgain()
+            }
+        }
+    }
+
     private let store: CatalogStore
     private let trash: PhotosTrash
     private let calendar: Calendar
@@ -46,9 +55,9 @@ public final class CaptureYearList {
         let trashed = withObservationTracking {
             trash.ids
         } onChange: { [weak self] in
-            Task { @MainActor in self?.trashChanged() }
+            Task { @MainActor in self?.watchAgain() }
         }
-        let stream = store.observeCaptureYears(leavingOutPhotos: trashed, calendar: calendar)
+        let stream = store.observeCaptureYears(leavingOutPhotos: trashed, includingPhotos: includesPhotos, calendar: calendar)
         watching = Task { [weak self, logger] in
             do {
                 for try await years in stream {
@@ -65,7 +74,7 @@ public final class CaptureYearList {
         }
     }
 
-    private func trashChanged() {
+    private func watchAgain() {
         watching?.cancel()
         watch()
     }
@@ -75,14 +84,14 @@ nonisolated extension CatalogStore {
     /// Emits the years and months of `captureYears` now, then after every change of the folders'
     /// items or of the Photos index that alters them, until the consumer stops.
     ///
-    /// Read beside the writer: the statements read the same columns every time (`trashed` is fixed
-    /// for the observation), a constant region, so the indexers' writes don't wait for it.
-    func observeCaptureYears(leavingOutPhotos trashed: Set<String>, calendar: Calendar) -> AsyncThrowingStream<[CaptureYear], Error> {
+    /// Read beside the writer: the statements read the same columns every time (`trashed` and
+    /// `includingPhotos` are fixed for the observation), a constant region, so the indexers' writes don't wait for it.
+    func observeCaptureYears(leavingOutPhotos trashed: Set<String>, includingPhotos: Bool, calendar: Calendar) -> AsyncThrowingStream<[CaptureYear], Error> {
         let logger = Logger(subsystem: "fr.michaelperrin.qaama", category: "CaptureYearList")
         let observation = ValueObservation.trackingConstantRegion { db in
             let clock = ContinuousClock()
             let start = clock.now
-            let years = try Self.captureYears(db, leavingOutPhotos: trashed, calendar: calendar)
+            let years = try Self.captureYears(db, leavingOutPhotos: trashed, includingPhotos: includingPhotos, calendar: calendar)
             logger.debug("Read the capture months in \((clock.now - start).formatted(.units(allowed: [.milliseconds])), privacy: .public)")
             return years
         }
@@ -105,7 +114,7 @@ nonisolated extension CatalogStore {
 
     /// The years and months holding photos of a folder or of the Photos library, as the listings
     /// date them: a folder's photo by the date the user corrected, else its header's.
-    static func captureYears(_ db: Database, leavingOutPhotos trashed: Set<String>, calendar: Calendar) throws -> [CaptureYear] {
+    static func captureYears(_ db: Database, leavingOutPhotos trashed: Set<String>, includingPhotos: Bool = true, calendar: Calendar) throws -> [CaptureYear] {
         var tally = CaptureMonthTally(calendar: calendar)
         let captureDate = "COALESCE(captureDateOverride, captureDate)"
         let dates = try Date.fetchCursor(db, sql: """
@@ -116,6 +125,7 @@ nonisolated extension CatalogStore {
         while let date = try dates.next() {
             tally.add(date)
         }
+        guard includingPhotos else { return tally.years }
         let seconds = try Int64.fetchCursor(db, sql: "SELECT captureSecond FROM photosAsset WHERE captureSecond IS NOT NULL ORDER BY captureSecond")
         while let second = try seconds.next() {
             tally.add(Date(timeIntervalSince1970: TimeInterval(second)))

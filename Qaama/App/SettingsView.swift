@@ -62,6 +62,7 @@ private struct GeneralSettings: View {
     @AppStorage(AppSettings.opensDevicesKey) private var opensDevices = true
     @AppStorage(AppSettings.appearanceKey) private var appearance = AppAppearance.system
     @AppStorage(AppSettings.chronologicalOrderKey) private var order = ChronologicalOrder.newestFirst
+    @AppStorage(PhotosUse.key) private var photosUse = PhotosUse.undecided
 
     var body: some View {
         Form {
@@ -71,6 +72,8 @@ private struct GeneralSettings: View {
                 }
             }
             Section("Library") {
+                Toggle("Use the Apple Photos library", isOn: Binding(get: { photosUse == .on }, set: { photosUse = $0 ? .on : .off }))
+                    .help("Off, Qaama only shows your folders and leaves the Photos library alone. Nothing is deleted: its photos and what you did with them are back when you turn it on again.")
                 Picker("Newest photos", selection: $order) {
                     Text("At the Top").tag(ChronologicalOrder.newestFirst)
                     Text("At the Bottom").tag(ChronologicalOrder.oldestFirst)

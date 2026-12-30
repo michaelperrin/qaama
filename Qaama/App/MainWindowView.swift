@@ -26,10 +26,10 @@ extension LibraryCatalog {
 /// Sidebar of libraries on the left, the selected library's grid on the right.
 struct MainWindowView: View {
     let catalog: LibraryCatalog
-    /// The library the app was left on, or Photos.
-    @State private var selection: LibrarySelection? = LastLibrary().selection ?? .photos
+    /// The library the app was left on, or Photos; none while the window asks where the photos are.
+    @State private var selection: LibrarySelection? = PhotosUse.resolve() == .undecided ? nil : LastLibrary().selection ?? .photos
     /// Whether the window still shows the library it opened on: one that turns out to be gone
-    /// (an album deleted in Photos, a folder removed) gives way to Photos.
+    /// (an album deleted in Photos, a folder removed) gives way to another (`LibraryCatalog.home`).
     @State private var isOpening = true
     @State private var isPickingFolder = false
     @State private var folderError: String?
@@ -46,11 +46,12 @@ struct MainWindowView: View {
     @State private var presetDialog: FilterPresetDialog?
     @Environment(\.undoManager) private var undoManager
     @AppStorage(AppSettings.opensDevicesKey) private var opensDevices = true
+    @AppStorage(PhotosUse.key) private var photosUse = PhotosUse.undecided
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             SidebarView(catalog: catalog, selection: $selection, visibility: $columnVisibility, presetDialog: $presetDialog,
-                        addFolder: { isPickingFolder = true })
+                        addFolder: { isPickingFolder = true }, usePhotos: photosOffer)
                 .navigationSplitViewColumnWidth(min: 180, ideal: 220)
         } detail: {
             detail
@@ -78,16 +79,12 @@ struct MainWindowView: View {
         }
         .onChange(of: selection.flatMap(catalog.holds), initial: true) { _, held in
             if isOpening, held == false {
-                selection = .photos
+                selection = catalog.home()
             }
         }
+        .onChange(of: catalog.usesPhotos) { photosTurned(on: catalog.usesPhotos) }
         .task { await catalog.load() }
-        // A card or a camera just plugged in is what one came for; a phone is plugged in for
-        // other reasons, and stays in the sidebar.
-        .onChange(of: catalog.cameras.sources.map(\.id)) { before, now in
-            guard opensDevices, let added = catalog.cameras.sources.first(where: { !before.contains($0.id) && now.contains($0.id) && $0.kind != .phone }) else { return }
-            selection = .device(added.id)
-        }
+        .onChange(of: catalog.cameras.sources.map(\.id)) { before, _ in devicesChanged(from: before) }
         .fileImporter(isPresented: $isPickingFolder, allowedContentTypes: [.folder]) { result in
             Task { await addFolder(result) }
         }
@@ -203,7 +200,10 @@ struct MainWindowView: View {
     /// folder or its album is listed a moment later.
     @ViewBuilder
     private var detail: some View {
-        if let selection, catalog.holds(selection) == nil {
+        if let selection, !catalog.usesPhotos, catalog.isOfPhotos(selection) {
+            // For the moment it takes to show another library.
+            Color.clear
+        } else if let selection, catalog.holds(selection) == nil {
             switch selection {
             case .photosAlbum, .photosAlbumFolder:
                 AlbumsWaitingView(albums: catalog.photosAlbums)
@@ -275,8 +275,20 @@ struct MainWindowView: View {
                                        description: Text("Its photos are still in the library they were imported into."))
             }
         case nil:
-            ContentUnavailableView("Select a Library", systemImage: "sidebar.left",
-                                   description: Text("Choose Photos or a folder in the sidebar."))
+            if photosUse == .undecided {
+                WelcomeView(usePhotos: usePhotos, addFolder: { isPickingFolder = true })
+            } else if catalog.home() == nil {
+                ContentUnavailableView {
+                    Label("No Photos Yet", systemImage: "folder")
+                } description: {
+                    Text("Add a folder of photos to start.")
+                } actions: {
+                    Button("Add Folder…") { isPickingFolder = true }
+                }
+            } else {
+                ContentUnavailableView("Select a Library", systemImage: "sidebar.left",
+                                       description: Text("Choose a library in the sidebar."))
+            }
         }
     }
 
@@ -290,9 +302,42 @@ struct MainWindowView: View {
         }
     }
 
+    /// A card or a camera just plugged in is what one came for; a phone is plugged in for other
+    /// reasons, and stays in the sidebar.
+    private func devicesChanged(from before: [CameraLibrarySource.ID]) {
+        guard opensDevices, let added = catalog.cameras.sources.first(where: { !before.contains($0.id) && $0.kind != .phone }) else { return }
+        selection = .device(added.id)
+    }
+
+    /// Turned off or on in Settings: what showed the Photos library gives way, and a window that
+    /// showed nothing has something to show.
+    private func photosTurned(on usesPhotos: Bool) {
+        if usesPhotos, selection == nil {
+            selection = .photos
+        } else if !usesPhotos, let shown = selection, catalog.isOfPhotos(shown) {
+            selection = catalog.home()
+        }
+    }
+
+    /// What turns the Photos library on from the sidebar, until the user has answered.
+    private var photosOffer: (() -> Void)? {
+        photosUse == .undecided ? { usePhotos() } : nil
+    }
+
+    /// The Photos library chosen on the first launch: showing it asks for access.
+    private func usePhotos() {
+        photosUse = .on
+        catalog.usesPhotos = true
+        selection = .photos
+    }
+
     private func addFolder(_ result: Result<URL, Error>) async {
         do {
             let folder = try await catalog.addFolder(result.get())
+            // A folder added first answers where the photos are; Settings has the Photos library.
+            if photosUse == .undecided {
+                photosUse = .off
+            }
             selection = .folder(folder.id)
         } catch {
             folderError = error.localizedDescription

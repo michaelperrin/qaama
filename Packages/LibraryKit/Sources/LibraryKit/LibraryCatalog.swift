@@ -36,7 +36,7 @@ public final class LibraryCatalog {
     /// through their own sources: the folders' hold their access to the folder.
     @ObservationIgnored public private(set) lazy var keywordOrganizer = KeywordOrganizer(store: keywordTree) { [weak self] in
         guard let self else { return [] }
-        return [photos] + folders
+        return (usesPhotos ? [photos] : []) + folders
     }
 
     public let photosAlbums = PhotosAlbumList()
@@ -81,6 +81,33 @@ public final class LibraryCatalog {
             }
             cameras.chronologicalOrder = chronologicalOrder
         }
+    }
+
+    /// Whether the app uses the Apple Photos library, from Settings. Off, for those who only keep
+    /// folders, access to it is never asked for: its entries aren't there (`holds(_:)`), the map,
+    /// Dates and Keywords only show the folders, and what followed it (listings, albums, index)
+    /// is let go. Nothing kept about its photos is lost: the index and the deleted photos are there
+    /// again once it is back on.
+    public var usesPhotos = true {
+        didSet {
+            guard usesPhotos != oldValue else { return }
+            logger.notice("Photos library \(self.usesPhotos ? "on" : "off", privacy: .public)")
+            captureYears.includesPhotos = usesPhotos
+            keywords.includesPhotos = usesPhotos
+            refreshEverywhere()
+            if !usesPhotos {
+                photosIndex.stop()
+                photosAlbums.unload()
+                photosSources.forEach { $0.unload() }
+            }
+        }
+    }
+
+    /// Every source made of the Photos library so far.
+    private var photosSources: [PhotosLibrarySource] {
+        let views = Array(presetLibraries.values) + Array(importLibraries.values)
+        return [photos, recentlyDeleted, photosForMap, photosForDates, photosForKeywords] + Array(albumSources.values)
+            + views.compactMap { $0.source as? PhotosLibrarySource }
     }
 
     /// What a filter preset shows: a view of its library that is the preset's own, so its filters
@@ -260,9 +287,9 @@ public final class LibraryCatalog {
 
     /// The folders first: they answer from memory when asked which source holds a photo.
     private func refreshEverywhere() {
-        everywhere.setMembers(folders.compactMap { folderViews[$0.id] } + [photosForMap])
-        byDate.setMembers(folders.compactMap { dateFolderViews[$0.id] } + [photosForDates])
-        byKeyword.setMembers(folders.compactMap { keywordFolderViews[$0.id] } + [photosForKeywords])
+        everywhere.setMembers(folders.compactMap { folderViews[$0.id] } + (usesPhotos ? [photosForMap] : []))
+        byDate.setMembers(folders.compactMap { dateFolderViews[$0.id] } + (usesPhotos ? [photosForDates] : []))
+        byKeyword.setMembers(folders.compactMap { keywordFolderViews[$0.id] } + (usesPhotos ? [photosForKeywords] : []))
         allFiles.setMembers(folders.compactMap { allFilesFolderViews[$0.id] })
     }
 
@@ -324,7 +351,7 @@ public final class LibraryCatalog {
     /// names: what a keyword field offers to pick from. A flat list for now.
     public func knownKeywords() async -> [String] {
         let fromFolders = await (try? store.allKeywords()) ?? []
-        let fromPhotos = await (try? photosIndexStore.allKeywords()) ?? []
+        let fromPhotos = usesPhotos ? await (try? photosIndexStore.allKeywords()) ?? [] : []
         return fromFolders.union(fromPhotos).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 

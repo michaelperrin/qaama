@@ -103,6 +103,19 @@ public final class PhotosIndex {
         update()
     }
 
+    /// Stops following the library and drops the pass under way; what was read stays in the catalog,
+    /// and `start()` goes on from it.
+    public func stop() {
+        guard isStarted else { return }
+        isStarted = false
+        notifications?.cancel()
+        notifications = nil
+        passRequested = false
+        pass?.cancel()
+        // Changes made meanwhile are found by counting again.
+        countIsUnverified = true
+    }
+
     /// The assets whose file name or keywords hold every word of `text`, that were taken within
     /// `place`, were edited or not as `edits` says, were given one of `keywords` and are of one of
     /// `fileTypes`, of `pixelSize` and of `orientation` (see `PhotosIndexStore.search`), among those indexed
@@ -146,6 +159,7 @@ public final class PhotosIndex {
     }
 
     private func runPass() async {
+        guard !Task.isCancelled else { return }
         let rawIDs = await Task.detached(priority: .userInitiated) { [library] in await library.rawAssetIDs() }.value
         // The RAW filter and badges don't wait for the rest of the pass.
         await refreshSnapshot(rawIDs: rawIDs)

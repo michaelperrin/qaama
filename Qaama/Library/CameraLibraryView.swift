@@ -100,7 +100,7 @@ struct CameraLibraryView: View {
             }
         }
         .sheet(isPresented: $isChoosingDestination) {
-            CameraImportSheet(deviceName: source.displayName, photoDates: photosToImport.map(\.creationDate), folders: catalog.folders,
+            CameraImportSheet(deviceName: source.displayName, photoDates: photosToImport.map(\.creationDate), folders: catalog.folders, usesPhotos: catalog.usesPhotos,
                               albums: catalog.photosAlbums, albumEditor: catalog.photosAlbumEditor, undoManager: undoManager,
                               presets: catalog.importPresets, knownKeywords: knownKeywords, videoCount: selection.isEmpty ? source.newMovieCount : 0,
                               canDelete: source.capabilities.contains(.deletion), onImport: { choice in
@@ -265,8 +265,8 @@ struct CameraLibraryView: View {
                         .disabled(isImporting || (selection.isEmpty && source.newPhotoCount == 0 && source.newMovieCount == 0))
                         .help(selection.isEmpty
                             ? (source.newPhotoCount == 0 ? "Every photo was imported already: select photos to import them again"
-                                : "Import the photos that weren't imported yet into Photos or a folder")
-                            : "Import the selected photos into Photos or a folder")
+                                : "Import the photos that weren't imported yet into \(catalog.usesPhotos ? "Photos or a folder" : "a folder")")
+                            : "Import the selected photos into \(catalog.usesPhotos ? "Photos or a folder" : "a folder")")
                 }
             }
     }

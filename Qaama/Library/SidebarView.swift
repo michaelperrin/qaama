@@ -21,6 +21,8 @@ struct SidebarView: View {
     /// The filter preset the window asks a name for: set here to rename one.
     @Binding var presetDialog: FilterPresetDialog?
     let addFolder: () -> Void
+    /// Turns the Photos library on, while the user hasn't said whether to use it (first launch).
+    var usePhotos: (() -> Void)?
 
     /// The album question being asked: a name for a new album or folder, or a deletion to confirm.
     @State private var albumDialog: AlbumDialog?
@@ -289,7 +291,7 @@ struct SidebarView: View {
         })) {
             // Above the sections: it shows what both of them list.
             Label("Map", systemImage: "map")
-                .help("Every photo of the Photos library and of the folders, where it was taken")
+                .help(catalog.usesPhotos ? "Every photo of the Photos library and of the folders, where it was taken" : "Every photo of the folders, where it was taken")
                 .tag(LibrarySelection.map)
             SidebarOutline(items: [datesItem, keywordsItem], expanded: $expanded) { item in
                 row(item)
@@ -297,7 +299,8 @@ struct SidebarView: View {
                     .modifier(SidebarDragSource(role: item.role))
             }
             // Once photos were imported: the last batches, by date, to go on with (rate, file in albums).
-            if let imports = catalog.cameras.history?.imports, !imports.isEmpty {
+            let imports = catalog.shownImports
+            if !imports.isEmpty {
                 Section("Last Imports", isExpanded: isExpanded(.lastImports)) {
                     ForEach(imports) { record in
                         Label(record.title, systemImage: "square.and.arrow.down")
@@ -326,16 +329,29 @@ struct SidebarView: View {
                     }
                 }
             }
-            Section("Apple Photos", isExpanded: isExpanded(.applePhotos)) {
-                // Filtered, an index between two rows is among the albums found, not in the folder:
-                // albums are then only dropped onto a folder.
-                SidebarOutline(items: photosItems, expanded: expansion(showing: albumFolders, collapsed: $collapsedWhileFiltering),
-                               moveAlbum: albumFilter.isEmpty ? { moveAlbum($0, into: $1, at: $2) } : nil,
-                               albumsHeader: { albumFilterField(filteredAlbums: $0) })
-                { item in
-                    row(item)
-                        .contextMenu { albumMenu(for: item) }
-                        .modifier(SidebarDragSource(role: item.role))
+            // Gone when the app does without the Photos library (Settings).
+            if catalog.usesPhotos {
+                Section("Apple Photos", isExpanded: isExpanded(.applePhotos)) {
+                    // Filtered, an index between two rows is among the albums found, not in the folder:
+                    // albums are then only dropped onto a folder.
+                    SidebarOutline(items: photosItems, expanded: expansion(showing: albumFolders, collapsed: $collapsedWhileFiltering),
+                                   moveAlbum: albumFilter.isEmpty ? { moveAlbum($0, into: $1, at: $2) } : nil,
+                                   albumsHeader: { albumFilterField(filteredAlbums: $0) })
+                    { item in
+                        row(item)
+                            .contextMenu { albumMenu(for: item) }
+                            .modifier(SidebarDragSource(role: item.role))
+                    }
+                }
+            } else if let usePhotos {
+                Section("Apple Photos", isExpanded: isExpanded(.applePhotos)) {
+                    Button(action: usePhotos) {
+                        Label("Use Apple Photos", systemImage: "photo.on.rectangle.angled")
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .help("Show the photos and the albums of your Photos library")
+                    .selectionDisabled()
                 }
             }
             Section("Folders", isExpanded: isExpanded(.folders)) {
@@ -387,9 +403,10 @@ struct SidebarView: View {
                 .selectionDisabled()
             }
             // Only once there is one: the section is made from the Filter panel.
-            if !catalog.filterPresets.presets.isEmpty {
+            let presets = catalog.shownPresets
+            if !presets.isEmpty {
                 Section("Saved Filters", isExpanded: isExpanded(.savedFilters)) {
-                    ForEach(catalog.filterPresets.presets) { preset in
+                    ForEach(presets) { preset in
                         Label(preset.name, systemImage: "line.3.horizontal.decrease.circle")
                             .help("“\(catalog.title(of: LibrarySelection(preset.library)))”, filtered")
                             .tag(LibrarySelection.filterPreset(preset.id))
@@ -876,7 +893,7 @@ struct SidebarView: View {
 
     private func remove(_ folder: FolderLibrarySource) {
         switch selection {
-        case .folder(folder.id), .subfolder(folder.id, _): selection = .photos
+        case .folder(folder.id), .subfolder(folder.id, _): selection = catalog.home(without: folder)
         default: break
         }
         Task { try? await catalog.removeFolder(folder) }
