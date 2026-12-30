@@ -4091,6 +4091,17 @@ Interface
             - Publiée le 30/12/2026 : quatre cartes sur l'accueil (albums, mots-clés, heure, sortie
               d'Apple Photos), les onze sur Features. « In the details », devenue « And a few more », a
               perdu ce que les cartes et les onglets de l'export montrent déjà.
+      - Tableau comparatif complété depuis le changelog (30/12/2026), à la demande de Michaël :
+        « l'historique d'édition n'existe que dans Qaama ». Douze lignes ajoutées, dont deux où Qaama
+        est en retard (roues de couleur, photos HDR), pour rester honnête.
+        - Corrigé : Darkroom importe d'une carte (le tableau disait non).
+        - Sources : l'aide de Darkroom (`darkroom.co/llms-full.txt`), où « History » n'est qu'annuler,
+          rétablir et réinitialiser ; les libellés en clair de Photomator et de Photos.
+        - Confirmé par Michaël dans les applis : Photomator n'a ni historique, ni correction de la
+          date, ni auteur à l'export (le filigrane, oui) ; ni lui ni Photos ne supprime le seul RAW
+          d'une paire.
+        - Les roues de couleur viendront bientôt dans Qaama (Michaël : « On va bientôt faire le
+          "Color wheels" je pense ! ») : passer alors la ligne « Color wheels » à oui.
       - La page archivée de Photomator n'a pas pu être relue par l'agent (archive.org bloqué) : la
         structure suit le principe demandé, pas une étude de la page.
 - [x] **Journal des modifications** (02/12/2026) : `CHANGELOG.md`, en anglais, jour par jour

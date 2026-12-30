@@ -424,19 +424,30 @@ export const comparison: Group[] = [
     rows: [
       { feature: 'Apple Photos library', qaama: true, photomator: true, darkroom: true, photos: true },
       { feature: 'Folders on disk, left where they are', qaama: true, photomator: true, darkroom: false, photos: false },
-      { feature: 'Import from a card or a camera', qaama: true, photomator: false, darkroom: false, photos: true },
+      { feature: 'Import from a card or a camera', qaama: true, photomator: false, darkroom: true, photos: true },
       { feature: 'Map of the library', qaama: true, photomator: false, darkroom: false, photos: true },
       { feature: 'Set or correct a photo’s location', qaama: true, photomator: false, darkroom: true, photos: true },
       { feature: 'Albums a photo belongs to', qaama: true, photomator: false, darkroom: false, photos: false },
+      { feature: 'Star ratings', qaama: true, photomator: true, darkroom: 'Flags only', photos: true },
+      { feature: 'Keywords inside keywords', qaama: true, photomator: false, darkroom: false, photos: false },
+      { feature: 'Saved filters', qaama: true, photomator: false, darkroom: false, photos: 'Smart albums' },
+      { feature: 'Correct capture dates', qaama: true, photomator: false, darkroom: true, photos: true },
+      { feature: 'Drop the RAW of a RAW + JPEG', qaama: true, photomator: false, darkroom: false, photos: false },
     ],
   },
   {
     name: 'Editing',
     rows: [
+      { feature: 'Edit history, step by step', qaama: true, photomator: false, darkroom: false, photos: false },
+      { feature: 'Named snapshots of an edit', qaama: true, photomator: false, darkroom: false, photos: false },
       { feature: 'Adjustment presets', qaama: true, photomator: true, darkroom: true, photos: false },
       { feature: 'Masks', qaama: true, photomator: true, darkroom: true, photos: false },
       { feature: 'LUTs', qaama: true, photomator: true, darkroom: false, photos: false },
       { feature: 'Dehaze', qaama: true, photomator: false, darkroom: false, photos: false },
+      { feature: 'Retouching', qaama: true, photomator: true, darkroom: false, photos: true },
+      { feature: 'Noise reduction', qaama: true, photomator: true, darkroom: false, photos: true },
+      { feature: 'Color wheels', qaama: false, photomator: true, darkroom: true, photos: false },
+      { feature: 'HDR photos', qaama: false, photomator: true, darkroom: false, photos: true },
       { feature: 'Automatic straightening', qaama: false, photomator: true, darkroom: false, photos: true },
     ],
   },
@@ -446,6 +457,7 @@ export const comparison: Group[] = [
       { feature: 'Export presets', qaama: true, photomator: false, darkroom: false, photos: false },
       { feature: 'Rename files in sequence', qaama: true, photomator: 'Suffix', darkroom: false, photos: true },
       { feature: 'Frame and watermark', qaama: true, photomator: true, darkroom: true, photos: false },
+      { feature: 'Author and copyright in the files', qaama: true, photomator: false, darkroom: true, photos: false },
     ],
   },
   {
@@ -458,4 +470,4 @@ export const comparison: Group[] = [
 ];
 
 export const comparisonNote =
-  'Compared with Photomator 3.4, Darkroom and Photos 12 on macOS 27, November 2026. Photomator and Photos are trademarks of Apple Inc., Darkroom of Bergen Co.';
+  'Compared with Photomator 3.4, Darkroom 7.8 and Photos 12 on macOS 27, December 2026. Photomator and Photos are trademarks of Apple Inc., Darkroom of Bergen Co.';
