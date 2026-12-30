@@ -120,6 +120,8 @@ can feed a website one day. Dates are when the feature landed.
   shows something else and can be stopped. Undo moves what was imported to the Trash, or deletes
   it from Photos, which asks first. The device
   can be ejected when done, or from its context menu in the sidebar (2026-11-19).
+- An eject button at the end of a memory card's row in the sidebar, as in the Finder. It waits for
+  an import in progress to end, and a card that can't be ejected says why (2026-12-30).
 - New photos only: the photos of a device that were imported before show dimmed, with a check
   mark, and the title says how many are new. With nothing selected, Import brings the new ones
   only; selected photos are imported whatever they are. Undoing an import makes its photos new

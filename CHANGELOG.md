@@ -6,6 +6,8 @@ detail in `docs/FEATURES.md`.
 ## 2026-12-30
 
 ### Library
+- Eject a memory card with the button at the end of its row in the sidebar. If the card can't be
+  ejected, Qaama now tells you why.
 - Show in Finder, in the context menu of the folders and subfolders of the sidebar.
 - Only keep your photos in folders? Turn off Use the Apple Photos library in Settings: Photos and its
   albums leave the sidebar, the map, Dates and Keywords. Nothing is deleted, and turning it on again

@@ -29,6 +29,7 @@ struct SidebarView: View {
     @State private var albumError: String?
     @State private var keywordError: String?
     @State private var moveError: String?
+    @State private var ejectFailure: EjectFailure?
     /// The row whose name is being edited in place: an album, a folder of albums, a subfolder on disk.
     @State private var renamingID: SidebarItem.ID?
     @State private var renameError: String?
@@ -142,6 +143,15 @@ struct SidebarView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(moveError ?? "")
+        }
+        .alert("Couldn't Eject “\(ejectFailure?.deviceName ?? "")”", isPresented: Binding(get: { ejectFailure != nil }, set: {
+            if !$0 {
+                ejectFailure = nil
+            }
+        }), presenting: ejectFailure) { _ in
+            Button("OK", role: .cancel) {}
+        } message: { failure in
+            Text(failure.reason)
         }
         .alert("Couldn't Move the Keyword", isPresented: Binding(get: { keywordError != nil }, set: {
             if !$0 {
@@ -320,12 +330,10 @@ struct SidebarView: View {
             if !catalog.cameras.sources.isEmpty {
                 Section("Devices", isExpanded: isExpanded(.devices)) {
                     ForEach(catalog.cameras.sources) { device in
-                        Label(device.displayName, systemImage: device.kind.symbol)
-                            .help("Photos on “\(device.displayName)”, to import")
-                            .tag(LibrarySelection.device(device.id))
-                            .contextMenu {
-                                Button("Eject") { Task { try? await device.eject() } }
-                            }
+                        SidebarDeviceRow(device: device) { error in
+                            ejectFailure = EjectFailure(deviceName: device.displayName, reason: error.localizedDescription)
+                        }
+                        .tag(LibrarySelection.device(device.id))
                     }
                 }
             }
@@ -922,14 +930,10 @@ private enum SidebarSection: String {
     }
 }
 
-private extension CameraDeviceKind {
-    var symbol: String {
-        switch self {
-        case .card: "sdcard"
-        case .phone: "iphone"
-        case .camera: "camera"
-        }
-    }
+/// A device that couldn't be ejected, for the alert that says why.
+private struct EjectFailure {
+    let deviceName: String
+    let reason: String
 }
 
 /// The tint of the row something is dragged over, the shape and the color of the outline's own

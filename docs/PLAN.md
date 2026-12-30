@@ -3678,6 +3678,8 @@ Interface
             enregistre « Import Photos », qui met les fichiers à la corbeille
             (`FolderLibrarySource.registerImport`). Éjection en option, et par le menu
             contextuel de la barre latérale.
+            Depuis le 30/12/2026 (demande de Michaël), une icône d'éjection en bout de ligne pour
+            les cartes (`SidebarDeviceRow`), inactive pendant un import ; un échec est affiché.
           - Choix d'interface : pas de cases à cocher, la sélection de la grille dit quoi
             importer (« Import 12 Selected… » ou « Import All… »), comme dans Photos.
           - Mesuré sur la carte : 3 photos dont un RAF, 51 Mo, en 2,6 s (le débit de la
