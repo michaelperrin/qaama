@@ -2770,6 +2770,8 @@ Export
       doigts sur le trackpad ne fonctionne pas ») et corrigé pour les trois : `canvasScrollPan`
       pose sur le calque une `NSView` que `hitTest` ne montre qu'aux événements de défilement
       (derrière le calque, elle ne reçoit rien : vérifié par une sonde). Pas sous le recadrage.
+      Confirmé par Michaël en retouche ; à sa demande, le pincement (`canvasPinchZoom`) marche
+      aussi sous le calque des masques, le seul des trois à ne pas l'avoir.
       Puis, vu par Michaël : « on peut aller trop loin en dehors du cadre, au point que la photo
       soit complètement en dehors […] il faudra peut-être limiter ça au bord de la photo ». Le
       décalage est maintenant borné dans `CanvasRenderer.panOffset` lui-même, quel que soit qui le

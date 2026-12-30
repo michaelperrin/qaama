@@ -11,6 +11,7 @@ detail in `docs/FEATURES.md`.
 ### Fixes
 - Scrolling with two fingers moves the zoomed photo while retouching, editing a mask or picking a
   neutral gray too.
+- Pinching zooms the photo while editing a mask too.
 
 ## 2026-12-25
 

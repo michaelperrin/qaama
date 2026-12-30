@@ -588,7 +588,8 @@ can feed a website one day. Dates are when the feature landed.
 - Copy and paste adjustments between photos (Image › Adjustments menu, ⇧⌘C, ⇧⌘V, and the
   thumbnails' context menu without opening the editor, to one photo or the whole selection);
   the crop stays with each photo; undoable (2026-10-30).
-- Zoom with a pinch, pan by dragging, double-click to fit (2026-10-29).
+- Zoom with a pinch, pan by dragging, double-click to fit (2026-10-29). The pinch works while
+  editing a mask too (2026-12-30).
 - Pan a zoomed photo with two fingers on the trackpad, or a mouse's wheel (2026-11-30), also while
   retouching, editing a mask or picking a neutral gray (2026-12-30).
 - Panning stops at the photo's edges, so the view never shows black past them (2026-11-30).

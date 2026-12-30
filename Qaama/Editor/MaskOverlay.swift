@@ -7,7 +7,7 @@ import SwiftUI
 /// converted between the view, the displayed (cropped) image, wherever the zoom and pan put it, and
 /// the original, where drawn masks are described. Shapes are drawn through that conversion, point
 /// by point: turned, straightened or corrected for perspective, an ellipse of the original shows as
-/// the engine draws it.
+/// the engine draws it. Pinching zooms and scrolling with two fingers moves around, as without it.
 struct MaskOverlay: View {
     @Bindable var model: EditorModel
     let renderer: CanvasRenderer
@@ -63,6 +63,7 @@ struct MaskOverlay: View {
                 }
             }
             .gesture(drag(imageRect: imageRect))
+            .canvasPinchZoom(renderer)
             .canvasScrollPan(renderer)
         }
         // Panned out of view, a handle must not show over the inspector.
