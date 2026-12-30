@@ -4063,7 +4063,12 @@ Interface
         les vidéos », la ligne Videos disait le contraire.
         Le même jour, il a confirmé les autres cases de Photomator qui pouvaient prêter à doute :
         import d'un appareil, carte, lieu, albums d'une photo, Dehaze et préréglages d'export
-        (non), renommage (suffixe seulement). Reste à vérifier : les albums d'une photo dans Photos.
+        (non), renommage (suffixe seulement), puis les albums d'une photo : « n'existe que dans
+        Qaama », comme le tableau le disait déjà.
+      - Fenêtre d'export (30/12/2026) : les captures ont montré des libellés en double (« Pixels
+        Pixels », « Start at Start ») et une phrase fausse sur les métadonnées des photos de Photos ;
+        corrigés dans l'appli, et dans `export-format` et `export-files` (la photo d'origine est
+        gardée, pour que les quatre onglets montrent la même).
       - La page archivée de Photomator n'a pas pu être relue par l'agent (archive.org bloqué) : la
         structure suit le principe demandé, pas une étude de la page.
 - [x] **Journal des modifications** (02/12/2026) : `CHANGELOG.md`, en anglais, jour par jour
