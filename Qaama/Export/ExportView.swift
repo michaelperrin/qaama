@@ -169,6 +169,9 @@ struct ExportView: View {
             if !model.presets.presets.isEmpty {
                 Divider()
             }
+            if let edited = model.editedPreset {
+                Button("Update “\(edited.name)”") { model.updateEditedPreset() }
+            }
             Button("Save Preset…") {
                 presetName = model.currentPreset?.name ?? ""
                 isNamingPreset = true

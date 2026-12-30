@@ -8,6 +8,10 @@ detail in `docs/FEATURES.md`.
 ### Library
 - Show in Finder, in the context menu of the folders and subfolders of the sidebar.
 
+### Export
+- Change a setting after choosing an export preset, and the preset menu offers to update that preset
+  with the new settings.
+
 ### Fixes
 - Scrolling with two fingers moves the zoomed photo while retouching, editing a mask or picking a
   neutral gray too.

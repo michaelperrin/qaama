@@ -2542,6 +2542,10 @@ Bibliothèque
       Fait le 30/10/2026 : préréglages en fichiers JSON dans Application Support (appliquer,
       enregistrer, supprimer), copier/coller des ajustements entre photos (le recadrage reste
       propre à chaque photo). Reste : import/export de préréglages, dossiers de préréglages.
+      Préréglages d'export, mise à jour (30/12/2026, demande de Michaël : « une nouvelle entrée
+      de menu "Update [preset name]" ») : réglages modifiés après le choix d'un préréglage, le
+      menu affiche toujours « Custom » et propose « Update “nom” », comme à l'import. Le dernier
+      préréglage choisi ou enregistré est retenu d'un export à l'autre, comme les réglages.
 - [x] LUT, demandé par Michaël le 16/11/2026 (« un peu comme dans Photomator », avec un aperçu
       des LUT avant d'en choisir un, et des fichiers importés qui restent dans l'appli).
       Fait le 16/11/2026.

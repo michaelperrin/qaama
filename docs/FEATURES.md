@@ -845,6 +845,9 @@ can feed a website one day. Dates are when the feature landed.
 ### Presets
 - Export presets saving format, size, frame, watermark and file options together; chosen from a
   menu in the export window, which shows which preset the current settings match (2026-10-30).
+  - Once the settings of a chosen preset are changed, the menu shows Custom and offers
+    Update "[preset name]", which replaces what the preset holds; still offered in the next
+    export (2026-12-30).
 
 ## Settings
 - A Settings window (Qaama › Settings…), with a first option: show a card or a camera in the

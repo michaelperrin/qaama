@@ -54,6 +54,39 @@ struct ExportModelTests {
         #expect(model.errorMessage != nil)
     }
 
+    @Test func changedPresetCanBeUpdated() throws {
+        let (defaults, cleanup) = makeDefaults()
+        defer { cleanup() }
+        defer { try? FileManager.default.removeItem(at: presetDirectory) }
+        let presets = ExportPresetStore(directory: presetDirectory)
+        let model = ExportModel(items: [item], defaults: defaults, watermarks: store, presets: presets)
+        model.settings.quality = 0.4
+        #expect(model.editedPreset == nil)
+        model.savePreset(named: "Print")
+        model.settings.quality = 0.5
+        model.savePreset(named: "Web")
+        #expect(model.editedPreset == nil)
+
+        // The preset last chosen is the one to update, not the one last saved.
+        try model.apply(#require(presets.presets.first { $0.name == "Print" }))
+        model.settings.quality = 0.6
+        #expect(model.currentPreset == nil && model.editedPreset?.name == "Print")
+
+        // Still offered in the next export window, which opens with the same settings.
+        let next = ExportModel(items: [item], defaults: defaults, watermarks: store, presets: ExportPresetStore(directory: presetDirectory))
+        #expect(next.editedPreset?.name == "Print")
+        next.updateEditedPreset()
+        #expect(next.errorMessage == nil)
+        #expect(next.currentPreset?.name == "Print" && next.editedPreset == nil)
+        let saved = ExportPresetStore(directory: presetDirectory).presets
+        #expect(saved.map(\.name) == ["Print", "Web"] && saved.map(\.settings.quality) == [0.6, 0.5])
+
+        // A deleted preset is no longer offered.
+        next.deleteCurrentPreset()
+        next.settings.quality = 0.7
+        #expect(next.editedPreset == nil)
+    }
+
     @Test func blankCreditsTakeTheDefaultsOfSettings() async throws {
         let (defaults, cleanup) = makeDefaults()
         defer { cleanup() }

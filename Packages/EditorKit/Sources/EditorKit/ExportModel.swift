@@ -80,6 +80,7 @@ public struct ExportFailure: Identifiable, Sendable {
 public final class ExportModel {
     private static let logger = Logger(subsystem: "fr.michaelperrin.qaama", category: "ExportModel")
     nonisolated static let settingsKey = "exportSettings"
+    nonisolated static let lastPresetKey = "exportLastPreset"
     /// Long edge of a preview, enough for the window and cheap to render.
     nonisolated static let previewLongEdge = 1024
 
@@ -110,6 +111,11 @@ public final class ExportModel {
     private let defaults: UserDefaults
     public let watermarks: WatermarkStore
     public let presets: ExportPresetStore
+    /// The preset last chosen or saved, by name: the one Update writes to once the settings were
+    /// changed. Remembered between exports, as the settings are.
+    private var lastPresetName: String? {
+        didSet { defaults.set(lastPresetName, forKey: Self.lastPresetKey) }
+    }
 
     /// Videos of the selection left out of `items`: the export renders photos. Told in the sheet.
     public let skippedVideoCount: Int
@@ -124,6 +130,7 @@ public final class ExportModel {
         self.presets = presets
         selectedItemID = items.first?.id
         settings = defaults.data(forKey: Self.settingsKey).flatMap { try? JSONDecoder().decode(ExportSettings.self, from: $0) } ?? ExportSettings()
+        lastPresetName = defaults.string(forKey: Self.lastPresetKey)
     }
 
     public var isBatch: Bool {
@@ -363,14 +370,27 @@ public final class ExportModel {
         presets.presets.first { $0.settings == settings }
     }
 
+    /// The preset the settings were set from, once they no longer are what it holds.
+    public var editedPreset: ExportPreset? {
+        guard currentPreset == nil else { return nil }
+        return presets.presets.first { $0.name == lastPresetName }
+    }
+
     public func apply(_ preset: ExportPreset) {
         settings = preset.settings
+        lastPresetName = preset.name
+    }
+
+    /// Replaces what the edited preset holds by the current settings.
+    public func updateEditedPreset() {
+        guard let preset = editedPreset else { return }
+        savePreset(named: preset.name)
     }
 
     /// Saves the current settings under a name; the error, if any, goes to `errorMessage`.
     public func savePreset(named name: String) {
         do {
-            try presets.save(settings, named: name)
+            lastPresetName = try presets.save(settings, named: name).name
             errorMessage = nil
         } catch {
             errorMessage = error.localizedDescription
@@ -381,6 +401,7 @@ public final class ExportModel {
         guard let preset = currentPreset else { return }
         do {
             try presets.delete(preset)
+            lastPresetName = nil
         } catch {
             errorMessage = error.localizedDescription
         }
