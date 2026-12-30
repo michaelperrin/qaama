@@ -361,6 +361,10 @@ struct SidebarView: View {
                 SidebarOutline(items: folderItems, expanded: expansion(showing: openFolders, collapsed: $foldersCollapsedWhileFiltering)) { item in
                     row(item)
                         .contextMenu {
+                            if case let .folder(folder, path) = item.role {
+                                Button("Show in Finder") { showInFinder(folder, path: path) }
+                                Divider()
+                            }
                             if let folder = item.folder {
                                 Button("Rescan Folder") { folder.rescan() }
                                 Button("Remove Folder", role: .destructive) { remove(folder) }
@@ -563,6 +567,12 @@ struct SidebarView: View {
                 renameError = error.localizedDescription
             }
         }
+    }
+
+    /// Shows a folder on disk, or its subfolder at `path`, selected in the folder it is in.
+    private func showInFinder(_ folder: FolderLibrarySource, path: String) {
+        guard let directory = try? folder.directory(at: path) else { return }
+        FinderReveal.show([directory])
     }
 
     /// Moves the selection and the open rows naming a renamed subfolder, or one inside it, to its new path.

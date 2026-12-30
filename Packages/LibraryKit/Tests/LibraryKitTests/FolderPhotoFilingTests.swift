@@ -347,6 +347,14 @@ struct FolderPhotoFilingTests {
         #expect(fixture.names(in: fixture.root) == ["Taken", "Trip", "a.png", "b.png", "c.png"])
     }
 
+    @Test func aSubfolderIsFoundOnDiskInsideTheFolderOnly() async throws {
+        let fixture = try await makeFixture(images: ["a.png"])
+        defer { try? FileManager.default.removeItem(at: fixture.base) }
+        #expect(try fixture.source.directory(at: "").path == fixture.root.path)
+        #expect(try fixture.source.directory(at: "2026/Lapland").path == fixture.root.path + "/2026/Lapland")
+        #expect(throws: LibrarySourceError.self) { try fixture.source.directory(at: "../Elsewhere") }
+    }
+
     @Test func aPairMovesTogetherWhicheverHalfIsChosen() async throws {
         let fixture = try await makeFixture(images: ["DSCF0001.jpg", "other.png"], rawTwinOf: "DSCF0001.jpg")
         defer { try? FileManager.default.removeItem(at: fixture.base) }

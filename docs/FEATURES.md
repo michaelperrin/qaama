@@ -323,7 +323,8 @@ can feed a website one day. Dates are when the feature landed.
 - Show in Finder for photos of a folder: File › Show in Finder (⇧⌘R) for the grid's selection or
   the photo open in the editor, the thumbnails' context menu (the whole selection, selected in
   its Finder window), and the ellipsis button next to the file name in the Info panel, next to
-  the grid and in the editor's Info tab (2026-11-12).
+  the grid and in the editor's Info tab (2026-11-12). Also for a folder or a subfolder, in its
+  context menu in the sidebar (2026-12-30).
 
 ### Organizing
 - Favorites, native in Photos (its Favorites album follows) and in the sidecar for folders,

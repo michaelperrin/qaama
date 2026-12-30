@@ -3,6 +3,11 @@
 What changed in Qaama for its users, day by day. Newest first. Each feature is described in more
 detail in `docs/FEATURES.md`.
 
+## 2026-12-30
+
+### Library
+- Show in Finder, in the context menu of the folders and subfolders of the sidebar.
+
 ## 2026-12-25
 
 ### Library

@@ -1492,7 +1492,9 @@ Bibliothèque
       depuis l'appli sandboxée. Puis File › Show in Finder (⇧⌘R, comme Musique et Xcode),
       valeur de focus `showInFinderAction` : sélection de la mosaïque ou photo ouverte ; les URL
       ne sont cherchées qu'au clic, pour ne pas résoudre une grande sélection à chaque mise à jour.
-      Plantage le même jour, trouvé par Michaël : clic sur un sous-dossier avec des photos
+      Dossiers et sous-dossiers de la barre latérale, fait le 30/12/2026 à la demande de Michaël
+      (« Reveal in finder ») : même libellé, Show in Finder, en tête de leur menu contextuel.
+      Plantage le même jour que l'entrée des vignettes, trouvé par Michaël : clic sur un sous-dossier avec des photos
       sélectionnées, index hors limites à `source.assets[index]` dans la grille. Cause, établie
       par sonde hors écran (grille réelle, dossier de 62 photos, sous-dossier de 2, sélection) :
       chaque vignette appelait `source.fileURL(for:)`, qui lit `itemsByID`, propriété observée ;

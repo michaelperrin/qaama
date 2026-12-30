@@ -820,7 +820,7 @@ public final class FolderLibrarySource: LibrarySource, Identifiable {
     }
 
     /// The directory of the folder at a path from its root ("" for the root), which must stay inside it.
-    private func directory(at path: String) throws -> URL {
+    public func directory(at path: String) throws -> URL {
         let components = path.split(separator: "/", omittingEmptySubsequences: true)
         guard !components.contains(where: { $0 == ".." || $0 == "." }) else {
             throw LibrarySourceError.movingFailed("“\(path)” isn't a folder of “\(displayName)”.")
