@@ -2,6 +2,8 @@
   // The site is static: Workers serves the folder Astro builds, nothing more.
   "name": "qaama",
   "compatibility_date": "2026-11-30",
+  // Served at qaama.app only (a custom domain set in the dashboard), not at workers.dev too.
+  "workers_dev": false,
   "assets": {
     "directory": "./dist"
   }
